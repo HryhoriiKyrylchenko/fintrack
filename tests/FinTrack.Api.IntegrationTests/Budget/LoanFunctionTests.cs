@@ -151,14 +151,14 @@ public sealed class LoanFunctionTests(ApiFixture fixture)
         JsonSerializer.Serialize(openOnly, FinTrackJson.Options).ShouldBe(
             "[{\"id\":\"" + open + "\",\"lenderBucketId\":\"" + cushion + "\",\"toBucketId\":\"" + car + "\",\"principal\":{\"amount\":\"200.00\",\"currency\":\"PLN\"},"
             + "\"borrowedOn\":\"" + Day(-5) + "\",\"repaid\":{\"amount\":\"50.00\",\"currency\":\"PLN\"},\"outstanding\":{\"amount\":\"150.00\",\"currency\":\"PLN\"},"
-            + "\"status\":\"Open\",\"closedOn\":null,\"note\":\"Repair\"}]");
+            + "\"status\":\"Open\",\"closedOn\":null,\"note\":\"Repair\",\"repaymentPlan\":null}]");
 
         var all = (await LoansAsync("?includeClosed=true")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeAssignableTo<IReadOnlyList<LoanDto>>()!;
         all.Select(loan => loan.Id).ShouldBe([closed, open]);
         JsonSerializer.Serialize(all[0], FinTrackJson.Options).ShouldBe(
             "{\"id\":\"" + closed + "\",\"lenderBucketId\":\"" + cushion + "\",\"toBucketId\":null,\"principal\":{\"amount\":\"20.00\",\"currency\":\"PLN\"},"
             + "\"borrowedOn\":\"" + Day(-6) + "\",\"repaid\":{\"amount\":\"20.00\",\"currency\":\"PLN\"},\"outstanding\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},"
-            + "\"status\":\"Closed\",\"closedOn\":\"" + Day(-3) + "\",\"note\":null}");
+            + "\"status\":\"Closed\",\"closedOn\":\"" + Day(-3) + "\",\"note\":null,\"repaymentPlan\":null}");
 
         var history = (await JournalAsync($"?loanId={open}")).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<JournalPageDto>();
         history.Entries.Select(entry => entry.Type).ShouldBe([JournalEntryType.Repayment, JournalEntryType.Borrow]);

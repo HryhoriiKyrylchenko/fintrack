@@ -1,12 +1,14 @@
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 
 namespace FinTrack.Budget.Domain.Loans;
 
 /// <summary>
-/// A loan from a savings bucket to the owner (ARCHITECTURE 4.4, plan 1b B2), derived by the state builder from its
-/// <c>Borrow</c> and the effective <c>Repayment</c>s up to the point of the replay. Never stored. Every amount is in the
-/// lender's currency.
+/// A loan from a savings bucket to the owner (ARCHITECTURE 4.4, plan 1b B2, B13), derived by the state builder from its
+/// <c>Borrow</c>, the effective <c>Repayment</c>s up to the point of the replay and its effective <c>RepaymentPlanChanged</c>
+/// versions. Never stored. Every amount is in the lender's currency. What its repayment plan expects is computed by
+/// <see cref="RepaymentSchedule"/>.
 /// </summary>
 /// <param name="LoanId">The loan: its borrow's entry ID.</param>
 /// <param name="LenderBucketId">The savings bucket the money was borrowed from.</param>
@@ -24,9 +26,20 @@ public sealed record Loan(
     Money Repaid,
     DateOnly? ClosedOn)
 {
+    /// <summary>
+    /// Its repayment plan's versions in replay order (B13), whatever their dates; empty while the loan has no schedule. Set by the
+    /// state builder once the replay is complete.
+    /// </summary>
+    public IReadOnlyList<RepaymentVersion> RepaymentPlan { get; init; } = [];
+
     /// <summary><see cref="Principal"/> − <see cref="Repaid"/>; never below zero in an accepted journal (invariant 4).</summary>
     public Money Outstanding => Principal - Repaid;
 
     /// <summary><see cref="LoanStatus.Closed"/> once nothing is outstanding, otherwise <see cref="LoanStatus.Open"/>.</summary>
     public LoanStatus Status => Outstanding.Amount > 0m ? LoanStatus.Open : LoanStatus.Closed;
 }
+
+/// <summary>One version of a loan's repayment plan (plan 1b B13).</summary>
+/// <param name="From">Its first month.</param>
+/// <param name="Amount">The monthly amount, above zero.</param>
+public sealed record RepaymentVersion(YearMonth From, Money Amount);

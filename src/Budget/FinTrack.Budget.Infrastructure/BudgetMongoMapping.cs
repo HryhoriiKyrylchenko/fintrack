@@ -58,6 +58,7 @@ public static class BudgetMongoMapping
         [typeof(PlanPauseChanged)] = "PlanPauseChanged",
         [typeof(ShortfallWaived)] = "ShortfallWaived",
         [typeof(LimitChanged)] = "LimitChanged",
+        [typeof(RepaymentPlanChanged)] = "RepaymentPlanChanged",
         [typeof(Reversal)] = "Reversal",
     };
 
@@ -93,6 +94,7 @@ public static class BudgetMongoMapping
             BsonClassMap.RegisterClassMap<PlanPauseChanged>(MapPlanPauseChanged);
             BsonClassMap.RegisterClassMap<ShortfallWaived>(MapShortfallWaived);
             BsonClassMap.RegisterClassMap<LimitChanged>(MapLimitChanged);
+            BsonClassMap.RegisterClassMap<RepaymentPlanChanged>(MapRepaymentPlanChanged);
             BsonClassMap.RegisterClassMap<Reversal>(MapReversal);
 
             registered = true;
@@ -252,6 +254,15 @@ public static class BudgetMongoMapping
         Map(map, repayment => repayment.LoanId, "loanId");
         Map(map, repayment => repayment.Amount, "amount");
         MapOptional(map, repayment => repayment.FromBucketId, "fromBucketId");
+        MapEntryType(map);
+    }
+
+    // The loan, the monthly amount and its first month (plan 1b B13).
+    private static void MapRepaymentPlanChanged(BsonClassMap<RepaymentPlanChanged> map)
+    {
+        Map(map, changed => changed.LoanId, "loanId");
+        Map(map, changed => changed.Amount, "amount");
+        Map(map, changed => changed.From, "from");
         MapEntryType(map);
     }
 

@@ -13,6 +13,7 @@ using FinTrack.Budget.Domain;
 using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 using FluentResults;
 using Mediator;
@@ -53,6 +54,7 @@ public sealed class OwnerIsolationTests(BudgetFixture fixture)
         var loan = Guid.CreateVersion7();
         (await SendAsync<AddBorrowHandler, AddBorrow>(a, new AddBorrow(loan, cushion, Pln(30m), Today.AddDays(-1), holiday, null, null, []))).IsSuccess.ShouldBeTrue();
         (await SendAsync<AddRepaymentHandler, AddRepayment>(a, new AddRepayment(Guid.CreateVersion7(), loan, Pln(10m), Today, holiday, null, null, []))).IsSuccess.ShouldBeTrue();
+        (await SendAsync<SetRepaymentPlanHandler, SetRepaymentPlan>(a, new SetRepaymentPlan(Guid.CreateVersion7(), loan, Pln(5m), new YearMonth(2026, 1), Today, null, []))).IsSuccess.ShouldBeTrue();
         (await SendAsync<ReverseEntryHandler, ReverseEntry>(a, new ReverseEntry(Guid.CreateVersion7(), opening, Today, null, []))).IsSuccess.ShouldBeFalse(
             "reversing A's opening balance would overdraw, so A's own rules reject it");
         var before = await RawAsync(a);
@@ -91,6 +93,8 @@ public sealed class OwnerIsolationTests(BudgetFixture fixture)
             .ShouldFailWith(BudgetErrorCodes.EntryNotFound, ErrorKind.NotFound);
         (await SendAsync<AddBorrowHandler, AddBorrow>(b, new AddBorrow(Guid.CreateVersion7(), cushion, Pln(1m), Today, null, null, null, [])))
             .ShouldFailWith(BudgetErrorCodes.BucketNotFound, ErrorKind.NotFound);
+        (await SendAsync<SetRepaymentPlanHandler, SetRepaymentPlan>(b, new SetRepaymentPlan(Guid.CreateVersion7(), loan, Pln(1m), new YearMonth(2026, 1), Today, null, [])))
+            .ShouldFailWith(BudgetErrorCodes.LoanNotFound, ErrorKind.NotFound);
         (await SendAsync<AddRepaymentHandler, AddRepayment>(b, new AddRepayment(Guid.CreateVersion7(), loan, Pln(1m), Today, null, null, null, [])))
             .ShouldFailWith(BudgetErrorCodes.LoanNotFound, ErrorKind.NotFound);
 
@@ -102,7 +106,9 @@ public sealed class OwnerIsolationTests(BudgetFixture fixture)
 
         // B, now set up, has no loans: A's are not B's.
         (await QueryAsync<GetLoansHandler, GetLoans, IReadOnlyList<LoanDto>>(b, new GetLoans(IncludeClosed: true))).Value.ShouldBeEmpty();
-        (await QueryAsync<GetLoansHandler, GetLoans, IReadOnlyList<LoanDto>>(a, new GetLoans())).Value.ShouldHaveSingleItem().Id.ShouldBe(loan);
+        var loanOfA = (await QueryAsync<GetLoansHandler, GetLoans, IReadOnlyList<LoanDto>>(a, new GetLoans())).Value.ShouldHaveSingleItem();
+        loanOfA.Id.ShouldBe(loan);
+        loanOfA.RepaymentPlan.ShouldNotBeNull().Amount.ShouldBe(Pln(5m));
 
         // B's own Unallocated in A's currency is B's, not A's.
         (await SendAsync<AddDepositHandler, AddDeposit>(b, new AddDeposit(Guid.CreateVersion7(), Pln(7m), Today, null, Currency.Pln, null, []))).IsSuccess.ShouldBeTrue();

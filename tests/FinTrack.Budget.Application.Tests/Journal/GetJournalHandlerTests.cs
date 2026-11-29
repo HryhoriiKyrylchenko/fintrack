@@ -5,6 +5,7 @@ using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 
 namespace FinTrack.Budget.Application.Tests.Journal;
@@ -123,6 +124,34 @@ public class GetJournalHandlerTests
         ]);
         (await Ids(new GetJournal(BucketId: holiday.Id))).ShouldBe([fromHoliday.Id, borrow.Id]);
         (await Ids(new GetJournal(BucketId: cushion.Id))).Count.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task ARepaymentPlanVersion_CarriesItsLoan_TheLender_TheAmountAndTheMonth_AndBothFiltersKeepIt()
+    {
+        Deposit(cushion, 500m, Today.AddDays(-9));
+        var borrow = Add(Domain.Journal.Borrow.Create(NewId(), FakeOwnerContext.Owner, cushion.BucketId, Pln(100m), holiday.BucketId, Today.AddDays(-5), Today,
+            EntryInfo.None, NextRecordedAt()).Value);
+        var other = Add(Domain.Journal.Borrow.Create(NewId(), FakeOwnerContext.Owner, cushion.BucketId, Pln(20m), null, Today.AddDays(-5), Today, EntryInfo.None, NextRecordedAt()).Value);
+        var version = Add(RepaymentPlanChanged.Create(NewId(), FakeOwnerContext.Owner, borrow.LoanId, Pln(25m), new YearMonth(2026, 2), Today.AddDays(-3), Today,
+            new EntryInfo("Monthly", [], EntrySource.Manual), NextRecordedAt()).Value);
+        var mistake = Add(RepaymentPlanChanged.Create(NewId(), FakeOwnerContext.Owner, borrow.LoanId, Pln(30m), new YearMonth(2026, 3), Today.AddDays(-2), Today,
+            EntryInfo.None, NextRecordedAt()).Value);
+        var undo = Reverse(mistake, null);
+        Add(RepaymentPlanChanged.Create(NewId(), FakeOwnerContext.Owner, other.LoanId, Pln(5m), new YearMonth(2026, 2), Today.AddDays(-1), Today, EntryInfo.None, NextRecordedAt()).Value);
+
+        var row = (await Journal(new GetJournal())).Value.Entries.Single(entry => entry.Id == version.Id);
+
+        Untagged(row).ShouldBe(Common(version, JournalEntryType.RepaymentPlanChanged, "Monthly") with
+        {
+            BucketId = cushion.Id,
+            Amount = Pln(25m),
+            LoanId = borrow.Id,
+            FromMonth = new YearMonth(2026, 2),
+        });
+        (await Ids(new GetJournal(LoanId: borrow.Id))).ShouldBe([undo.Id, mistake.Id, version.Id, borrow.Id]);
+        (await Ids(new GetJournal(BucketId: holiday.Id))).ShouldBe([borrow.Id]);
+        (await Ids(new GetJournal(BucketId: cushion.Id))).Count.ShouldBe(7);
     }
 
     [Fact]

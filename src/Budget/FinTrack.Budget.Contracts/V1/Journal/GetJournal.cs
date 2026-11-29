@@ -27,7 +27,8 @@ namespace FinTrack.Budget.Contracts.V1.Journal;
 /// <param name="Limit">The most entries on one page, 1 to <see cref="MaxLimit"/>; <see cref="DefaultLimit"/> when not given.</param>
 /// <param name="Cursor">The <see cref="JournalPageDto.NextCursor"/> of the previous page, unchanged; <c>null</c> for the first page. Opaque: its content is not part of the contract.</param>
 /// <param name="LoanId">
-/// Only the loan's entries (plan 1b B19): its <c>Borrow</c>, its <c>Repayment</c>s, and reversals of either. A reversed borrow may be
+/// Only the loan's entries (plan 1b B19): its <c>Borrow</c>, its <c>Repayment</c>s, its <c>RepaymentPlanChanged</c> versions, and
+/// reversals of any of them. A reversed borrow may be
 /// named, so its history stays readable. Combines with the other filters.
 /// </param>
 public sealed record GetJournal(

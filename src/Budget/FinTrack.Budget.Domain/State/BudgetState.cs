@@ -27,7 +27,9 @@ namespace FinTrack.Budget.Domain.State;
 /// <see cref="Repayment"/> lowers what is outstanding. Invariant 4 holds at every point of the replay order:
 /// <see cref="FirstOverRepayment"/> reports the first point at which a repayment exceeded its loan's outstanding
 /// principal, including a repayment replayed before its borrow (its lender is not known there, so only the source
-/// changes).
+/// changes). A loan's repayment plan (B13) is its <see cref="RepaymentPlanChanged"/> versions, gathered by loan ID after the
+/// replay like a plan's changes; what it expects is <see cref="RepaymentSchedule"/>'s, and <see cref="FirstPastPeriodChange"/>
+/// compares its past months too.
 /// </para>
 /// <para>
 /// Contribution plans (4.5, plan 1b B1, B7, B9) are derived here too: <see cref="Apply"/> records each definition entry and
@@ -65,7 +67,9 @@ public sealed class BudgetState
     private readonly ImmutableList<BucketPoint<LimitPoint>> limitChanges;
     private readonly ImmutableList<BucketPoint<NetContributedPoint>> netContributedChanges;
     private readonly ImmutableList<CheckedEntry> checkedEntries;
+    private readonly ImmutableList<RepaymentPlanChanged> repaymentPlanEntries;
     private IReadOnlyList<Plan>? plans;
+    private IReadOnlyList<Loan>? loansWithPlans;
     private IReadOnlyList<LimitBreach>? limitBreaches;
     private Dictionary<BucketId, List<LimitPoint>>? limitsByBucket;
 
@@ -76,6 +80,7 @@ public sealed class BudgetState
         ImmutableList<BucketPoint<LimitPoint>> limitChanges,
         ImmutableList<BucketPoint<NetContributedPoint>> netContributedChanges,
         ImmutableList<CheckedEntry> checkedEntries,
+        ImmutableList<RepaymentPlanChanged> repaymentPlanEntries,
         OverRepayment? firstOverRepayment,
         DateOnly today)
     {
@@ -85,6 +90,7 @@ public sealed class BudgetState
         this.limitChanges = limitChanges;
         this.netContributedChanges = netContributedChanges;
         this.checkedEntries = checkedEntries;
+        this.repaymentPlanEntries = repaymentPlanEntries;
         FirstOverRepayment = firstOverRepayment;
         Today = today;
     }
@@ -92,8 +98,11 @@ public sealed class BudgetState
     /// <summary>One balance per bucket, in the order the buckets were given.</summary>
     public IReadOnlyList<BucketBalance> Balances => balances;
 
-    /// <summary>Every loan opened by an effective borrow, open and closed, in the replay order of their borrows.</summary>
-    public IReadOnlyList<Loan> Loans => loans;
+    /// <summary>
+    /// Every loan opened by an effective borrow, open and closed, in the replay order of their borrows, each with its effective
+    /// repayment-plan versions (whatever their dates, B13).
+    /// </summary>
+    public IReadOnlyList<Loan> Loans => loansWithPlans ??= WithRepaymentPlans(loans, repaymentPlanEntries);
 
     /// <summary>
     /// Every plan created by an effective <c>PlanCreated</c>, in the replay order of their creation, with its effective
@@ -156,7 +165,7 @@ public sealed class BudgetState
         var reversed = ReversedEntryIds(entries);
         var effective = entries.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id));
 
-        var state = new BudgetState([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], firstOverRepayment: null, today);
+        var state = new BudgetState([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], [], firstOverRepayment: null, today);
         return ReplayOrder.Sort(effective).Aggregate(state, (current, entry) => current.Apply(entry));
     }
 
@@ -211,6 +220,7 @@ public sealed class BudgetState
         Repayment repayment => Repaid(repayment),
         PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived => WithPlanEntry(entry),
         LimitChanged changed => WithLimit(changed),
+        RepaymentPlanChanged changed => Copy(repaymentPlanEntries: repaymentPlanEntries.Add(changed)),
         Reversal => this,
         _ => throw new InvalidOperationException($"The state builder does not know the entry type {entry?.GetType().Name}."),
     };
@@ -232,7 +242,10 @@ public sealed class BudgetState
         LimitsByBucket.TryGetValue(bucketId, out var history) ? history : [];
 
     /// <summary>The loan <paramref name="loanId"/>, or <c>null</c> when no effective borrow opened it (yet, in replay order).</summary>
-    public Loan? FindLoan(LoanId loanId) => loans.FirstOrDefault(loan => loan.LoanId == loanId);
+    public Loan? FindLoan(LoanId loanId) => Loans.FirstOrDefault(loan => loan.LoanId == loanId);
+
+    /// <summary>Where <paramref name="loan"/>'s repayment plan stands in <see cref="CurrentMonth"/>, or <c>null</c> without one (B13).</summary>
+    public RepaymentStanding? RepaymentStandingOf(Loan loan) => RepaymentSchedule.Standing(loan, CurrentMonth);
 
     /// <summary>The plan <paramref name="planId"/>, or <c>null</c> when no effective <c>PlanCreated</c> created it.</summary>
     public Plan? FindPlan(PlanId planId) => Plans.FirstOrDefault(plan => plan.PlanId == planId);
@@ -242,13 +255,22 @@ public sealed class BudgetState
 
     /// <summary>
     /// The first month before <see cref="CurrentMonth"/> in which a plan of this state accrues differently in
-    /// <paramref name="after"/>, or <c>null</c> (invariant 6, plan 1b B8). A plan only in <paramref name="after"/> is new and
-    /// has no periods to change; a plan missing there accrues nothing.
+    /// <paramref name="after"/>, or a loan's repayment plan expects a different figure by its end, or <c>null</c> (invariant 6,
+    /// plan 1b B8, B13). A plan only in <paramref name="after"/> is new and has no periods to change; a plan missing there accrues
+    /// nothing. Likewise a loan without a repayment plan here has no past periods, and one missing or without a plan there expects
+    /// nothing.
     /// </summary>
     public YearMonth? FirstPastPeriodChange(BudgetState after)
     {
         ArgumentNullException.ThrowIfNull(after);
-        return PlanSchedule.FirstChangedPastMonth(Plans, after.Plans, CurrentMonth);
+        var plan = PlanSchedule.FirstChangedPastMonth(Plans, after.Plans, CurrentMonth);
+        var schedule = RepaymentSchedule.FirstChangedPastMonth(Loans, after.Loans, CurrentMonth);
+        if (plan is null || schedule is null)
+        {
+            return plan ?? schedule;
+        }
+
+        return schedule < plan ? schedule : plan;
     }
 
     // A plan's creation, versions, end, pauses and waivers, and its contributions, gathered by plan ID. Creations and pauses come
@@ -352,6 +374,7 @@ public sealed class BudgetState
         ImmutableList<BucketPoint<LimitPoint>>? limitChanges = null,
         ImmutableList<BucketPoint<NetContributedPoint>>? netContributedChanges = null,
         ImmutableList<CheckedEntry>? checkedEntries = null,
+        ImmutableList<RepaymentPlanChanged>? repaymentPlanEntries = null,
         OverRepayment? firstOverRepayment = null) =>
         new(
             balances ?? this.balances,
@@ -360,8 +383,20 @@ public sealed class BudgetState
             limitChanges ?? this.limitChanges,
             netContributedChanges ?? this.netContributedChanges,
             checkedEntries ?? this.checkedEntries,
+            repaymentPlanEntries ?? this.repaymentPlanEntries,
             firstOverRepayment ?? FirstOverRepayment,
             Today);
+
+    // Each loan with the versions of its repayment plan, gathered by loan ID once the replay is complete, so a version replayed before
+    // its borrow (dated earlier) still belongs to it. A version of a loan no effective borrow opened is left out: the handlers never
+    // write one, and a borrow with an effective version cannot be reversed (B5).
+    private static List<Loan> WithRepaymentPlans(IReadOnlyList<Loan> loans, ImmutableList<RepaymentPlanChanged> versions)
+    {
+        var byLoan = versions.ToLookup(version => version.LoanId);
+        return [.. loans.Select(loan => byLoan[loan.LoanId] is var plan && plan.Any()
+            ? loan with { RepaymentPlan = [.. plan.Select(version => new RepaymentVersion(version.From, version.Amount))] }
+            : loan)];
+    }
 
     // A borrow: the lender lends (its Available falls), the destination receives like a transfer in, a loan opens.
     private BudgetState Borrowed(Borrow borrow)

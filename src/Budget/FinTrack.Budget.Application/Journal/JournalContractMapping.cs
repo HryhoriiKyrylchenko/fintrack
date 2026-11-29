@@ -2,6 +2,7 @@ using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Domain.Journal;
+using FinTrack.Budget.Domain.Loans;
 using FinTrack.Budget.Domain.Plans;
 using AdjustmentDirection = FinTrack.Budget.Contracts.V1.Journal.AdjustmentDirection;
 using Model = FinTrack.Budget.Domain.Journal;
@@ -84,6 +85,13 @@ internal static class JournalContractMapping
             BucketId = changed.BucketId.Value,
             Limit = changed.Limit,
         },
+        RepaymentPlanChanged changed => Common(changed, JournalEntryType.RepaymentPlanChanged, reversedBy) with
+        {
+            BucketId = LenderOf(changed.LoanId, journal).Value,
+            Amount = changed.Amount,
+            LoanId = changed.LoanId.Value,
+            FromMonth = changed.From,
+        },
         OpeningBalance opening => Single(opening, JournalEntryType.OpeningBalance, reversedBy),
         Deposit deposit => Single(deposit, JournalEntryType.Deposit, reversedBy) with
         {
@@ -113,10 +121,18 @@ internal static class JournalContractMapping
 
     /// <summary>The lender of <paramref name="repayment"/>'s loan: its borrow's lender. A stored repayment always has its borrow.</summary>
     /// <exception cref="InvalidOperationException">The journal has no borrow with the loan's ID (a bug).</exception>
-    public static BucketId LenderOf(Repayment repayment, IReadOnlyDictionary<Guid, JournalEntry> journal) =>
-        journal.TryGetValue(repayment.LoanId.Value, out var entry) && entry is Borrow borrow
+    public static BucketId LenderOf(Repayment repayment, IReadOnlyDictionary<Guid, JournalEntry> journal)
+    {
+        ArgumentNullException.ThrowIfNull(repayment);
+        return LenderOf(repayment.LoanId, journal);
+    }
+
+    /// <summary>The lender of loan <paramref name="loanId"/>: its borrow's. A stored repayment or repayment-plan version always has its borrow.</summary>
+    /// <exception cref="InvalidOperationException">The journal has no borrow with the loan's ID (a bug).</exception>
+    public static BucketId LenderOf(LoanId loanId, IReadOnlyDictionary<Guid, JournalEntry> journal) =>
+        journal.TryGetValue(loanId.Value, out var entry) && entry is Borrow borrow
             ? borrow.LenderBucketId
-            : throw new InvalidOperationException($"Repayment {repayment.Id} refers to loan {repayment.LoanId}, which has no borrow.");
+            : throw new InvalidOperationException($"An entry refers to loan {loanId}, which has no borrow.");
 
     /// <summary>The bucket of plan <paramref name="planId"/>: its <c>PlanCreated</c>'s. A stored plan change always has its plan.</summary>
     /// <exception cref="InvalidOperationException">The journal has no <c>PlanCreated</c> with the plan's ID (a bug).</exception>

@@ -11,7 +11,8 @@ namespace FinTrack.Budget.Application.Loans;
 
 /// <summary>
 /// Answers <see cref="GetLoans"/> from the replayed state for today (<see cref="BudgetStateLoader"/>, <c>BudgetState</c>): every
-/// loan of an effective borrow, in the replay order of the borrows, closed ones on request (plan 1b B19).
+/// loan of an effective borrow, in the replay order of the borrows, closed ones on request (plan 1b B19), each with its repayment plan
+/// as it stands in the current month (B13).
 /// </summary>
 public sealed class GetLoansHandler(BudgetStateLoader loader, IClock clock) : IQueryHandler<GetLoans, Result<IReadOnlyList<LoanDto>>>
 {
@@ -38,7 +39,7 @@ public sealed class GetLoansHandler(BudgetStateLoader loader, IClock clock) : IQ
         [
             .. state.Loans
                 .Where(loan => query.IncludeClosed || loan.Status == Model.LoanStatus.Open)
-                .Select(loan => ToDto(loan, (Borrow)snapshot.FindEntry(loan.LoanId.Value)!)),
+                .Select(loan => ToDto(loan, (Borrow)snapshot.FindEntry(loan.LoanId.Value)!, state.RepaymentStandingOf(loan))),
         ];
 
         return Result.Ok(loans);
@@ -52,7 +53,7 @@ public sealed class GetLoansHandler(BudgetStateLoader loader, IClock clock) : IQ
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown loan status."),
     };
 
-    private static LoanDto ToDto(Model.Loan loan, Borrow borrow) => new(
+    private static LoanDto ToDto(Model.Loan loan, Borrow borrow, Model.RepaymentStanding? plan) => new(
         loan.LoanId.Value,
         loan.LenderBucketId.Value,
         loan.ToBucketId?.Value,
@@ -62,5 +63,6 @@ public sealed class GetLoansHandler(BudgetStateLoader loader, IClock clock) : IQ
         loan.Outstanding,
         ToContract(loan.Status),
         loan.ClosedOn,
-        borrow.Note);
+        borrow.Note,
+        plan is null ? null : new RepaymentPlanDto(plan.Amount, plan.From, plan.ExpectedByNow, plan.Behind));
 }

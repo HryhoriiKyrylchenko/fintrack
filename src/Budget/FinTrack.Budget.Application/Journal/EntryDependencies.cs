@@ -18,12 +18,12 @@ public interface IEntryDependencies
 }
 
 /// <summary>
-/// The dependency rule of the entry types that exist. A <c>Borrow</c> has dependents while an effective <c>Repayment</c>
-/// of its loan exists (plan 1b step 5); a <c>PlanCreated</c> while an effective change of its plan or a deposit or transfer
+/// The dependency rule of the entry types that exist. A <c>Borrow</c> has dependents while an effective <c>Repayment</c> or
+/// <c>RepaymentPlanChanged</c> of its loan exists (plan 1b steps 5 and 12); a <c>PlanCreated</c> while an effective change of its plan or a deposit or transfer
 /// linked to it exists (step 9), or a pause or waiver of it (step 10); a <c>PlanPaused</c> while an effective change of its pause
-/// exists (step 10). No type of phase 1a, no <c>Adjustment</c> (step 4), no <c>LimitChanged</c> (step 11) and no <c>Repayment</c> is
+/// exists (step 10). No type of phase 1a, no <c>Adjustment</c> (step 4), no <c>LimitChanged</c> (step 11), no <c>RepaymentPlanChanged</c> (step 12) and no <c>Repayment</c> is
 /// referred to by another entry except through a reversal (which is not effective), so none has dependents; the types that do get their case in the
-/// step that adds them (loans step 5, plans step 9, pauses step 10). An unknown type is a bug: every new type must
+/// step that adds them (loans step 5, plans step 9, pauses step 10, repayment plans step 12). An unknown type is a bug: every new type must
 /// decide here.
 /// </summary>
 public sealed class JournalEntryDependencies : IEntryDependencies
@@ -37,20 +37,25 @@ public sealed class JournalEntryDependencies : IEntryDependencies
 
         return entry switch
         {
-            Borrow borrow => HasEffectiveRepayment(borrow, state),
+            Borrow borrow => HasEffectiveLoanEntry(borrow, state),
             PlanCreated created => HasEffectivePlanEntry(created, state),
             PlanPaused paused => HasEffectivePauseChange(paused, state),
             OpeningBalance or Deposit or Spend or Transfer or Reversal or Adjustment or Repayment or PlanAmountChanged or PlanEndChanged
-                or PlanPauseChanged or ShortfallWaived or LimitChanged => false,
+                or PlanPauseChanged or ShortfallWaived or LimitChanged or RepaymentPlanChanged => false,
             _ => throw new InvalidOperationException($"The dependency rule does not know the entry type {entry.GetType().Name}."),
         };
     }
 
-    // A borrow with an effective repayment (B5); a repayment plan (step 12) will count too.
-    private static bool HasEffectiveRepayment(Borrow borrow, BudgetSnapshot state)
+    // A borrow with an effective repayment or repayment-plan version (B5).
+    private static bool HasEffectiveLoanEntry(Borrow borrow, BudgetSnapshot state)
     {
         var reversed = BudgetState.ReversedEntryIds(state.Journal);
-        return state.Journal.OfType<Repayment>().Any(repayment => repayment.LoanId == borrow.LoanId && !reversed.Contains(repayment.Id));
+        return state.Journal.Any(entry => !reversed.Contains(entry.Id) && entry switch
+        {
+            Repayment repayment => repayment.LoanId == borrow.LoanId,
+            RepaymentPlanChanged changed => changed.LoanId == borrow.LoanId,
+            _ => false,
+        });
     }
 
     // A plan with an effective change, pause, waiver or linked contribution (B5).

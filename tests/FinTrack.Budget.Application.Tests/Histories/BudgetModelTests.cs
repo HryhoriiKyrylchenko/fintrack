@@ -25,12 +25,14 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// The model test of plan 1a step 10: random sequences of every Budget command (buckets in three
 /// currencies, opening balances, deposits, spends, adjustments up and down (plan 1b step 4), borrows and repayments (step 5), transfers
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
-/// (step 9), pauses, their changes and waivers (step 10), bucket limits and deposits with a limit raise (step 11), reversals, archiving,
+/// (step 9), pauses, their changes and waivers (step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
+/// loans (step 12), reversals, archiving,
 /// unarchiving (plan 1b step 2), renaming, backdating, and repeats of earlier commands) run through
 /// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold, and after every
 /// accepted command no entry it wrote left a bucket above the limit of the entry's date (B12). At the
 /// end, the read queries (step 12) must agree with the state: the overview's balances and totals, and the
-/// journal read page by page; and every plan's dues must equal an independent month-by-month sum, limit cap included.
+/// journal read page by page; every plan's dues must equal an independent month-by-month sum, limit cap included; and every loan's
+/// repayment plan (expected by now, behind) must equal an independent month walk, which also checks invariant 6 for repayment plans.
 /// </summary>
 public class BudgetModelTests
 {
@@ -58,6 +60,7 @@ public class BudgetModelTests
         WaiveShortfall,
         SetBucketLimit,
         RaiseLimitDeposit,
+        SetRepaymentPlan,
         Reverse,
         Archive,
         Unarchive,
@@ -73,12 +76,17 @@ public class BudgetModelTests
 
     // Every kind, with plans created and paused, pauses changed and shortfalls waived somewhat more often than the rest: those need a
     // plan (and a pause) made earlier in the same history, so they would rarely be accepted otherwise. Limits are set, and deposits
-    // made (with and without a raise), more often too, so that deposits reach a limit and plans are capped in many histories.
+    // made (with and without a raise), more often too, so that deposits reach a limit and plans are capped in many histories. Loans
+    // are borrowed, repaid and scheduled much more often, and buckets created and funded by opening balances more often, so that
+    // lenders hold money and repayments and repayment plans of open loans are accepted in many histories (step 12: before, about
+    // 4 repayments per 300 histories were accepted).
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
         (3, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause), Gen.Const(Kind.WaiveShortfall))),
-        (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))));
+        (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))),
+        (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
+        (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))));
 
     private static readonly Gen<Operation> Operations =
         Gen.Select(
@@ -194,12 +202,13 @@ public class BudgetModelTests
             return (operation.Kind, result);
         }
 
-        // Invariant 6, checked independently: an accepted plan or limit command, a deposit with a raise, or the reversal of a plan or
-        // limit entry, leaves what every plan that existed before accrued in each month before the current one unchanged. Money entries
-        // are not held to it (B8): the command's own money entries (a raise's deposit) are part of the baseline.
+        // Invariant 6, checked independently: an accepted plan, limit or repayment-plan command, a deposit with a raise, or the reversal
+        // of a definition entry, leaves what every plan that existed before accrued, and what every repayment plan that existed before
+        // expected repaid, in each month before the current one unchanged. Money entries are not held to it (B8): the command's own
+        // money entries (a raise's deposit) are part of the baseline.
         private void CheckPastMonthsUnchanged(object command, List<JournalEntry> journalBefore, List<JournalEntry> written)
         {
-            var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit
+            var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan
                 || command is AddDeposit { RaiseLimit: not null }
                 || (command is ReverseEntry reverse && journalBefore.Exists(entry => entry.Id == reverse.ReversedEntryId && entry is IDefinitionEntry));
             if (!isDefinitionChange)
@@ -207,13 +216,71 @@ public class BudgetModelTests
                 return;
             }
 
-            var before = Accruals([.. journalBefore, .. written.Where(entry => entry is not IDefinitionEntry and not Reversal)], CurrentMonth.Previous());
+            List<JournalEntry> baseline = [.. journalBefore, .. written.Where(entry => entry is not IDefinitionEntry and not Reversal)];
+            var before = Accruals(baseline, CurrentMonth.Previous());
             var after = Accruals([.. budget.Journal], CurrentMonth.Previous());
             var plansBefore = before.Keys.Select(key => key.Plan).ToHashSet();
             foreach (var key in before.Keys.Union(after.Keys).Where(key => plansBefore.Contains(key.Plan)))
             {
                 after.GetValueOrDefault(key).ShouldBe(before.GetValueOrDefault(key), $"plan {key.Plan} changed in {key.Month}");
             }
+
+            // Repayment plans (B13): what each loan that had a schedule before expected by every month before the current one.
+            var expectedBefore = ExpectedRepaid(baseline, CurrentMonth.Previous());
+            var expectedAfter = ExpectedRepaid([.. budget.Journal], CurrentMonth.Previous());
+            var scheduledBefore = Schedules(baseline).Keys.ToHashSet();
+            foreach (var key in expectedBefore.Keys.Union(expectedAfter.Keys).Where(key => scheduledBefore.Contains(key.Loan)))
+            {
+                expectedAfter.GetValueOrDefault(key).ShouldBe(expectedBefore.GetValueOrDefault(key), $"the repayment plan of loan {key.Loan} changed in {key.Month}");
+            }
+        }
+
+        // The effective repayment-plan versions of each effective loan, in replay order, rebuilt without BudgetState.
+        private static Dictionary<Guid, List<(YearMonth From, decimal Amount)>> Schedules(List<JournalEntry> journal)
+        {
+            var reversed = BudgetState.ReversedEntryIds(journal);
+            var effective = ReplayOrder.Sort(journal.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id)));
+            var loans = effective.OfType<Borrow>().Select(borrow => borrow.Id).ToHashSet();
+            return effective.OfType<RepaymentPlanChanged>()
+                .Where(version => loans.Contains(version.LoanId.Value))
+                .GroupBy(version => version.LoanId.Value)
+                .ToDictionary(group => group.Key, group => group.Select(version => (version.From, version.Amount.Amount)).ToList());
+        }
+
+        // What each scheduled loan's plan expects repaid by each month from its start through "last" (B13), walked month by month:
+        // the amount of the version with the latest "from" at or before the month (the later on a tie), summed, never above the principal.
+        private static Dictionary<(Guid Loan, YearMonth Month), decimal> ExpectedRepaid(List<JournalEntry> journal, YearMonth last)
+        {
+            var principals = journal.OfType<Borrow>().ToDictionary(borrow => borrow.Id, borrow => borrow.Principal.Amount);
+            var expected = new Dictionary<(Guid, YearMonth), decimal>();
+            foreach (var (loan, versions) in Schedules(journal))
+            {
+                var sum = 0m;
+                for (var month = versions.Min(version => version.From); month <= last; month = month.Next())
+                {
+                    sum += MonthlyRepayment(versions, month);
+                    expected[(loan, month)] = Math.Min(principals[loan], sum);
+                }
+            }
+
+            return expected;
+        }
+
+        // The amount of the version with the latest "from" at or before the month, the later in the list on a tie; zero before all.
+        private static decimal MonthlyRepayment(List<(YearMonth From, decimal Amount)> versions, YearMonth month)
+        {
+            var amount = 0m;
+            YearMonth? inForce = null;
+            foreach (var (from, value) in versions)
+            {
+                if (from <= month && (inForce is null || from >= inForce))
+                {
+                    inForce = from;
+                    amount = value;
+                }
+            }
+
+            return amount;
         }
 
         // B12, checked independently: every deposit, transfer in or borrow into a bucket that the command wrote leaves the bucket's
@@ -511,7 +578,7 @@ public class BudgetModelTests
         }
 
         // The loan list is the state's loans, field by field, open ones alone by default; and each loan's journal filter is
-        // its borrow, its repayments and their reversals.
+        // its borrow, its repayments, its repayment-plan versions and their reversals.
         private void CheckLoans(BudgetState state, List<JournalEntry> journal)
         {
             var handler = new GetLoansHandler(new BudgetStateLoader(budget, budget), clock);
@@ -520,6 +587,9 @@ public class BudgetModelTests
 
             all.Select(loan => loan.Id).ShouldBe(state.Loans.Select(loan => loan.LoanId.Value));
             open.Select(loan => loan.Id).ShouldBe(state.Loans.Where(loan => loan.Status == LoanStatus.Open).Select(loan => loan.LoanId.Value));
+            var schedules = Schedules(journal);
+            var expectedByNow = ExpectedRepaid(journal, CurrentMonth);
+            var reversed = BudgetState.ReversedEntryIds(journal);
             foreach (var (dto, loan) in all.Zip(state.Loans))
             {
                 dto.LenderBucketId.ShouldBe(loan.LenderBucketId.Value);
@@ -531,12 +601,31 @@ public class BudgetModelTests
                 dto.Status.ToString().ShouldBe(loan.Status.ToString());
                 dto.ClosedOn.ShouldBe(loan.ClosedOn);
 
+                // Its repayment plan (B13), checked independently: none without versions; otherwise the version in force this month
+                // (the first one before the start), the start, expected by the end of this month and how far the repayments are behind.
+                if (!schedules.TryGetValue(loan.LoanId.Value, out var versions))
+                {
+                    dto.RepaymentPlan.ShouldBeNull();
+                }
+                else
+                {
+                    var start = versions.Min(version => version.From);
+                    var byNow = expectedByNow.GetValueOrDefault((loan.LoanId.Value, CurrentMonth));
+                    var repaid = journal.OfType<Repayment>().Where(repayment => repayment.LoanId == loan.LoanId && !reversed.Contains(repayment.Id)).Sum(repayment => repayment.Amount.Amount);
+                    var plan = dto.RepaymentPlan.ShouldNotBeNull();
+                    plan.From.ShouldBe(start);
+                    plan.Amount.ShouldBe(Money.From(MonthlyRepayment(versions, start > CurrentMonth ? start : CurrentMonth), loan.Principal.Currency));
+                    plan.ExpectedByNow.ShouldBe(Money.From(byNow, loan.Principal.Currency));
+                    plan.Behind.ShouldBe(Money.From(Math.Max(0m, byNow - repaid), loan.Principal.Currency));
+                }
+
                 var history = new GetJournalHandler(new BudgetStateLoader(budget, budget))
                     .Handle(new GetJournal(Limit: GetJournal.MaxLimit, LoanId: loan.LoanId.Value), TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult().Value;
-                var expected = journal.Where(entry => entry.Id == loan.LoanId.Value
+                bool OfLoan(JournalEntry entry) => entry.Id == loan.LoanId.Value
                     || (entry is Repayment repayment && repayment.LoanId == loan.LoanId)
-                    || (entry is Reversal reversal && journal.Any(target => target.Id == reversal.ReversedEntryId.Value
-                        && (target.Id == loan.LoanId.Value || (target is Repayment repaid && repaid.LoanId == loan.LoanId)))));
+                    || (entry is RepaymentPlanChanged version && version.LoanId == loan.LoanId);
+                var expected = journal.Where(entry => OfLoan(entry)
+                    || (entry is Reversal reversal && journal.Any(target => target.Id == reversal.ReversedEntryId.Value && OfLoan(target))));
                 history.Entries.Select(entry => entry.Id).ShouldBe(ReplayOrder.Sort(expected).Reverse().Select(entry => entry.Id));
             }
         }
@@ -584,7 +673,7 @@ public class BudgetModelTests
             Borrow borrow => [(borrow.LenderBucketId, -borrow.Principal.Amount), .. (borrow.ToBucketId is { } to ? [(to, borrow.Principal.Amount)] : Array.Empty<(BucketId, decimal)>())],
             Repayment repayment => [(borrows[repayment.LoanId.Value].LenderBucketId, repayment.Amount.Amount),
                 .. (repayment.FromBucketId is { } from ? [(from, -repayment.Amount.Amount)] : Array.Empty<(BucketId, decimal)>())],
-            PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived or LimitChanged => [],
+            PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived or LimitChanged or RepaymentPlanChanged => [],
             _ => throw new InvalidOperationException($"The model does not know the entry type {entry.GetType().Name}."),
         };
 
@@ -649,8 +738,10 @@ public class BudgetModelTests
                         occurredOn, adjusted.BucketId, adjusted.Unallocated, "Recount", []);
 
                 case Kind.Borrow:
-                    // Usually (Fee 0 and 1) an active savings bucket of the user lends today at most what it holds, into another
-                    // bucket of its currency, into Unallocated of that currency, or to the outside, so borrows are accepted often.
+                    // Usually (Fee 0 and 1) an active savings bucket of the user lends at most what it holds today, into another
+                    // bucket of its currency, into Unallocated of that currency, or to the outside, so borrows are accepted often:
+                    // today (Fee 0), or (Fee 1) at the generated date but not before the last entry that touched the lender, so loans
+                    // start in past months too (a repayment plan's past periods, B8) and the lender holds the same at every point since.
                     // Otherwise any bucket lends (Fee 2: investment, system and archived ones included), or (Fee 3) the
                     // destination is any bucket, the lender itself or one of another currency included, at the generated date and
                     // amount.
@@ -674,7 +765,13 @@ public class BudgetModelTests
                     {
                         var available = lender is null ? 0m : today.BalanceOf(lender.BucketId).Available.Amount;
                         principal = available >= 0.01m ? Math.Min(principal, available) : principal;
-                        occurredOn = operation.Fee == 2 ? occurredOn : Today;
+                        var borrowsById = budget.Journal.OfType<Borrow>().ToDictionary(borrow => borrow.Id);
+                        var lastTouched = budget.Journal
+                            .Where(entry => entry is not Reversal && Changes(entry, borrowsById).Any(change => change.Bucket.Value == lender?.Id))
+                            .Select(entry => entry.OccurredOn)
+                            .DefaultIfEmpty(DateOnly.MinValue)
+                            .Max();
+                        occurredOn = operation.Fee == 0 ? Today : occurredOn < lastTouched ? lastTouched : occurredOn;
                         var destinations = active.Where(bucket => bucket.Currency == lenderCurrency && bucket.Id != lender?.Id).ToList();
                         if (operation.B % 3 == 1 && destinations.Count > 0)
                         {
@@ -845,6 +942,33 @@ public class BudgetModelTests
                         id, Money.From(deposited, raised.Item3), operation.Fee == 0 ? Today : occurredOn, raised.Item1, raised.Item2, null, [], null,
                         new RaiseLimit(Derived(operation.IdSeed, 1), Money.From(raiseTo, raiseCurrency)), Derived(operation.IdSeed, 2));
 
+                case Kind.SetRepaymentPlan:
+                    // Usually (Fee 0 and 1) a loan open today, in its currency, from a month between three back and two ahead but not
+                    // before its borrow's: Fee 0 from the current month on, so versions are accepted often; Fee 1 tries past months
+                    // too (a loan's first version may start there, a later one is refused unless no expected figure changes).
+                    // Otherwise any loan ever opened (Fee 2: closed and reversed ones, months before the borrow included) or an
+                    // unknown one (Fee 3), half of the time in another currency.
+                    var scheduledToday = BudgetState.Replay(all, budget.Journal, Today).Loans.Where(candidate => candidate.Status == LoanStatus.Open).ToList();
+                    var borrowed = budget.Journal.OfType<Borrow>().ToList();
+                    var scheduled = operation.Fee < 2 && scheduledToday.Count > 0
+                        ? borrowed.Single(borrow => borrow.LoanId == scheduledToday[operation.A % scheduledToday.Count].LoanId)
+                        : operation.Fee == 3 || borrowed.Count == 0 ? null : borrowed[operation.A % borrowed.Count];
+                    var scheduleCurrency = scheduled?.Principal.Currency ?? Currencies[operation.A % 3];
+                    if (operation.Fee == 3 && operation.B % 2 == 0)
+                    {
+                        scheduleCurrency = Currencies[(Array.IndexOf(Currencies, scheduleCurrency) + 1) % 3];
+                    }
+
+                    var scheduleFrom = CurrentMonth.AddMonths((operation.B % 6) - 3);
+                    if (scheduled is not null && operation.Fee < 2)
+                    {
+                        var borrowMonth = YearMonth.FromDate(scheduled.OccurredOn);
+                        scheduleFrom = scheduleFrom < borrowMonth ? borrowMonth : scheduleFrom;
+                        scheduleFrom = operation.Fee == 0 && scheduleFrom < CurrentMonth ? CurrentMonth : scheduleFrom;
+                    }
+
+                    return new SetRepaymentPlan(id, scheduled?.Id ?? Guid.CreateVersion7(), Money.From(operation.Units / 100m, scheduleCurrency), scheduleFrom, Today, null, []);
+
                 case Kind.Reverse:
                     var journal = budget.Journal;
                     var target = journal.Count == 0 ? Guid.CreateVersion7() : journal[operation.A % journal.Count].Id;
@@ -872,7 +996,7 @@ public class BudgetModelTests
                 default:
                     // A repeat of an earlier successful command that has a client ID (CreateBucket or an entry).
                     var repeatable = succeeded.Where(command => command is CreateBucket or IBucketEntryCommand or AddTransfer or AddBorrow or AddRepayment or ReverseEntry
-                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit).ToList();
+                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan).ToList();
                     return repeatable.Count == 0
                         ? new CreateBucket(id, "Repeatable", Currency.Pln, Contract.BucketKind.Savings, null)
                         : repeatable[operation.A % repeatable.Count];
@@ -938,6 +1062,7 @@ public class BudgetModelTests
                 ChangePlanPause change => new ChangePlanPauseHandler(writer).Handle(change, cancellation),
                 WaiveShortfall waive => new WaiveShortfallHandler(writer).Handle(waive, cancellation),
                 SetBucketLimit limit => new SetBucketLimitHandler(writer).Handle(limit, cancellation),
+                SetRepaymentPlan schedule => new SetRepaymentPlanHandler(writer).Handle(schedule, cancellation),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),
                 _ => throw new InvalidOperationException($"Unknown command {command.GetType().Name}."),
             }).AsTask().GetAwaiter().GetResult();

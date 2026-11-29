@@ -796,6 +796,9 @@
   <data name="Journal.Type.LimitChanged" xml:space="preserve">
     <value>Limit changed</value>
   </data>
+  <data name="Journal.Type.RepaymentPlanChanged" xml:space="preserve">
+    <value>Repayment plan changed</value>
+  </data>
   <data name="Journal.TheType.OpeningBalance" xml:space="preserve">
     <value>the opening balance</value>
   </data>
@@ -840,6 +843,9 @@
   </data>
   <data name="Journal.TheType.LimitChanged" xml:space="preserve">
     <value>the limit change</value>
+  </data>
+  <data name="Journal.TheType.RepaymentPlanChanged" xml:space="preserve">
+    <value>the repayment plan change</value>
   </data>
   <data name="Journal.TransferLine" xml:space="preserve">
     <value>{0} → {1}</value>
