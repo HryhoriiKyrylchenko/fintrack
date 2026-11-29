@@ -91,7 +91,9 @@ public class PauseAndWaiverHandlerTests
         standing.Status.ShouldBe(DomainPlans.PlanStatus.Active);
         standing.Periods.Select(period => period.Accrued.Amount).ShouldBe([100m, 100m, 0m, 100m]);
 
-        // Moving the pause to start in February would change January, which has passed.
+        // Moving the pause to start in February would change January, which has passed. A minute later, so this change replays
+        // after the resume above whatever their IDs (entries sharing RecordedAt are ordered by ID).
+        clock.Advance(TimeSpan.FromMinutes(1));
         (await ChangePause(plan, pause, February, February, ContractPauseMode.Shift)).ShouldFailWith(BudgetErrorCodes.PlanPastPeriodChanged, ErrorKind.BusinessRule)
             .Parameters["month"].ShouldBe("2026-01");
     }
