@@ -284,7 +284,7 @@
     <value>This plan saves into another bucket. Choose a plan of the bucket that receives the money.</value>
   </data>
   <data name="Error.plan.months_invalid" xml:space="preserve">
-    <value>The months do not fit the plan: the end cannot be before the start, and a new amount must start within the plan.</value>
+    <value>The months do not fit: an end cannot be before the start, a new amount must start within the plan, and a repayment plan cannot start before the month the loan was borrowed.</value>
   </data>
   <data name="Error.plan.pause_not_found" xml:space="preserve">
     <value>This pause was not found for this plan. It may have been reversed.</value>
@@ -1548,5 +1548,170 @@
   </data>
   <data name="Error.input.resume_unchanged" xml:space="preserve">
     <value>The pause already ends in the month before. Choose an earlier month to pay again, or reverse the pause in the Journal to remove it.</value>
+  </data>
+  <data name="Error.input.limit_unchanged" xml:space="preserve">
+    <value>This is the limit the bucket already has, or there is no limit to remove. Enter another amount.</value>
+  </data>
+  <data name="Error.input.repayment_plan_unchanged" xml:space="preserve">
+    <value>The loan already has this amount a month from this month. Change the amount or choose another month.</value>
+  </data>
+  <data name="Buckets.Column.Limit" xml:space="preserve">
+    <value>Limit</value>
+  </data>
+  <data name="Buckets.SetLimit" xml:space="preserve">
+    <value>Set limit</value>
+  </data>
+  <data name="Buckets.SetLimitNamed" xml:space="preserve">
+    <value>Set the limit of {0}</value>
+  </data>
+  <data name="Buckets.LimitLine" xml:space="preserve">
+    <value>Limit: {0}</value>
+  </data>
+  <data name="Buckets.GoalReached" xml:space="preserve">
+    <value>Goal reached</value>
+  </data>
+  <data name="Buckets.LimitsUnavailable" xml:space="preserve">
+    <value>The limits of the buckets could not be read, so they are not shown and cannot be changed now.</value>
+  </data>
+  <data name="Buckets.LimitTitle" xml:space="preserve">
+    <value>Set the limit of {0}</value>
+  </data>
+  <data name="Buckets.LimitDone" xml:space="preserve">
+    <value>The limit of {0} is saved.</value>
+  </data>
+  <data name="Buckets.Limit.Intro" xml:space="preserve">
+    <value>A limit is the most the bucket should hold. Money added beyond it (deposits, transfers in, loans into it) is refused, and plans stop asking for money at it. The limit applies from today.</value>
+  </data>
+  <data name="Buckets.Limit.NoLimit" xml:space="preserve">
+    <value>No limit</value>
+  </data>
+  <data name="Buckets.Limit.Field" xml:space="preserve">
+    <value>Limit</value>
+  </data>
+  <data name="Buckets.Limit.Field.Help" xml:space="preserve">
+    <value>In the currency of the bucket. You can raise, lower or remove the limit later.</value>
+  </data>
+  <data name="Buckets.Limit.Note" xml:space="preserve">
+    <value>Note (optional)</value>
+  </data>
+  <data name="Buckets.Limit.SummaryIntro" xml:space="preserve">
+    <value>Check the limit. Nothing is saved until you confirm.</value>
+  </data>
+  <data name="Buckets.Limit.Confirm" xml:space="preserve">
+    <value>Save limit</value>
+  </data>
+  <data name="Buckets.Limit.None" xml:space="preserve">
+    <value>No limit</value>
+  </data>
+  <data name="Buckets.Limit.AlreadyReached" xml:space="preserve">
+    <value>The bucket already holds {0}, so the goal counts as reached: its plans stop asking for money and new deposits are refused until the limit is raised or removed.</value>
+  </data>
+  <data name="Buckets.Limit.Summary.Bucket" xml:space="preserve">
+    <value>Bucket</value>
+  </data>
+  <data name="Buckets.Limit.Summary.Current" xml:space="preserve">
+    <value>Limit now</value>
+  </data>
+  <data name="Buckets.Limit.Summary.New" xml:space="preserve">
+    <value>New limit</value>
+  </data>
+  <data name="Buckets.Limit.Summary.From" xml:space="preserve">
+    <value>Applies from</value>
+  </data>
+  <data name="Buckets.Limit.Summary.Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Loans.Plan.Line" xml:space="preserve">
+    <value>Repaying {0} a month from {1}</value>
+  </data>
+  <data name="Loans.Plan.Expected" xml:space="preserve">
+    <value>Expected by now: {0}</value>
+  </data>
+  <data name="Loans.Plan.Behind" xml:space="preserve">
+    <value>Behind: {0}</value>
+  </data>
+  <data name="Loans.Plan.Action" xml:space="preserve">
+    <value>Repayment plan</value>
+  </data>
+  <data name="Loans.Plan.ActionNamed" xml:space="preserve">
+    <value>Set the repayment plan of {0}</value>
+  </data>
+  <data name="Loans.Plan.Title" xml:space="preserve">
+    <value>Repayment plan of {0}</value>
+  </data>
+  <data name="Loans.Plan.Done" xml:space="preserve">
+    <value>The repayment plan is saved.</value>
+  </data>
+  <data name="Loans.Plan.Intro" xml:space="preserve">
+    <value>The amount you plan to repay each month. A plan can be lowered from the current month on; earlier months stay as they were.</value>
+  </data>
+  <data name="Loans.Plan.Field.Amount" xml:space="preserve">
+    <value>Amount a month</value>
+  </data>
+  <data name="Loans.Plan.Field.From" xml:space="preserve">
+    <value>From month</value>
+  </data>
+  <data name="Loans.Plan.Field.From.Help" xml:space="preserve">
+    <value>Not before the month the money was borrowed.</value>
+  </data>
+  <data name="Loans.Plan.Field.Note" xml:space="preserve">
+    <value>Note (optional)</value>
+  </data>
+  <data name="Loans.Plan.SummaryIntro" xml:space="preserve">
+    <value>Check the plan. Nothing is saved until you confirm.</value>
+  </data>
+  <data name="Loans.Plan.Confirm" xml:space="preserve">
+    <value>Save plan</value>
+  </data>
+  <data name="Loans.Plan.Summary.Loan" xml:space="preserve">
+    <value>Loan</value>
+  </data>
+  <data name="Loans.Plan.Summary.Amount" xml:space="preserve">
+    <value>Amount a month</value>
+  </data>
+  <data name="Loans.Plan.Summary.From" xml:space="preserve">
+    <value>From month</value>
+  </data>
+  <data name="Loans.Plan.Summary.Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Plans.Action.Contribute" xml:space="preserve">
+    <value>Contribute</value>
+  </data>
+  <data name="Entries.Plan" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="Entries.Plan.None" xml:space="preserve">
+    <value>None (one-time)</value>
+  </data>
+  <data name="Entries.Plan.Help" xml:space="preserve">
+    <value>Choose a plan if this money pays what it asks for.</value>
+  </data>
+  <data name="Entries.Plan.DueNow" xml:space="preserve">
+    <value>Due now: {0}</value>
+  </data>
+  <data name="Entries.Summary.Plan" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="Entries.Summary.RaiseLimit" xml:space="preserve">
+    <value>New limit</value>
+  </data>
+  <data name="Entries.Raise.Question" xml:space="preserve">
+    <value>Raise the limit to {0}?</value>
+  </data>
+  <data name="Entries.Raise.Text" xml:space="preserve">
+    <value>The limit is {0} now. If you raise it, the new limit and this deposit are saved together. If you go back, nothing is saved.</value>
+  </data>
+  <data name="Entries.Raise.Confirm" xml:space="preserve">
+    <value>Raise the limit and save</value>
+  </data>
+  <data name="Entries.PlansUnavailable" xml:space="preserve">
+    <value>Plans could not be read, so this entry cannot be linked to a plan now.</value>
+  </data>
+  <data name="Entries.Saved.WithRaise" xml:space="preserve">
+    <value>Deposit and new limit saved.</value>
+  </data>
+  <data name="Entries.ChangeLimit" xml:space="preserve">
+    <value>Change the limit</value>
   </data>
 </root>

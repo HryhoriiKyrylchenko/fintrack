@@ -2,12 +2,17 @@
 @using FinTrack.Budget.Contracts.V1.Buckets
 @using FinTrack.Budget.Contracts.V1.Journal
 @using FinTrack.Budget.Contracts.V1.Loans
+@using FinTrack.Budget.Contracts.V1.Plans
 @using FinTrack.Web.Buckets
 @using FinTrack.Web.Entries
 @using FinTrack.Web.Formatting
 @using FinTrack.Web.Loans
+@using FinTrack.Web.Overview
+@using FinTrack.Web.Plans
 @inject BucketsClient Buckets
 @inject LoansClient Loans
+@inject PlansClient Plans
+@inject OverviewClient Overview
 @inject EntriesClient Entries
 @inject OwnerSettingsState Settings
 @inject NavigationManager Navigation
@@ -38,6 +43,10 @@
     }
     else if (!reviewing)
     {
+        @if (plansUnavailable)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mb-4">@L["Entries.PlansUnavailable"]</MudAlert>
+        }
         <MudCard Elevation="0" Outlined="true">
             <MudCardContent>
                 <MudStack Spacing="4">
@@ -54,6 +63,7 @@
                         case EntryKind.Transfer:
                             <TargetSelect Label="@L["Entries.From"]" Targets="model.TransferTargets" @bind-Key="model.FromKey" Error="@FieldError(EntryField.From)" />
                             <TargetSelect Label="@L["Entries.To"]" Targets="model.TransferTargets" @bind-Key="model.ToKey" Error="@FieldError(EntryField.To)" />
+                            <PlanSelect Rows="PlanRows" @bind-Key="model.PlanKey" />
                             <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
                                           Label="@(model.From is { } from ? L["Entries.SentIn", from.Currency.Code] : L["Entries.Amount"])"
                                           Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
@@ -133,6 +143,10 @@
 
                         default:
                             <TargetSelect Label="@L["Entries.Target"]" Targets="model.Targets" @bind-Key="model.TargetKey" Error="@FieldError(EntryField.Target)" />
+                            @if (model.Kind == EntryKind.Deposit)
+                            {
+                                <PlanSelect Rows="PlanRows" @bind-Key="model.PlanKey" />
+                            }
                             @if (model.Kind == EntryKind.Adjust)
                             {
                                 <div>
@@ -195,6 +209,8 @@
                             <dd>@TargetLabel(draft.From!)</dd>
                             <dt>@L["Entries.Summary.To"]</dt>
                             <dd>@TargetLabel(draft.To!)</dd>
+                            <dt>@L["Entries.Summary.Plan"]</dt>
+                            <dd>@PlanLabel(draft.Plan)</dd>
                             <dt>@L["Entries.Summary.Sent"]</dt>
                             <dd><Amount Value="draft.FromAmount!" Class="fintrack-card-figure" /></dd>
                             @if (draft.Fee is { } fee)
@@ -234,6 +250,16 @@
                         default:
                             <dt>@L["Entries.Summary.Bucket"]</dt>
                             <dd>@TargetLabel(draft.Target!)</dd>
+                            @if (draft.Kind == EntryKind.Deposit)
+                            {
+                                <dt>@L["Entries.Summary.Plan"]</dt>
+                                <dd>@PlanLabel(draft.Plan)</dd>
+                                @if (draft.Raise is { } raise)
+                                {
+                                    <dt>@L["Entries.Summary.RaiseLimit"]</dt>
+                                    <dd><Amount Value="raise.Limit" /></dd>
+                                }
+                            }
                             @if (draft.Direction is { } direction)
                             {
                                 <dt>@L["Entries.Summary.Direction"]</dt>
@@ -266,12 +292,32 @@
                 {
                     <ErrorAlert Error="submitError" Class="mt-4" />
                 }
+                @if (raiseOffer is { } offer)
+                {
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">
+                        <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Entries.Raise.Question", Money(offer.RaiseTo)]</MudText>
+                        <MudText Typo="Typo.body2" HtmlTag="p">@L["Entries.Raise.Text", Money(offer.Limit)]</MudText>
+                    </MudAlert>
+                }
+                else if (submitError is { Code: LimitExceeded })
+                {
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Flag" Href="buckets" Class="mt-2">@L["Entries.ChangeLimit"]</MudButton>
+                }
             </MudCardContent>
             <MudCardActions Class="fintrack-review-actions">
                 <MudButton Variant="Variant.Text" OnClick="Back" Disabled="busy">@L["Entries.Back"]</MudButton>
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ConfirmAsync" Disabled="@(busy || submitError is not null)">
-                    @L["Entries.Confirm"]
-                </MudButton>
+                @if (raiseOffer is not null)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="RaiseAndSaveAsync" Disabled="busy">
+                        @L["Entries.Raise.Confirm"]
+                    </MudButton>
+                }
+                else
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ConfirmAsync" Disabled="@(busy || submitError is not null)">
+                        @L["Entries.Confirm"]
+                    </MudButton>
+                }
             </MudCardActions>
         </MudCard>
     }
@@ -281,6 +327,12 @@
     // Amounts and rates open the numeric keyboard on phones.
     private const InputMode DecimalKeyboard = InputMode.@decimal;
 
+    // The Api's codes this page acts on: a plan that is gone is read again; a deposit over the limit may offer a raise.
+    private const string LimitExceeded = "bucket.limit_exceeded";
+    private const string PlanNotFound = "plan.not_found";
+
+    private bool plansUnavailable;
+    private LimitRaiseOffer? raiseOffer;
     private EntryFormModel? model;
     private EntryDraft? draft;
     private IReadOnlyDictionary<Guid, BucketDto> bucketsById = new Dictionary<Guid, BucketDto>();
@@ -300,7 +352,21 @@
     [SupplyParameterFromQuery(Name = "loan")]
     public string? LoanQuery { get; set; }
 
+    /// <summary>The bucket to receive the money, from <c>?bucket=</c> (a plan's "Contribute"); ignored unless it is one of the owner's active buckets.</summary>
+    [SupplyParameterFromQuery(Name = "bucket")]
+    public string? BucketQuery { get; set; }
+
+    /// <summary>The plan the money pays, from <c>?plan=</c> (a plan's "Contribute"); ignored unless the bucket has it.</summary>
+    [SupplyParameterFromQuery(Name = "plan")]
+    public string? PlanQuery { get; set; }
+
     private DateTime? DateValue => model?.OccurredOn.ToDateTime(TimeOnly.MinValue);
+
+    private IReadOnlyList<PlanRow> PlanRows => [.. model!.OfferedPlans.Select(PlanRowOf)];
+
+    private PlanRow PlanRowOf(PlanDto plan) => new(plan, bucketsById.GetValueOrDefault(plan.BucketId));
+
+    private string PlanLabel(PlanDto? plan) => plan is null ? L["Entries.Plan.None"] : PlanRowOf(plan).Describe(L, CultureInfo.CurrentCulture);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -323,13 +389,42 @@
             return;
         }
 
+        // The plans a deposit or transfer can pay: the active ones, and ended ones that still have a shortfall.
+        var plans = await Plans.ListAsync(includeEnded: false, CancellationToken.None);
+        // Without them the entry can still be written, only not linked to a plan: the page says so.
+        plansUnavailable = plans.Value is null;
+        var planList = plans.Value ?? [];
+
         bucketsById = bucketList.ToDictionary(bucket => bucket.Id);
 
         // The layout shows pages only with saved settings.
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
         var kind = Enum.TryParse<EntryKind>(KindQuery, ignoreCase: true, out var asked) ? asked : EntryKind.Deposit;
-        model = EntryFormModel.Create(kind, bucketList, today, CultureInfo.CurrentCulture, loanList);
+        model = EntryFormModel.Create(kind, bucketList, today, CultureInfo.CurrentCulture, loanList, planList);
         model.LoanKey = model.OpenLoans.Any(loan => loan.Id.ToString() == LoanQuery) ? LoanQuery : null;
+        model.Preselect(BucketQuery, PlanQuery);
+    }
+
+    // After a write that paid a plan, or when the Api no longer knows one, what the plans owe may have changed.
+    private async Task ReloadPlansAsync()
+    {
+        if ((await Plans.ListAsync(includeEnded: false, CancellationToken.None)).Value is { } planList)
+        {
+            model!.ReplacePlans(planList);
+            plansUnavailable = false;
+        }
+    }
+
+    // The bucket's figures as they are now, for "Raise the limit to X?": the Api's NetContributed and limit, added once by the offer.
+    private async Task<LimitRaiseOffer?> OfferRaiseAsync()
+    {
+        if (draft?.Target?.BucketId is not { } bucketId)
+        {
+            return null;
+        }
+
+        var overview = await Overview.GetAsync(CancellationToken.None);
+        return LimitRaiseOffer.For(draft, overview.Value?.Buckets.FirstOrDefault(bucket => bucket.Id == bucketId));
     }
 
     private string? FieldError(string field) =>
@@ -400,7 +495,11 @@
     private void Review()
     {
         showErrors = true;
-        draft = model!.ToDraft();
+
+        // A raise belongs to one attempt: a changed form starts without one.
+        model!.DeclineRaise();
+        raiseOffer = null;
+        draft = model.ToDraft();
         if (draft is not null)
         {
             submitError = null;
@@ -408,13 +507,33 @@
         }
     }
 
+    // Going back declines a raise: nothing is sent and nothing is written.
     private void Back()
     {
         reviewing = false;
         submitError = null;
+        raiseOffer = null;
+        model!.DeclineRaise();
     }
 
-    private async Task ConfirmAsync()
+    private Task ConfirmAsync() => SubmitAsync();
+
+    // "Raise the limit and save": the same deposit again, now with the raise and its two IDs (made once per form).
+    private async Task RaiseAndSaveAsync()
+    {
+        if (busy || raiseOffer is not { } offer)
+        {
+            return;
+        }
+
+        model!.AcceptRaise(offer.RaiseTo);
+        draft = model.ToDraft();
+        raiseOffer = null;
+        submitError = null;
+        await SubmitAsync();
+    }
+
+    private async Task SubmitAsync()
     {
         if (busy || draft is null)
         {
@@ -427,8 +546,19 @@
 
         if (!result.IsSuccess)
         {
-            busy = false;
             submitError = ErrorInfo.From(result);
+            raiseOffer = null;
+            if (submitError.Code == PlanNotFound)
+            {
+                await ReloadPlansAsync();
+            }
+            else if (submitError.Code == LimitExceeded)
+            {
+                draft = model!.DropRaiseAndRebuild();
+                raiseOffer = await OfferRaiseAsync();
+            }
+
+            busy = false;
             return;
         }
 
@@ -438,8 +568,14 @@
             model!.ReplaceLoans(loans);
         }
 
+        // A payment of a plan changes what it owes.
+        if (draft.Plan is not null)
+        {
+            await ReloadPlansAsync();
+        }
+
         busy = false;
-        Snackbar.Add(L["Entries.Saved." + draft.Kind], Severity.Success, config =>
+        Snackbar.Add(draft.Raise is not null ? L["Entries.Saved.WithRaise"] : L["Entries.Saved." + draft.Kind], Severity.Success, config =>
         {
             config.Action = L["Entries.ToOverview"];
             config.ActionColor = Color.Inherit;

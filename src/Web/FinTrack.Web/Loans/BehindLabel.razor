@@ -1,0 +1,11 @@
+@* "Behind: X" as a warning label with an icon (DESIGN 1.5: never colour alone); the amount is the Api's figure for the loan's plan. *@
+@using FinTrack.Web.Formatting
+@inject IStringLocalizer<SharedResource> L
+
+<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" Icon="@Icons.Material.Outlined.WarningAmber">@L["Loans.Plan.Behind", MoneyFormatter.Format(Amount, CultureInfo.CurrentCulture)]</MudChip>
+
+@code {
+    /// <summary>How far behind the plan the loan is.</summary>
+    [Parameter, EditorRequired]
+    public Money Amount { get; set; } = default!;
+}

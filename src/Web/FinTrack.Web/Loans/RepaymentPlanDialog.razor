@@ -1,0 +1,109 @@
+@* Sets or changes a loan's repayment plan (plan 1b step 15, B13). Two stages (DESIGN 1.6): the fields, then a summary with
+   Confirm. The rules and the request are the form model's (RepaymentPlanForm); a refusal from the Api is explained from its code and
+   stays visible (DESIGN 9). Closes with true when the Api accepted the write. *@
+@using FinTrack.Shared.Kernel.Time
+@inject LoansClient Loans
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        @if (!reviewing)
+        {
+            <MudStack Spacing="4">
+                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Loans.Plan.Intro"]</MudText>
+                <MudTextField T="string" Label="@L["Loans.Plan.Field.Amount"]" @bind-Value="Form.AmountText" Immediate="true" Variant="Variant.Outlined"
+                              InputMode="DecimalKeyboard" Adornment="Adornment.End" AdornmentText="@Form.Row.Loan.Principal.Currency.Code" Disabled="busy" AutoFocus="true"
+                              Error="@(FieldError(RepaymentPlanForm.AmountField) is not null)" ErrorText="@FieldError(RepaymentPlanForm.AmountField)" />
+                <MonthField Label="@L["Loans.Plan.Field.From"]" HelperText="@L["Loans.Plan.Field.From.Help"]" Value="Form.From" Min="Form.BorrowMonth"
+                            ValueChanged="@((YearMonth? month) => Form.From = month ?? Form.From)" Disabled="busy" ErrorText="@FieldError(RepaymentPlanForm.FromField)" />
+                <MudTextField T="string" @bind-Value="Form.Note" Immediate="true" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" Disabled="busy"
+                              Label="@L["Loans.Plan.Field.Note"]"
+                              Error="@(FieldError(RepaymentPlanForm.NoteField) is not null)" ErrorText="@FieldError(RepaymentPlanForm.NoteField)" />
+            </MudStack>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-2">@L["Loans.Plan.SummaryIntro"]</MudText>
+            <dl class="fintrack-summary">
+                @foreach (var line in Form.Summary(L))
+                {
+                    <dt>@L[line.LabelKey]</dt>
+                    <dd class="fintrack-figures fintrack-note">@line.Value</dd>
+                }
+            </dl>
+        }
+
+        @if (error is not null)
+        {
+            <ErrorAlert Error="error" Class="mt-4" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="@(reviewing ? Back : Cancel)" Disabled="busy">@(reviewing ? L["Plans.Dialog.Back"] : L["Common.Cancel"])</MudButton>
+        @if (!reviewing)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Review">@L["Plans.Dialog.Review"]</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || error is not null)" OnClick="ConfirmAsync">@L["Loans.Plan.Confirm"]</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Amounts open the numeric keyboard on phones.
+    private const InputMode DecimalKeyboard = InputMode.@decimal;
+
+    private bool reviewing;
+    private bool attempted;
+    private bool busy;
+    private ErrorInfo? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The values being edited; its ID is fixed for the life of the dialog.</summary>
+    [Parameter, EditorRequired]
+    public RepaymentPlanForm Form { get; set; } = default!;
+
+    private string? FieldError(string field) =>
+        attempted && Form.Errors.TryGetValue(field, out var info) ? SharedResource.ErrorText(L, info, CultureInfo.CurrentCulture) : null;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private void Review()
+    {
+        attempted = true;
+        if (Form.IsValid)
+        {
+            reviewing = true;
+        }
+    }
+
+    private void Back()
+    {
+        reviewing = false;
+        error = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (busy || !Form.IsValid)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var result = await Form.SendAsync(Loans, CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        error = ErrorInfo.From(result);
+        busy = false;
+    }
+}

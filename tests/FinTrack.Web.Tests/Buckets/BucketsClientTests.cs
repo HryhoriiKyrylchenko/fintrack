@@ -66,6 +66,20 @@ public class BucketsClientTests
         sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Post, Base + "v1/buckets/" + IdText + "/unarchive", null));
     }
 
+    [Fact]
+    public async Task SetLimit_PostsTheRequest_ToTheBucketsLimitRoute_AndAnAbsentLimitRemovesIt()
+    {
+        var day = new DateOnly(2026, 11, 29);
+
+        await Client().SetLimitAsync(Id, new SetBucketLimitRequest(Id, day, Money.From(5000m, Currency.Pln), "Cap"), Cancellation);
+        await Client().SetLimitAsync(Id, new SetBucketLimitRequest(Id, day), Cancellation);
+
+        sent.Count.ShouldBe(2);
+        sent[0].ShouldBe((HttpMethod.Post, Base + "v1/buckets/" + IdText + "/limit",
+            "{\"id\":\"" + IdText + "\",\"occurredOn\":\"2026-11-29\",\"limit\":{\"amount\":\"5000.00\",\"currency\":\"PLN\"},\"note\":\"Cap\",\"tags\":null}"));
+        sent[1].Body.ShouldBe("{\"id\":\"" + IdText + "\",\"occurredOn\":\"2026-11-29\",\"limit\":null,\"note\":null,\"tags\":null}");
+    }
+
     private BucketsClient Client(string? answer = null) =>
         new(new ApiClient(new HttpClient(new RecordingHandler(sent, answer)) { BaseAddress = new Uri(Base) }));
 

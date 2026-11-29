@@ -1,4 +1,4 @@
-@* The labels next to a bucket's name: system and archived (DESIGN 1.5: a label, never colour alone). *@
+@* The labels next to a bucket's name: system, archived and goal reached (DESIGN 1.5: a label with an icon, never colour alone). *@
 @inject IStringLocalizer<SharedResource> L
 
 @if (Row.IsSystem)
@@ -8,6 +8,11 @@
 @if (Row.IsArchived)
 {
     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Archive">@L["Buckets.Archived"]</MudChip>
+}
+
+@if (Row.LimitReached)
+{
+    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" Icon="@Icons.Material.Outlined.Flag">@L["Buckets.GoalReached"]</MudChip>
 }
 
 @code {

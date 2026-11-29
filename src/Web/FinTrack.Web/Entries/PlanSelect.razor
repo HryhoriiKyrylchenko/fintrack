@@ -1,0 +1,43 @@
+@* The plan a deposit or transfer pays (plan 1b step 15, B9): the plans of the receiving bucket, and "None (one-time)" as the
+   default, never preselected. The help line under a chosen plan says what is due now (the Api's figure). Nothing is shown when the
+   bucket has no plan. *@
+@using FinTrack.Web.Formatting
+@inject IStringLocalizer<SharedResource> L
+
+@if (Rows.Count > 0)
+{
+    <MudSelect T="string" Label="@L["Entries.Plan"]" Value="@(Key ?? EntryFormModel.NoPlanKey)" ValueChanged="PlanChanged" ToStringFunc="Display"
+               Variant="Variant.Outlined" HelperText="@Help">
+        <MudSelectItem T="string" Value="EntryFormModel.NoPlanKey">@Display(EntryFormModel.NoPlanKey)</MudSelectItem>
+        @foreach (var row in Rows)
+        {
+            <MudSelectItem T="string" Value="@row.Plan.Id.ToString()">@Display(row.Plan.Id.ToString())</MudSelectItem>
+        }
+    </MudSelect>
+}
+
+@code {
+    /// <summary>The plans to offer, in the Api's order.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<PlanRow> Rows { get; set; } = default!;
+
+    /// <summary>The chosen plan's ID as text, or <c>null</c> for none.</summary>
+    [Parameter]
+    public string? Key { get; set; }
+
+    /// <summary>Called with the newly chosen plan's ID, or <c>null</c> for none.</summary>
+    [Parameter]
+    public EventCallback<string?> KeyChanged { get; set; }
+
+    private string? Help =>
+        Rows.FirstOrDefault(row => row.Plan.Id.ToString() == Key) is { } chosen
+            ? L["Entries.Plan.DueNow", MoneyFormatter.Format(chosen.Plan.DueNow, CultureInfo.CurrentCulture)].Value
+            : L["Entries.Plan.Help"].Value;
+
+    private string Display(string? key) =>
+        Rows.FirstOrDefault(row => row.Plan.Id.ToString() == key) is { } row
+            ? row.Describe(L, CultureInfo.CurrentCulture)
+            : L["Entries.Plan.None"];
+
+    private Task PlanChanged(string? key) => KeyChanged.InvokeAsync(key == EntryFormModel.NoPlanKey ? null : key);
+}

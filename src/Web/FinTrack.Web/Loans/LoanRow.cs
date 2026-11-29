@@ -26,6 +26,15 @@ public sealed class LoanRow(LoanDto loan, IReadOnlyDictionary<Guid, BucketDto> b
     /// <summary>Whether something is still owed: only an open loan can be repaid.</summary>
     public bool IsOpen => Loan.Status == LoanStatus.Open;
 
+    /// <summary>Whether a repayment plan can be set or changed: only on an open loan (the server refuses a closed one with <c>loan.closed</c>).</summary>
+    public bool CanSetRepaymentPlan => IsOpen;
+
+    /// <summary>The repayment plan in force, or <c>null</c> for none.</summary>
+    public RepaymentPlanDto? RepaymentPlan => Loan.RepaymentPlan;
+
+    /// <summary>Whether the repaid amount is below what the plan expected by now (the Api's figure, which includes the current month).</summary>
+    public bool IsBehind => Loan.RepaymentPlan is { } plan && plan.Behind.Amount > 0m;
+
     /// <summary>The loans in the order the screen shows them: open ones first, then closed ones, each in the Api's order (oldest borrow first).</summary>
     public static IReadOnlyList<LoanRow> Order(IReadOnlyList<LoanDto> loans, IReadOnlyDictionary<Guid, BucketDto> buckets)
     {
@@ -49,6 +58,24 @@ public sealed class LoanRow(LoanDto loan, IReadOnlyDictionary<Guid, BucketDto> b
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(culture);
         return localizer["Loans.Line", LenderName(localizer), DestinationName(localizer), MoneyFormatter.Format(Loan.Principal, culture), Loan.BorrowedOn.ToString("d", culture)];
+    }
+
+    /// <summary>The repayment plan in words: "Repaying 100,00 PLN a month from November 2026"; <c>null</c> without one.</summary>
+    public string? PlanText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        return Loan.RepaymentPlan is { } plan
+            ? localizer["Loans.Plan.Line", MoneyFormatter.Format(plan.Amount, culture), MonthText.Format(plan.From, culture)].Value
+            : null;
+    }
+
+    /// <summary>What the plan expected to be repaid by now, in words; <c>null</c> without a plan.</summary>
+    public string? ExpectedText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        return Loan.RepaymentPlan is { } plan ? localizer["Loans.Plan.Expected", MoneyFormatter.Format(plan.ExpectedByNow, culture)].Value : null;
     }
 
     private string Name(Guid bucketId, IStringLocalizer<SharedResource> localizer) =>
@@ -84,4 +111,8 @@ public sealed class LoansClient(ApiClient api)
 
         return ApiResult<IReadOnlyList<JournalEntryDto>>.Success(entries);
     }
+
+    /// <summary>Sets the monthly repayment amount of the loan <paramref name="loanId"/> from a month on (a new version of its repayment plan).</summary>
+    public Task<ApiResult> SetRepaymentPlanAsync(Guid loanId, SetRepaymentPlanRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/{loanId:D}/repayment-plan", request, cancellationToken);
 }
