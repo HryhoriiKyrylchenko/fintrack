@@ -250,9 +250,9 @@ public class GetBudgetOverviewHandlerTests
 
         buckets.ShouldBe(
         [
-            new BucketSummaryDto(later.Id, "Zeta", Currency.Pln, Contract.BucketKind.Savings, null, Contract.BucketSystemRole.None, Pln(5.00m), Pln(5.00m), Pln(0m)),
-            new BucketSummaryDto(unallocated.Id, null, Currency.Pln, Contract.BucketKind.Savings, null, Contract.BucketSystemRole.Unallocated, Pln(0m), Pln(0m), Pln(0m)),
-            new BucketSummaryDto(crypto.Id, "Alpha", Currency.Pln, Contract.BucketKind.Investment, Contract.InvestmentProfile.Crypto, Contract.BucketSystemRole.None, Pln(2.50m), Pln(2.50m), Pln(0m)),
+            new BucketSummaryDto(later.Id, "Zeta", Currency.Pln, Contract.BucketKind.Savings, null, Contract.BucketSystemRole.None, Pln(5.00m), Pln(5.00m), Pln(0m)) { DueByPlans = Pln(0m), Shortfall = Pln(0m) },
+            new BucketSummaryDto(unallocated.Id, null, Currency.Pln, Contract.BucketKind.Savings, null, Contract.BucketSystemRole.Unallocated, Pln(0m), Pln(0m), Pln(0m)) { DueByPlans = Pln(0m), Shortfall = Pln(0m) },
+            new BucketSummaryDto(crypto.Id, "Alpha", Currency.Pln, Contract.BucketKind.Investment, Contract.InvestmentProfile.Crypto, Contract.BucketSystemRole.None, Pln(2.50m), Pln(2.50m), Pln(0m)) { DueByPlans = Pln(0m), Shortfall = Pln(0m) },
         ]);
     }
 

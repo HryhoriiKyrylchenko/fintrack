@@ -2,6 +2,7 @@ using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
+using FinTrack.Budget.Domain.Plans;
 using FinTrack.Shared.Kernel.Results;
 using FluentResults;
 using FluentValidation;
@@ -71,6 +72,11 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
             return Result.Fail<JournalPageDto>(AppError.NotFound(BudgetErrorCodes.LoanNotFound));
         }
 
+        if (query.PlanId is { } planId && !(byId.TryGetValue(planId, out var created) && created is PlanCreated))
+        {
+            return Result.Fail<JournalPageDto>(AppError.NotFound(BudgetErrorCodes.PlanNotFound));
+        }
+
         var reversedBy = snapshot.Journal.OfType<Reversal>().ToDictionary(reversal => reversal.ReversedEntryId.Value, reversal => reversal.Id);
 
         var page = snapshot.Journal
@@ -78,6 +84,7 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
             .Where(entry => query.To is null || entry.OccurredOn <= query.To)
             .Where(entry => query.BucketId is null || Touches(entry, BucketId.From(query.BucketId.Value), byId))
             .Where(entry => query.LoanId is null || BelongsTo(entry, query.LoanId.Value, byId))
+            .Where(entry => query.PlanId is null || BelongsToPlan(entry, PlanId.From(query.PlanId.Value), byId))
             .Where(entry => after is null || ReplayPosition.Of(entry) < after.Value)
             .OrderDescending(ReplayOrder.Instance)
             .Take(query.Limit + 1)
@@ -102,6 +109,22 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
         Repayment repayment => repayment.LoanId.Value == loanId,
         RepaymentPlanChanged changed => changed.LoanId.Value == loanId,
         Reversal reversal => byId.TryGetValue(reversal.ReversedEntryId.Value, out var reversed) && BelongsTo(reversed, loanId, byId),
+        _ => false,
+    };
+
+    // Whether an entry is part of the plan's history: its creation, its amount and end changes, its pauses and their changes, its
+    // waivers, the deposits and transfers linked to it, and reversals of any of them.
+    private static bool BelongsToPlan(JournalEntry entry, PlanId planId, IReadOnlyDictionary<Guid, JournalEntry> byId) => entry switch
+    {
+        PlanCreated created => created.PlanId == planId,
+        PlanAmountChanged changed => changed.PlanId == planId,
+        PlanEndChanged ended => ended.PlanId == planId,
+        PlanPaused paused => paused.PlanId == planId,
+        PlanPauseChanged changed => JournalContractMapping.PlanOf(changed.PauseId, byId) == planId,
+        ShortfallWaived waived => waived.PlanId == planId,
+        Deposit deposit => deposit.PlanId == planId,
+        Transfer transfer => transfer.PlanId == planId,
+        Reversal reversal => byId.TryGetValue(reversal.ReversedEntryId.Value, out var reversed) && BelongsToPlan(reversed, planId, byId),
         _ => false,
     };
 

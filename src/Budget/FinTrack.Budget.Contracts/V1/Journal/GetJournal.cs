@@ -6,7 +6,7 @@ namespace FinTrack.Budget.Contracts.V1.Journal;
 /// <summary>
 /// One page of the owner's journal, newest first (the reverse of the replay order: business date, then
 /// recorded time, then ID). Every entry is listed, reversals and reversed entries included; a reversed entry
-/// names its reversal. <c>GET /api/v1/journal?bucketId=&amp;loanId=&amp;from=&amp;to=&amp;limit=&amp;cursor=</c>.
+/// names its reversal. <c>GET /api/v1/journal?bucketId=&amp;loanId=&amp;planId=&amp;from=&amp;to=&amp;limit=&amp;cursor=</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,7 +18,7 @@ namespace FinTrack.Budget.Contracts.V1.Journal;
 /// <para>
 /// Failures: <c>validation.failed</c> (400) at <c>limit</c> (rule <c>InclusiveBetweenValidator</c>), at
 /// <c>to</c> (rule <c>FromNotAfterTo</c>) or at <c>cursor</c> (rule <c>CursorFormat</c>); <c>bucket.not_found</c>
-/// (404) for a bucket the owner does not have; <c>loan.not_found</c> (404) for a loan no borrow of the owner opened.
+/// (404) for a bucket the owner does not have; <c>loan.not_found</c> (404) for a loan no borrow of the owner opened; <c>plan.not_found</c> (404) for a plan no <c>PlanCreated</c> of the owner created.
 /// </para>
 /// </remarks>
 /// <param name="BucketId">Only entries that touch this bucket: its own entries, either side of a transfer, and reversals of such entries. Archived buckets may be named.</param>
@@ -31,13 +31,19 @@ namespace FinTrack.Budget.Contracts.V1.Journal;
 /// reversals of any of them. A reversed borrow may be
 /// named, so its history stays readable. Combines with the other filters.
 /// </param>
+/// <param name="PlanId">
+/// Only the plan's entries (plan 1b B19): its <c>PlanCreated</c>, <c>PlanAmountChanged</c>, <c>PlanEndChanged</c>, <c>PlanPaused</c>
+/// and <c>PlanPauseChanged</c> (a pause belongs to its plan), <c>ShortfallWaived</c>, the <c>Deposit</c>s and <c>Transfer</c>s linked to
+/// it, and reversals of any of them. A reversed plan may be named, so its history stays readable. Combines with the other filters.
+/// </param>
 public sealed record GetJournal(
     Guid? BucketId = null,
     DateOnly? From = null,
     DateOnly? To = null,
     int Limit = GetJournal.DefaultLimit,
     string? Cursor = null,
-    Guid? LoanId = null) : IQuery<Result<JournalPageDto>>
+    Guid? LoanId = null,
+    Guid? PlanId = null) : IQuery<Result<JournalPageDto>>
 {
     /// <summary>The page size when none is asked for.</summary>
     public const int DefaultLimit = 50;

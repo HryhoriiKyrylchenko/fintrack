@@ -146,7 +146,7 @@ public class OverviewViewTests
     private static CurrencyTotalDto Total(Money available, ConversionDto? conversion = null) => new(available.Currency, available, conversion);
 
     private static BucketSummaryDto Savings(string name, Money available) =>
-        new(Guid.CreateVersion7(), name, available.Currency, BucketKind.Savings, null, BucketSystemRole.None, available, available, Money.Zero(available.Currency));
+        new(Guid.CreateVersion7(), name, available.Currency, BucketKind.Savings, null, BucketSystemRole.None, available, available, Money.Zero(available.Currency)) { DueByPlans = Money.Zero(available.Currency), Shortfall = Money.Zero(available.Currency) };
 
     private static BucketSummaryDto Unallocated(Money available) =>
         Savings("unused", available) with { Name = null, SystemRole = BucketSystemRole.Unallocated };

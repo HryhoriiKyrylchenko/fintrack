@@ -3,11 +3,13 @@ using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Loans;
 using FinTrack.Budget.Application.Overview;
+using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Loans;
 using FinTrack.Budget.Contracts.V1.Overview;
+using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Budget.Contracts.V1.Settings;
 using FinTrack.Budget.Domain;
 using FinTrack.Shared.Kernel.Ids;
@@ -55,6 +57,8 @@ public sealed class OwnerIsolationTests(BudgetFixture fixture)
         (await SendAsync<AddBorrowHandler, AddBorrow>(a, new AddBorrow(loan, cushion, Pln(30m), Today.AddDays(-1), holiday, null, null, []))).IsSuccess.ShouldBeTrue();
         (await SendAsync<AddRepaymentHandler, AddRepayment>(a, new AddRepayment(Guid.CreateVersion7(), loan, Pln(10m), Today, holiday, null, null, []))).IsSuccess.ShouldBeTrue();
         (await SendAsync<SetRepaymentPlanHandler, SetRepaymentPlan>(a, new SetRepaymentPlan(Guid.CreateVersion7(), loan, Pln(5m), new YearMonth(2026, 1), Today, null, []))).IsSuccess.ShouldBeTrue();
+        var plan = Guid.CreateVersion7();
+        (await SendAsync<CreatePlanHandler, CreatePlan>(a, new CreatePlan(plan, holiday, Pln(5m), new YearMonth(2025, 12), null, Today.AddDays(-20), null, []))).IsSuccess.ShouldBeTrue();
         (await SendAsync<ReverseEntryHandler, ReverseEntry>(a, new ReverseEntry(Guid.CreateVersion7(), opening, Today, null, []))).IsSuccess.ShouldBeFalse(
             "reversing A's opening balance would overdraw, so A's own rules reject it");
         var before = await RawAsync(a);
@@ -71,6 +75,12 @@ public sealed class OwnerIsolationTests(BudgetFixture fixture)
             .ShouldFailWith(BudgetErrorCodes.BucketNotFound, ErrorKind.NotFound);
         (await QueryAsync<GetJournalHandler, GetJournal, JournalPageDto>(b, new GetJournal(LoanId: loan)))
             .ShouldFailWith(BudgetErrorCodes.LoanNotFound, ErrorKind.NotFound);
+        (await QueryAsync<GetJournalHandler, GetJournal, JournalPageDto>(b, new GetJournal(PlanId: plan)))
+            .ShouldFailWith(BudgetErrorCodes.PlanNotFound, ErrorKind.NotFound);
+        (await QueryAsync<GetPlansHandler, GetPlans, IReadOnlyList<PlanDto>>(b, new GetPlans()))
+            .ShouldFailWith(BudgetErrorCodes.SettingsNotFound, ErrorKind.NotFound);
+        (await QueryAsync<GetPlanHandler, GetPlan, PlanDetailDto>(b, new GetPlan(plan)))
+            .ShouldFailWith(BudgetErrorCodes.SettingsNotFound, ErrorKind.NotFound);
         (await QueryAsync<GetLoansHandler, GetLoans, IReadOnlyList<LoanDto>>(b, new GetLoans()))
             .ShouldFailWith(BudgetErrorCodes.SettingsNotFound, ErrorKind.NotFound);
         var state = await StateAsync(b);
@@ -103,6 +113,14 @@ public sealed class OwnerIsolationTests(BudgetFixture fixture)
             .ShouldFailWith(ErrorCodes.ConcurrencyConflict, ErrorKind.Conflict);
         (await SendAsync<AddDepositHandler, AddDeposit>(b, new AddDeposit(deposit, Pln(100m), Today.AddDays(-5), null, Currency.Pln, null, [])))
             .ShouldFailWith(ErrorCodes.ConcurrencyConflict, ErrorKind.Conflict);
+
+        // B, now set up, has no plans either, and A's plan is not found by its ID or through its bucket.
+        (await QueryAsync<GetPlansHandler, GetPlans, IReadOnlyList<PlanDto>>(b, new GetPlans(IncludeEnded: true))).Value.ShouldBeEmpty();
+        (await QueryAsync<GetPlansHandler, GetPlans, IReadOnlyList<PlanDto>>(b, new GetPlans(holiday))).ShouldFailWith(BudgetErrorCodes.BucketNotFound, ErrorKind.NotFound);
+        (await QueryAsync<GetPlanHandler, GetPlan, PlanDetailDto>(b, new GetPlan(plan))).ShouldFailWith(BudgetErrorCodes.PlanNotFound, ErrorKind.NotFound);
+        (await QueryAsync<GetPlanHandler, GetPlan, PlanDetailDto>(a, new GetPlan(plan))).Value.Id.ShouldBe(plan);
+        (await QueryAsync<GetBudgetOverviewHandler, GetBudgetOverview, BudgetOverviewDto>(b, new GetBudgetOverview())).Value.Attention.ShouldBeEmpty();
+        (await QueryAsync<GetBudgetOverviewHandler, GetBudgetOverview, BudgetOverviewDto>(a, new GetBudgetOverview())).Value.Attention.ShouldNotBeEmpty();
 
         // B, now set up, has no loans: A's are not B's.
         (await QueryAsync<GetLoansHandler, GetLoans, IReadOnlyList<LoanDto>>(b, new GetLoans(IncludeClosed: true))).Value.ShouldBeEmpty();

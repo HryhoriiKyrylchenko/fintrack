@@ -33,7 +33,7 @@ public class PlanPropertyTests
                 from,
                 end is { } months ? from.AddMonths(months) : null,
                 new DateOnly(2026, 1, 1),
-                [new PlanVersion(from, Pln(100m)), .. versions.Select(version => new PlanVersion(from.AddMonths(version.Item1), Pln(version.Item2)))],
+                [new PlanVersion(NewEntryId(), from, Pln(100m)), .. versions.Select(version => new PlanVersion(NewEntryId(), from.AddMonths(version.Item1), Pln(version.Item2)))],
                 Pln(contributed));
         });
 
@@ -145,13 +145,13 @@ public class PlanPropertyTests
             return 0m;
         }
 
-        var versions = new List<PlanVersion> { new(plan.ValidFrom, plan.Amount) };
+        var versions = new List<PlanVersion> { new(plan.EntryId, plan.ValidFrom, plan.Amount) };
         var validTo = plan.ValidTo;
         foreach (var entry in effective)
         {
             if (entry is PlanAmountChanged changed && changed.PlanId == plan.PlanId)
             {
-                versions.Add(new PlanVersion(changed.From, changed.Amount));
+                versions.Add(new PlanVersion(changed.EntryId, changed.From, changed.Amount));
             }
             else if (entry is PlanEndChanged ended && ended.PlanId == plan.PlanId)
             {
@@ -176,4 +176,6 @@ public class PlanPropertyTests
     }
 
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
+
+    private static JournalEntryId NewEntryId() => JournalEntryId.From(Guid.CreateVersion7());
 }

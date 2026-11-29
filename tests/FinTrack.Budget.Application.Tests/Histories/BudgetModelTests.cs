@@ -18,6 +18,8 @@ using Contract = FinTrack.Budget.Contracts.V1.Buckets;
 using GetBudgetOverview = FinTrack.Budget.Contracts.V1.Overview.GetBudgetOverview;
 using GetJournal = FinTrack.Budget.Contracts.V1.Journal.GetJournal;
 using GetLoans = FinTrack.Budget.Contracts.V1.Loans.GetLoans;
+using GetPlan = FinTrack.Budget.Contracts.V1.Plans.GetPlan;
+using GetPlans = FinTrack.Budget.Contracts.V1.Plans.GetPlans;
 
 namespace FinTrack.Budget.Application.Tests.Histories;
 
@@ -33,6 +35,9 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// end, the read queries (step 12) must agree with the state: the overview's balances and totals, and the
 /// journal read page by page; every plan's dues must equal an independent month-by-month sum, limit cap included; and every loan's
 /// repayment plan (expected by now, behind) must equal an independent month walk, which also checks invariant 6 for repayment plans.
+/// The plan reads of step 13 are checked the same way: the plan list (default, with ended plans, by bucket) and each plan's period table
+/// against the accrual walk and an oldest-first spread of the credit; the overview's limit, due and shortfall figures; the attention
+/// list, rebuilt from those walks, a limit walk day by day and the loans' expected figures, in its order; and the journal's plan filter.
 /// </summary>
 public class BudgetModelTests
 {
@@ -73,6 +78,15 @@ public class BudgetModelTests
     /// <c>DaysBack</c> dates the entry tomorrow, which every entry type must reject.
     /// </summary>
     private sealed record Operation(Kind Kind, int A, int B, long Units, long OtherUnits, int DaysBack, int Fee, bool Unallocated, Guid IdSeed);
+
+    // One plan's independent figures (plan 1b step 13): its state's standing (for the status and the effective end only), what it has due, in
+    // shortfall and prepaid, and its period rows (month, accrued, settled, waived, state name).
+    private sealed record PlanFigures(
+        PlanStanding Standing,
+        decimal DueNow,
+        decimal Shortfall,
+        decimal Prepaid,
+        List<(YearMonth Month, decimal Accrued, decimal Settled, decimal Waived, string State)> Rows);
 
     // Every kind, with plans created and paused, pauses changed and shortfalls waived somewhat more often than the rest: those need a
     // plan (and a pause) made earlier in the same history, so they would rarely be accepted otherwise. Limits are set, and deposits
@@ -504,6 +518,7 @@ public class BudgetModelTests
             CheckPlans(state, effective);
             CheckOverview(state, bucketList);
             CheckLoans(state, journal);
+            CheckPlanReads(state, bucketList, journal, effective);
             CheckJournalPages(journal);
         }
 
@@ -518,16 +533,7 @@ public class BudgetModelTests
                 var standing = state.StandingOf(plan);
                 var before = accruals.Where(pair => pair.Key.Plan == plan.PlanId.Value && pair.Key.Month < CurrentMonth).Sum(pair => pair.Value);
                 var current = accruals.GetValueOrDefault((plan.PlanId.Value, CurrentMonth));
-                var contributed = effective.OfType<Deposit>().Where(deposit => deposit.PlanId == plan.PlanId).Sum(deposit => deposit.Amount.Amount)
-                    + effective.OfType<Transfer>().Where(transfer => transfer.PlanId == plan.PlanId).Sum(transfer => transfer.ToAmount.Amount);
-                var waived = 0m;
-                foreach (var waiver in ReplayOrder.Sort(effective.OfType<ShortfallWaived>().Where(waiver => waiver.PlanId == plan.PlanId)).Cast<ShortfallWaived>())
-                {
-                    var month = YearMonth.FromDate(waiver.OccurredOn);
-                    var lacking = accruals.Where(pair => pair.Key.Plan == plan.PlanId.Value && pair.Key.Month < month).Sum(pair => pair.Value) - contributed - waived;
-                    waived += Math.Min(waiver.Amount.Amount, Math.Max(0m, lacking));
-                }
-
+                var (contributed, waived) = CreditOf(accruals, effective, plan.PlanId);
                 var credit = contributed + waived;
                 standing.Waived.Amount.ShouldBe(waived);
 
@@ -537,6 +543,254 @@ public class BudgetModelTests
                 standing.Shortfall.Amount.ShouldBe(Math.Max(0m, before - credit));
                 standing.Prepaid.Amount.ShouldBe(Math.Max(0m, credit - before - current));
             }
+        }
+
+        // What credits a plan (B7, B11), independently: the effective linked deposits and transfers in, and the effective part of each
+        // waiver in replay order: at most what the months before the waiver's month still lack after the contributions and the waivers
+        // before it.
+        private static (decimal Contributed, decimal Waived) CreditOf(Dictionary<(Guid Plan, YearMonth Month), decimal> accruals, List<JournalEntry> effective, PlanId plan)
+        {
+            var contributed = effective.OfType<Deposit>().Where(deposit => deposit.PlanId == plan).Sum(deposit => deposit.Amount.Amount)
+                + effective.OfType<Transfer>().Where(transfer => transfer.PlanId == plan).Sum(transfer => transfer.ToAmount.Amount);
+            var waived = 0m;
+            foreach (var waiver in ReplayOrder.Sort(effective.OfType<ShortfallWaived>().Where(waiver => waiver.PlanId == plan)).Cast<ShortfallWaived>())
+            {
+                var month = YearMonth.FromDate(waiver.OccurredOn);
+                var lacking = accruals.Where(pair => pair.Key.Plan == plan.Value && pair.Key.Month < month).Sum(pair => pair.Value) - contributed - waived;
+                waived += Math.Min(waiver.Amount.Amount, Math.Max(0m, lacking));
+            }
+
+            return (contributed, waived);
+        }
+
+        // The plan queries and the overview's plan figures (plan 1b step 13), against walks that do not use BudgetState's plan code:
+        // accruals month by month (Accruals, Uncapped), the credit (CreditOf) spread over the months oldest first, contributions before
+        // waivers, a limit walk day by day and the loans' expected figures month by month. Not independent, and compared with the state
+        // instead (the domain properties cover them): a plan's status and effective end, and which pause covers a month and its mode.
+        private void CheckPlanReads(BudgetState state, List<Bucket> bucketList, List<JournalEntry> journal, List<JournalEntry> effective)
+        {
+            effective = [.. ReplayOrder.Sort(effective)];
+            var token = TestContext.Current.CancellationToken;
+            var loader = new BudgetStateLoader(budget, budget);
+            var plansHandler = new GetPlansHandler(loader, clock);
+            var planHandler = new GetPlanHandler(loader, clock);
+            var created = ReplayOrder.Sort(effective).OfType<PlanCreated>().ToList();
+            state.Plans.Select(plan => plan.PlanId.Value).ShouldBe(created.Select(plan => plan.Id));
+
+            var horizon = state.Plans.Select(plan => state.StandingOf(plan).EffectiveEnd ?? CurrentMonth).Append(CurrentMonth).Max();
+            var accruals = Accruals(effective, horizon);
+            var uncapped = Uncapped(ReplayOrder.Sort(effective), horizon);
+            var figures = new Dictionary<Guid, PlanFigures>();
+            foreach (var plan in state.Plans)
+            {
+                var standing = state.StandingOf(plan);
+                var (contributed, waived) = CreditOf(accruals, effective, plan.PlanId);
+                var credit = contributed + waived;
+                var before = accruals.Where(pair => pair.Key.Plan == plan.PlanId.Value && pair.Key.Month < CurrentMonth).Sum(pair => pair.Value);
+                var current = accruals.GetValueOrDefault((plan.PlanId.Value, CurrentMonth));
+                var rows = PeriodRows(plan, standing.EffectiveEnd, accruals, uncapped, contributed, credit);
+                figures[plan.PlanId.Value] = new PlanFigures(
+                    standing,
+                    Math.Max(0m, before + current - credit),
+                    Math.Max(0m, before - credit),
+                    Math.Max(0m, credit - before - current),
+                    rows);
+            }
+
+            // GetPlans: every plan with its dues, in creation order; by default those that count (not ended, or money due); by bucket.
+            var all = plansHandler.Handle(new GetPlans(IncludeEnded: true), token).AsTask().GetAwaiter().GetResult().Value;
+            all.Select(dto => dto.Id).ShouldBe(created.Select(plan => plan.Id));
+            foreach (var dto in all)
+            {
+                var plan = state.Plans.Single(candidate => candidate.PlanId.Value == dto.Id);
+                var expected = figures[dto.Id];
+                dto.BucketId.ShouldBe(plan.BucketId.Value);
+                dto.ValidFrom.ShouldBe(plan.ValidFrom);
+                dto.ValidTo.ShouldBe(plan.ValidTo);
+                dto.EffectiveEnd.ShouldBe(expected.Standing.EffectiveEnd);
+                dto.Status.ToString().ShouldBe(expected.Standing.Status.ToString());
+                dto.DueNow.Amount.ShouldBe(expected.DueNow);
+                dto.Shortfall.Amount.ShouldBe(expected.Shortfall);
+                dto.Prepaid.Amount.ShouldBe(expected.Prepaid);
+                dto.Amount.Amount.ShouldBe(PlanAmount(effective, plan.PlanId, plan.ValidFrom));
+                (dto.CurrentPause?.Id).ShouldBe(plan.PauseIn(CurrentMonth)?.PauseId.Value);
+            }
+
+            var counting = all.Where(dto => figures[dto.Id].Standing.Status != Domain.Plans.PlanStatus.Ended || figures[dto.Id].DueNow > 0m).Select(dto => dto.Id).ToList();
+            plansHandler.Handle(new GetPlans(), token).AsTask().GetAwaiter().GetResult().Value.Select(dto => dto.Id).ShouldBe(counting);
+            foreach (var bucket in bucketList)
+            {
+                plansHandler.Handle(new GetPlans(bucket.Id, IncludeEnded: true), token).AsTask().GetAwaiter().GetResult().Value.Select(dto => dto.Id)
+                    .ShouldBe(all.Where(dto => dto.BucketId == bucket.Id).Select(dto => dto.Id));
+            }
+
+            // GetPlan: the figures of GetPlans, the versions and pauses from the journal, and the period table.
+            foreach (var plan in state.Plans)
+            {
+                var detail = planHandler.Handle(new GetPlan(plan.PlanId.Value), token).AsTask().GetAwaiter().GetResult().Value;
+                var expected = figures[plan.PlanId.Value];
+                detail.DueNow.Amount.ShouldBe(expected.DueNow);
+                detail.Shortfall.Amount.ShouldBe(expected.Shortfall);
+                detail.Prepaid.Amount.ShouldBe(expected.Prepaid);
+                detail.Versions.Select(version => version.Id).ShouldBe(
+                    ReplayOrder.Sort(effective.Where(entry => (entry is PlanCreated creation && creation.PlanId == plan.PlanId) || (entry is PlanAmountChanged changed && changed.PlanId == plan.PlanId)))
+                        .Select(entry => entry.Id));
+                detail.Pauses.Select(pause => pause.Id).ShouldBe(plan.Pauses.Select(pause => pause.PauseId.Value));
+                detail.Periods.Select(row => (row.Month, row.Accrued.Amount, row.Settled.Amount, row.Waived.Amount, row.State.ToString()))
+                    .ShouldBe(expected.Rows.Select(row => (row.Month, row.Accrued, row.Settled, row.Waived, row.State)));
+            }
+
+            // The overview's bucket figures: dues over all the bucket's plans, the limit in force and whether it is reached.
+            var overview = new GetBudgetOverviewHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetBudgetOverview(), token).AsTask().GetAwaiter().GetResult().Value;
+            var net = bucketList.ToDictionary(bucket => bucket.BucketId, bucket => effective.SelectMany(NetChanges).Where(change => change.Bucket == bucket.BucketId).Sum(change => change.Change));
+            foreach (var summary in overview.Buckets)
+            {
+                var bucketId = BucketId.From(summary.Id);
+                var own = state.Plans.Where(plan => plan.BucketId == bucketId).Select(plan => figures[plan.PlanId.Value]).ToList();
+                summary.DueByPlans.Amount.ShouldBe(own.Sum(plan => plan.DueNow));
+                summary.Shortfall.Amount.ShouldBe(own.Sum(plan => plan.Shortfall));
+                summary.DueByPlans.Currency.ShouldBe(summary.Currency);
+                summary.Shortfall.Currency.ShouldBe(summary.Currency);
+                var limit = LimitOn(effective, bucketId, Today);
+                (summary.Limit?.Amount).ShouldBe(limit);
+                (summary.Limit is null).ShouldBe(limit is null);
+                summary.LimitReached.ShouldBe(limit is { } value && net[bucketId] >= value);
+            }
+
+            // The attention list, rebuilt: shortfalls of plans, loans behind, plans at a limit; by kind, then oldest first, ties in creation order.
+            var active = bucketList.Where(bucket => bucket.Status == BucketStatus.Active).Select(bucket => bucket.BucketId).ToHashSet();
+            var expectedItems = new List<(string Kind, Guid Bucket, Guid? Plan, Guid? Loan, decimal Amount, YearMonth Since)>();
+            foreach (var plan in created.Where(plan => active.Contains(plan.BucketId)))
+            {
+                var expected = figures[plan.Id];
+                if (expected.Shortfall > 0m)
+                {
+                    expectedItems.Add(("PlanShortfall", plan.BucketId.Value, plan.Id, null, expected.Shortfall, expected.Rows.First(row => row.Month < CurrentMonth && row.Settled < row.Accrued).Month));
+                }
+            }
+
+            var expectedRepaid = ExpectedRepaid(journal, CurrentMonth.Previous());
+            foreach (var borrow in ReplayOrder.Sort(effective).OfType<Borrow>().Where(borrow => active.Contains(borrow.LenderBucketId)))
+            {
+                var repaid = effective.OfType<Repayment>().Where(repayment => repayment.LoanId == borrow.LoanId).Sum(repayment => repayment.Amount.Amount);
+                if (repaid >= borrow.Principal.Amount || !expectedRepaid.TryGetValue((borrow.Id, CurrentMonth.Previous()), out var byLastMonth) || byLastMonth <= repaid)
+                {
+                    continue;
+                }
+
+                var since = expectedRepaid.Where(pair => pair.Key.Loan == borrow.Id && pair.Value > repaid).Min(pair => pair.Key.Month);
+                expectedItems.Add(("RepaymentBehind", borrow.LenderBucketId.Value, null, borrow.Id, byLastMonth - repaid, since));
+            }
+
+            foreach (var plan in created.Where(plan => active.Contains(plan.BucketId)))
+            {
+                if (figures[plan.Id].Standing.Status != Domain.Plans.PlanStatus.Ended && LimitOn(effective, plan.BucketId, Today) is { } limit && net[plan.BucketId] >= limit)
+                {
+                    expectedItems.Add(("LimitReached", plan.BucketId.Value, plan.Id, null, limit, YearMonth.FromDate(LimitReachedSince(effective, plan.BucketId))));
+                }
+            }
+
+            overview.Attention.Select(item => (item.Kind.ToString(), item.BucketId, item.PlanId, item.LoanId, item.Amount.Amount, item.Since)).ShouldBe(
+                expectedItems.Select((item, index) => (item, index)).OrderBy(pair => KindOrder(pair.item.Kind)).ThenBy(pair => pair.item.Since).ThenBy(pair => pair.index).Select(pair => pair.item));
+            overview.Attention.ShouldAllBe(item => active.Contains(BucketId.From(item.BucketId)));
+
+            // The journal's planId filter, for every plan ever created, a reversed one included.
+            foreach (var creation in journal.OfType<PlanCreated>())
+            {
+                bool OfPlan(JournalEntry entry) => entry switch
+                {
+                    PlanCreated own => own.Id == creation.Id,
+                    PlanAmountChanged changed => changed.PlanId == creation.PlanId,
+                    PlanEndChanged ended => ended.PlanId == creation.PlanId,
+                    PlanPaused paused => paused.PlanId == creation.PlanId,
+                    PlanPauseChanged changed => journal.OfType<PlanPaused>().Single(paused => paused.Id == changed.PauseId.Value).PlanId == creation.PlanId,
+                    ShortfallWaived waived => waived.PlanId == creation.PlanId,
+                    Deposit deposit => deposit.PlanId == creation.PlanId,
+                    Transfer transfer => transfer.PlanId == creation.PlanId,
+                    _ => false,
+                };
+                var history = new GetJournalHandler(loader).Handle(new GetJournal(Limit: GetJournal.MaxLimit, PlanId: creation.Id), token).AsTask().GetAwaiter().GetResult().Value;
+                var expected = journal.Where(entry => OfPlan(entry) || (entry is Reversal reversal && journal.Any(target => target.Id == reversal.ReversedEntryId.Value && OfPlan(target))));
+                history.Entries.Select(entry => entry.Id).ShouldBe(ReplayOrder.Sort(expected).Reverse().Select(entry => entry.Id));
+                history.Entries.Where(entry => entry.Type != Contracts.V1.Journal.JournalEntryType.Reversal).ShouldAllBe(entry => entry.PlanId == creation.Id);
+            }
+        }
+
+        private static int KindOrder(string kind) => kind switch
+        {
+            "PlanShortfall" => 0,
+            "RepaymentBehind" => 1,
+            "LimitReached" => 2,
+            _ => throw new InvalidOperationException($"Unknown attention kind {kind}."),
+        };
+
+        // The monthly amount a plan shows: the version in force this month, or its first one when it starts later (latest "from" at or before, the later on a tie).
+        private static decimal PlanAmount(List<JournalEntry> effective, PlanId plan, YearMonth validFrom)
+        {
+            var versions = ReplayOrder.Sort(effective)
+                .Select(entry => entry switch
+                {
+                    PlanCreated creation when creation.PlanId == plan => ((YearMonth From, decimal Amount)?)(creation.ValidFrom, creation.Amount.Amount),
+                    PlanAmountChanged changed when changed.PlanId == plan => (changed.From, changed.Amount.Amount),
+                    _ => null,
+                })
+                .OfType<(YearMonth From, decimal Amount)>()
+                .ToList();
+            return MonthlyRepayment(versions, CurrentMonth < validFrom ? validFrom : CurrentMonth);
+        }
+
+        // The period table of a plan from the independent figures: each month from the first through the end (when known) or the current
+        // month; the credit spread oldest first, contributions before waivers (a row's waived part is what lies beyond the contributions).
+        private static List<(YearMonth Month, decimal Accrued, decimal Settled, decimal Waived, string State)> PeriodRows(
+            Domain.Plans.Plan plan,
+            YearMonth? end,
+            Dictionary<(Guid Plan, YearMonth Month), decimal> accruals,
+            Dictionary<(Guid Plan, YearMonth Month), decimal> uncapped,
+            decimal contributed,
+            decimal credit)
+        {
+            var rows = new List<(YearMonth, decimal, decimal, decimal, string)>();
+            var used = 0m;
+            for (var month = plan.ValidFrom; month <= (end ?? CurrentMonth); month = month.Next())
+            {
+                var accrued = accruals[(plan.PlanId.Value, month)];
+                var settled = Math.Min(accrued, credit - used);
+                var waived = Math.Max(0m, used + settled - Math.Max(used, contributed));
+                used += settled;
+                var pause = plan.PauseIn(month)?.Mode;
+                var state = pause == Domain.Plans.PauseMode.Shift ? "Paused"
+                    : pause == Domain.Plans.PauseMode.Skip ? "Skipped"
+                    : month > CurrentMonth ? "Future"
+                    : accrued == 0m && uncapped[(plan.PlanId.Value, month)] > 0m ? "CappedByLimit"
+                    : settled == 0m ? "Unpaid"
+                    : settled < accrued ? "PartlyPaid"
+                    : waived > 0m ? "Waived"
+                    : "Paid";
+                rows.Add((month, accrued, settled, waived, state));
+            }
+
+            return rows;
+        }
+
+        // The first day of the unbroken run, through today, on which the bucket was at its limit, found by walking the days back from
+        // today to the earliest entry: a limit is in force that day (a change counts for its whole day) and NetContributed after every entry dated on or before
+        // the day is at or above it.
+        private static DateOnly LimitReachedSince(List<JournalEntry> effective, BucketId bucket)
+        {
+            var net = effective.SelectMany(entry => NetChanges(entry).Select(change => (entry.OccurredOn, change.Bucket, change.Change))).Where(change => change.Bucket == bucket).ToList();
+            var since = Today;
+            var earliest = effective.Min(entry => entry.OccurredOn);
+            for (var day = Today; day >= earliest; day = day.AddDays(-1))
+            {
+                if (LimitOn(effective, bucket, day) is not { } limit || net.Where(change => change.OccurredOn <= day).Sum(change => change.Change) < limit)
+                {
+                    break;
+                }
+
+                since = day;
+            }
+
+            return since;
         }
 
         // The overview shows the replayed balances; each currency's total is the sum of its active buckets,

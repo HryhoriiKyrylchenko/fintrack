@@ -8,6 +8,7 @@ using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Loans;
 using FinTrack.Budget.Contracts.V1.Overview;
+using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Budget.Contracts.V1.Settings;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
@@ -40,7 +41,7 @@ public class StateKeepsChangingTests
 
     public static TheoryData<string> Handlers =>
     [
-        "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans",
+        "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
         "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "WaiveShortfall",
     ];
@@ -70,6 +71,8 @@ public class StateKeepsChangingTests
             "GetBudgetOverview" => await new GetBudgetOverviewHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetBudgetOverview(), Cancellation),
             "GetJournal" => await new GetJournalHandler(loader).Handle(new GetJournal(), Cancellation),
             "GetLoans" => await new GetLoansHandler(loader, clock).Handle(new GetLoans(), Cancellation),
+            "GetPlans" => await new GetPlansHandler(loader, clock).Handle(new GetPlans(), Cancellation),
+            "GetPlan" => await new GetPlanHandler(loader, clock).Handle(new GetPlan(Guid.CreateVersion7()), Cancellation),
             "CreateBucket" => await new CreateBucketHandler(loader, ledger, owner).Handle(
                 new CreateBucket(Guid.CreateVersion7(), "Cushion", Currency.Pln, BucketKind.Savings, null), Cancellation),
             "RenameBucket" => await new RenameBucketHandler(loader, ledger).Handle(new RenameBucket(Guid.CreateVersion7(), "Safety net"), Cancellation),

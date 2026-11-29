@@ -37,7 +37,7 @@ public class PauseAndWaiverPropertyTests
         }
 
         return new Plan(PlanId.From(Guid.CreateVersion7()), BucketId.From(Guid.CreateVersion7()), from, withEnd ? from.AddMonths(shape.Months - 1) : null,
-            new DateOnly(2024, 1, 1), [new PlanVersion(from, Pln(10m))], Pln(0m)) { Pauses = pauses };
+            new DateOnly(2024, 1, 1), [new PlanVersion(JournalEntryId.From(Guid.CreateVersion7()), from, Pln(10m))], Pln(0m)) { Pauses = pauses };
     }
 
     // The months a plan accrues in, by walking month by month: a skip-paused month uses up one of the plan's months, a shift-paused
