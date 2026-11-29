@@ -42,6 +42,12 @@ public sealed class PlanRow(PlanDto plan, BucketDto? bucket)
     /// <summary>Whether there is a shortfall to show.</summary>
     public bool HasShortfall => CanWaive;
 
+    /// <summary>Whether "Contribute" is offered: a plan that is not ended, or an ended one that still has a shortfall to pay (the entry form offers the same plans).</summary>
+    public bool CanContribute => !IsEnded || HasShortfall;
+
+    /// <summary>The "Add entry" form for a deposit into the plan's bucket that pays this plan; the amount is left for the owner.</summary>
+    public string ContributeHref => $"entries/new?kind=deposit&bucket={Plan.BucketId:D}&plan={Plan.Id:D}";
+
     /// <summary>Whether something was paid beyond what accrued so far.</summary>
     public bool HasPrepaid => Plan.Prepaid.Amount > 0m;
 

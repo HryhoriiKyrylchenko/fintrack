@@ -13,7 +13,7 @@
     {
         <MudDatePicker Label="@Label" Date="MonthText.ToPickerDate(month)" DateChanged="PickedAsync" OpenTo="OpenTo.Month" FixDay="1" Editable="false"
                        AutoClose="true" DateFormat="@CultureInfo.CurrentCulture.DateTimeFormat.YearMonthPattern" Culture="CultureInfo.CurrentCulture"
-                       Variant="Variant.Outlined" Disabled="Disabled" HelperText="@HelperText"
+                       MinDate="MonthText.ToPickerDate(Min)" Variant="Variant.Outlined" Disabled="Disabled" HelperText="@HelperText"
                        Error="@(ErrorText is not null)" ErrorText="@ErrorText" />
     }
     else if (ErrorText is not null)
@@ -46,6 +46,10 @@
     /// <summary>The month the picker starts at when "none" is switched off.</summary>
     [Parameter]
     public YearMonth WhenSet { get; set; }
+
+    /// <summary>The earliest month the picker offers, or <c>null</c> for no limit; a month before it is still checked by the form.</summary>
+    [Parameter]
+    public YearMonth? Min { get; set; }
 
     /// <summary>A line under the picker.</summary>
     [Parameter]

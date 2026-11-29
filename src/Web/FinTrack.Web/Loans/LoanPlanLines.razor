@@ -1,0 +1,21 @@
+@* A loan's repayment plan under its name (plan 1b step 15, B13): the amount a month and its first month, what was expected by now,
+   and a warning label with the Api's "behind" figure when the repaid amount is short. Nothing is shown without a plan. *@
+@inject IStringLocalizer<SharedResource> L
+
+@if (Row.PlanText(L, CultureInfo.CurrentCulture) is { } planText)
+{
+    <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-figures">@planText</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+        <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@Row.ExpectedText(L, CultureInfo.CurrentCulture)</MudText>
+        @if (Row.IsBehind)
+        {
+            <BehindLabel Amount="Row.RepaymentPlan!.Behind" />
+        }
+    </MudStack>
+}
+
+@code {
+    /// <summary>The loan.</summary>
+    [Parameter, EditorRequired]
+    public LoanRow Row { get; set; } = default!;
+}

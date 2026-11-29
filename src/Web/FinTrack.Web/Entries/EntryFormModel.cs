@@ -3,6 +3,7 @@ using System.Text;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Loans;
+using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Web.Formatting;
@@ -185,15 +186,25 @@ public sealed class EntryFormModel
     private const string FeeExceedsAmount = "transfer.fee_exceeds_amount";
     private const string DateInFuture = "entry.date_in_future";
 
+    /// <summary>The key of "None (one-time)" in the plan choice; a chosen plan has its ID as its key.</summary>
+    public const string NoPlanKey = "none";
+
     private readonly CultureInfo culture;
     private readonly List<string> tags = [];
+    private IReadOnlyList<PlanDto> plans;
+    private EntryKind kind;
+    private string? targetKey;
+    private string? toKey;
 
-    private EntryFormModel(EntryKind kind, IReadOnlyList<EntryTarget> targets, IReadOnlyList<LoanDto> openLoans, DateOnly today, CultureInfo culture)
+    private EntryFormModel(EntryKind kind, IReadOnlyList<EntryTarget> targets, IReadOnlyList<LoanDto> openLoans, IReadOnlyList<PlanDto> plans, DateOnly today, CultureInfo culture)
     {
         Id = Guid.CreateVersion7();
-        Kind = kind;
+        RaiseId = Guid.CreateVersion7();
+        RaiseGroupId = Guid.CreateVersion7();
+        this.kind = kind;
         TransferTargets = targets;
         OpenLoans = openLoans;
+        this.plans = plans;
         Today = today;
         OccurredOn = today;
         this.culture = culture;
@@ -202,8 +213,25 @@ public sealed class EntryFormModel
     /// <summary>The entry's ID; the same for every submit of this form.</summary>
     public Guid Id { get; private set; }
 
-    /// <summary>What the entry does.</summary>
-    public EntryKind Kind { get; set; }
+    /// <summary>The ID of the limit change a raise would write; made once per form, so a repeated confirm writes once.</summary>
+    public Guid RaiseId { get; private set; }
+
+    /// <summary>The ID that groups the deposit and its raise; made once per form.</summary>
+    public Guid RaiseGroupId { get; private set; }
+
+    /// <summary>The limit the owner agreed to raise to, or <c>null</c> while none was offered or it was declined.</summary>
+    public Money? RaiseTo { get; private set; }
+
+    /// <summary>What the entry does; a plan chosen for another kind of entry or bucket is dropped.</summary>
+    public EntryKind Kind
+    {
+        get => kind;
+        set
+        {
+            kind = value;
+            DropPlanIfNotOffered();
+        }
+    }
 
     /// <summary>Today in the owner's time zone: the default date and the latest allowed.</summary>
     public DateOnly Today { get; }
@@ -219,13 +247,42 @@ public sealed class EntryFormModel
         Kind == EntryKind.Spend ? [.. TransferTargets.Where(target => target.Kind != BucketKind.Investment)] : TransferTargets;
 
     /// <summary>The <see cref="EntryTarget.Key"/> of the bucket of an opening balance, deposit or spend.</summary>
-    public string? TargetKey { get; set; }
+    public string? TargetKey
+    {
+        get => targetKey;
+        set
+        {
+            targetKey = value;
+            DropPlanIfNotOffered();
+        }
+    }
 
     /// <summary>The source of a transfer.</summary>
     public string? FromKey { get; set; }
 
     /// <summary>The destination of a transfer.</summary>
-    public string? ToKey { get; set; }
+    public string? ToKey
+    {
+        get => toKey;
+        set
+        {
+            toKey = value;
+            DropPlanIfNotOffered();
+        }
+    }
+
+    /// <summary>The ID of the plan the deposit or transfer pays, as text; <c>null</c> for a one-time one.</summary>
+    public string? PlanKey { get; set; }
+
+    /// <summary>
+    /// The plans the receiving bucket has (the deposit's bucket, the transfer's destination), in the Api's order: never for
+    /// <c>Unallocated</c>, never for another kind of entry.
+    /// </summary>
+    public IReadOnlyList<PlanDto> OfferedPlans =>
+        ReceivingBucketId is { } bucketId ? [.. plans.Where(plan => plan.BucketId == bucketId)] : [];
+
+    /// <summary>The chosen plan, or <c>null</c> for a one-time entry (or a plan that is not offered).</summary>
+    public PlanDto? Plan => PlanKey is null ? null : OfferedPlans.FirstOrDefault(plan => plan.Id.ToString() == PlanKey);
 
     /// <summary>The amount as typed; for a transfer, everything that leaves the source, fee included.</summary>
     public string? AmountText { get; set; }
@@ -309,7 +366,13 @@ public sealed class EntryFormModel
     /// system and archived ones left out), then <c>Unallocated</c> of every currency of <see cref="Currencies"/>; the open
     /// ones of <paramref name="loans"/> for a repayment.
     /// </summary>
-    public static EntryFormModel Create(EntryKind kind, IReadOnlyList<BucketDto> buckets, DateOnly today, CultureInfo culture, IReadOnlyList<LoanDto>? loans = null)
+    public static EntryFormModel Create(
+        EntryKind kind,
+        IReadOnlyList<BucketDto> buckets,
+        DateOnly today,
+        CultureInfo culture,
+        IReadOnlyList<LoanDto>? loans = null,
+        IReadOnlyList<PlanDto>? plans = null)
     {
         ArgumentNullException.ThrowIfNull(buckets);
         ArgumentNullException.ThrowIfNull(culture);
@@ -322,7 +385,51 @@ public sealed class EntryFormModel
             .. Currencies.Select(EntryTarget.UnallocatedOf),
         ];
 
-        return new EntryFormModel(kind, targets, OpenOf(loans ?? []), today, culture);
+        return new EntryFormModel(kind, targets, OpenOf(loans ?? []), plans ?? [], today, culture);
+    }
+
+    /// <summary>The plans after a write changed them (or one was not found); a chosen plan that is no longer offered is no longer chosen.</summary>
+    public void ReplacePlans(IReadOnlyList<PlanDto> newPlans)
+    {
+        ArgumentNullException.ThrowIfNull(newPlans);
+        plans = newPlans;
+        DropPlanIfNotOffered();
+    }
+
+    /// <summary>
+    /// Starts the form on a bucket and a plan (the "Contribute" link of a plan): the bucket becomes the deposit's target and the
+    /// transfer's destination, so switching the kind keeps the plan. A bucket or plan that is not offered is ignored.
+    /// </summary>
+    public void Preselect(string? bucketKey, string? planKey)
+    {
+        if (bucketKey is not null && TransferTargets.Any(target => target.Key == bucketKey))
+        {
+            TargetKey = bucketKey;
+            ToKey = bucketKey;
+        }
+
+        PlanKey = planKey;
+        DropPlanIfNotOffered();
+    }
+
+    /// <summary>The owner agreed to raise the limit to <paramref name="limit"/>: the next draft of a deposit carries the raise, with this form's IDs.</summary>
+    public void AcceptRaise(Money limit)
+    {
+        ArgumentNullException.ThrowIfNull(limit);
+        RaiseTo = limit;
+    }
+
+    /// <summary>The owner declined the raise (or went back): nothing about a raise is sent.</summary>
+    public void DeclineRaise() => RaiseTo = null;
+
+    /// <summary>
+    /// The Api refused the deposit again with <c>bucket.limit_exceeded</c> (a write landed in between): the accepted raise is stale, so it is
+    /// dropped and the draft rebuilt without it; the summary never shows a raise other than the one that will be sent.
+    /// </summary>
+    public EntryDraft? DropRaiseAndRebuild()
+    {
+        DeclineRaise();
+        return ToDraft();
     }
 
     /// <summary>The open loans after a write changed them; a chosen loan that is closed now is no longer chosen.</summary>
@@ -370,10 +477,13 @@ public sealed class EntryFormModel
     /// <summary>The entry to confirm, or <c>null</c> while something is wrong.</summary>
     public EntryDraft? ToDraft() => Build().Draft;
 
-    /// <summary>Clears the form for the next entry, with a new ID; keeps the kind, the date and the buckets chosen.</summary>
+    /// <summary>Clears the form for the next entry, with new IDs (the entry's and the raise's two); keeps the kind, the date, the buckets and the plan chosen.</summary>
     public void StartAnother()
     {
         Id = Guid.CreateVersion7();
+        RaiseId = Guid.CreateVersion7();
+        RaiseGroupId = Guid.CreateVersion7();
+        RaiseTo = null;
         AmountText = null;
         FeeText = null;
         ReceivedText = null;
@@ -427,7 +537,9 @@ public sealed class EntryFormModel
         return errors.Count > 0 || amount is null
             ? (errors, null)
             : (errors, new EntryDraft(Kind, Id, target, amount, null, null, null, null, null, null, OccurredOn, note, tagList,
-                Direction: Kind == EntryKind.Adjust ? Direction : null));
+                Direction: Kind == EntryKind.Adjust ? Direction : null,
+                Plan: Kind == EntryKind.Deposit ? Plan : null,
+                Raise: Kind == EntryKind.Deposit && !target.IsUnallocated && RaiseTo is { } limit ? new LimitRaise(RaiseId, RaiseGroupId, limit) : null));
     }
 
     // A borrow: a lender, a destination (outside the app is a choice), the principal in the lender's currency.
@@ -553,7 +665,23 @@ public sealed class EntryFormModel
         }
 
         var derivedRate = decimal.Round(received.Amount / net.Amount, RateDecimalPlaces, MidpointRounding.ToEven);
-        return (errors, new EntryDraft(Kind, Id, null, null, from, to, sent, fee, received, derivedRate, OccurredOn, note, tagList));
+        return (errors, new EntryDraft(Kind, Id, null, null, from, to, sent, fee, received, derivedRate, OccurredOn, note, tagList, Plan: Plan));
+    }
+
+    // The bucket that receives the money of a deposit or a transfer; none for Unallocated and for the other kinds.
+    private Guid? ReceivingBucketId => Kind switch
+    {
+        EntryKind.Deposit => Target?.BucketId,
+        EntryKind.Transfer => To?.BucketId,
+        _ => null,
+    };
+
+    private void DropPlanIfNotOffered()
+    {
+        if (PlanKey is not null && Plan is null)
+        {
+            PlanKey = null;
+        }
     }
 
     // An amount in `currency`, above zero; otherwise its error at `field`.

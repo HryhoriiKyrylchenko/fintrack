@@ -1,6 +1,8 @@
 @page "/buckets"
 @using FinTrack.Budget.Contracts.V1.Buckets
+@using FinTrack.Web.Formatting
 @inject BucketsClient Buckets
+@inject OverviewClient Overview
 @inject OwnerSettingsState Settings
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
@@ -43,6 +45,13 @@ else if (rows.Count == 0)
 }
 else
 {
+    @if (limitsError is not null)
+    {
+        <MudText Typo="Typo.body2" HtmlTag="p" Class="mb-1">@L["Buckets.LimitsUnavailable"]</MudText>
+        <ErrorAlert Error="limitsError" Class="mb-2" />
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync" Class="mb-4">@L["Common.Retry"]</MudButton>
+    }
+
     <MudHidden Breakpoint="Breakpoint.SmAndDown">
         <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
             <thead>
@@ -50,6 +59,7 @@ else
                     <th scope="col">@L["Buckets.Column.Name"]</th>
                     <th scope="col">@L["Buckets.Column.Currency"]</th>
                     <th scope="col">@L["Buckets.Column.Kind"]</th>
+                    <th scope="col" class="fintrack-amount-column">@L["Buckets.Column.Limit"]</th>
                     <th scope="col" class="fintrack-actions-column">@L["Buckets.Column.Actions"]</th>
                 </tr>
             </thead>
@@ -66,6 +76,12 @@ else
                         </td>
                         <td>@row.Bucket.Currency.Code</td>
                         <td>@L[row.KindKey]</td>
+                        <td class="fintrack-amount-column">
+                            @if (row.Limit is { } limit)
+                            {
+                                <Amount Value="limit" />
+                            }
+                        </td>
                         <td class="fintrack-actions-column">
                             @if (row.IsSystem)
                             {
@@ -81,6 +97,12 @@ else
                                 <MudTooltip Text="@L["Buckets.Archive"]">
                                     <MudIconButton Icon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)" />
                                 </MudTooltip>
+                                @if (row.CanSetLimit)
+                                {
+                                    <MudTooltip Text="@L["Buckets.SetLimit"]">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)" />
+                                    </MudTooltip>
+                                }
                             }
                             else if (row.CanUnarchive)
                             {
@@ -107,6 +129,10 @@ else
                             <BucketLabels Row="row" />
                         </MudStack>
                         <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Buckets.CardLine", row.Bucket.Currency.Code, L[row.KindKey]]</MudText>
+                        @if (row.Limit is { } limit)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@L["Buckets.LimitLine", MoneyFormatter.Format(limit, CultureInfo.CurrentCulture)]</MudText>
+                        }
                         @if (row.IsSystem)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-1">@L["Buckets.SystemHint"]</MudText>
@@ -121,6 +147,12 @@ else
                             <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)">
                                 @L["Buckets.Archive"]
                             </MudButton>
+                            @if (row.CanSetLimit)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)">
+                                    @L["Buckets.SetLimit"]
+                                </MudButton>
+                            }
                         </MudCardActions>
                     }
                     else if (row.CanUnarchive)
@@ -142,22 +174,44 @@ else
 
     private IReadOnlyList<BucketRow>? rows;
     private ErrorInfo? loadError;
+    private ErrorInfo? limitsError;
     private bool showArchived;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // The buckets and the overview (which has each bucket's limit) are read together; without the overview the buckets are
+    // listed without limits and the page says why.
     private async Task LoadAsync()
     {
         rows = null;
         loadError = null;
-        var result = await Buckets.ListAsync(showArchived, CancellationToken.None);
-        if (result.Value is { } buckets)
-        {
-            rows = [.. buckets.Select(bucket => new BucketRow(bucket))];
-        }
-        else
+        limitsError = null;
+        var bucketsTask = Buckets.ListAsync(showArchived, CancellationToken.None);
+        var overviewTask = Overview.GetAsync(CancellationToken.None);
+        await Task.WhenAll(bucketsTask, overviewTask);
+
+        var result = await bucketsTask;
+        var overview = await overviewTask;
+        if (result.Value is not { } buckets)
         {
             loadError = ErrorInfo.From(result);
+            return;
+        }
+
+        limitsError = overview.Value is null ? ErrorInfo.From(overview) : null;
+        rows = BucketRow.From(buckets, overview.Value);
+    }
+
+    private async Task SetLimitAsync(BucketRow row)
+    {
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        var parameters = new DialogParameters<BucketLimitDialog> { { dialog => dialog.Form, new BucketLimitForm(row.Bucket, row.Summary!, today, CultureInfo.CurrentCulture) } };
+        var reference = await Dialogs.ShowAsync<BucketLimitDialog>(L["Buckets.LimitTitle", row.DisplayName(L)], parameters, Options);
+        if (await reference.Result is { Canceled: false })
+        {
+            Snackbar.Add(L["Buckets.LimitDone", row.DisplayName(L)], Severity.Success);
+            await LoadAsync();
         }
     }
 

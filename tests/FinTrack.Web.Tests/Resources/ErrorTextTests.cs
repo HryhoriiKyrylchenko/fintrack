@@ -89,6 +89,8 @@ public sealed class ErrorTextTests : IDisposable
         "input.loan_required",
         "input.reason_required",
         "input.resume_unchanged",
+        "input.limit_unchanged",
+        "input.repayment_plan_unchanged",
         "currency.unknown",
     ];
 
@@ -161,6 +163,33 @@ public sealed class ErrorTextTests : IDisposable
         }
 
         SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("December 2026");
+    }
+
+    [Fact]
+    public void MonthsInvalid_CoversARepaymentPlanBeforeTheBorrow()
+    {
+        var text = SharedResource.ErrorText(Localizer, "plan.months_invalid");
+
+        text.ShouldContain("repayment plan");
+        text.ShouldContain("an end cannot be before the start");
+    }
+
+    [Fact]
+    public void AMonthInAPastPeriodRefusal_IsShownForARepaymentPlanToo()
+    {
+        var error = new ErrorInfo("plan.past_period_changed", new Dictionary<string, string> { ["month"] = "2026-09" });
+
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("September 2026");
+    }
+
+    [Fact]
+    public void ALimitExceededRefusal_NamesTheDate_AndTheNewCodesExplainWhatToDo()
+    {
+        var error = new ErrorInfo("bucket.limit_exceeded", new Dictionary<string, string> { ["date"] = "2026-11-20" });
+
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("11/20/2026");
+        SharedResource.ErrorText(Localizer, "input.limit_unchanged").ShouldContain("Enter another amount");
+        SharedResource.ErrorText(Localizer, "input.repayment_plan_unchanged").ShouldContain("Change the amount or choose another month");
     }
 
     [Fact]

@@ -27,4 +27,8 @@ public sealed class BucketsClient(ApiClient api)
     /// <summary>Makes the archived bucket <paramref name="id"/> active again; refused while an active bucket has its name (<c>bucket.name_taken</c>).</summary>
     public Task<ApiResult> UnarchiveAsync(Guid id, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{id:D}/unarchive", cancellationToken);
+
+    /// <summary>Sets, changes or (without a limit in the request) removes the limit of the bucket <paramref name="id"/> from a day on.</summary>
+    public Task<ApiResult> SetLimitAsync(Guid id, SetBucketLimitRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/{id:D}/limit", request, cancellationToken);
 }

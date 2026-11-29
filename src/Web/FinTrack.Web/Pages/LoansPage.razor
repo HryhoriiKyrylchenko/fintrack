@@ -3,6 +3,8 @@
 @using FinTrack.Web.Formatting
 @inject LoansClient Loans
 @inject BucketsClient Buckets
+@inject OwnerSettingsState Settings
+@inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
@@ -66,6 +68,7 @@ else
                                 <LoanStatusLabel Row="row" />
                             </MudStack>
                             <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@Dates(row)</MudText>
+                            <LoanPlanLines Row="row" />
                             @if (row.Loan.Note is { } note)
                             {
                                 <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-note">@note</MudText>
@@ -79,6 +82,12 @@ else
                             {
                                 <MudTooltip Text="@L["Loans.Repay"]">
                                     <MudIconButton Icon="@Icons.Material.Outlined.Payments" aria-label="@L["Loans.RepayNamed", row.Describe(L, CultureInfo.CurrentCulture)]" Href="@RepayHref(row)" />
+                                </MudTooltip>
+                            }
+                            @if (row.CanSetRepaymentPlan)
+                            {
+                                <MudTooltip Text="@L["Loans.Plan.Action"]">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.EventRepeat" aria-label="@L["Loans.Plan.ActionNamed", row.Describe(L, CultureInfo.CurrentCulture)]" OnClick="() => SetPlanAsync(row)" />
                                 </MudTooltip>
                             }
                             <MudTooltip Text="@L["Loans.History"]">
@@ -102,6 +111,7 @@ else
                             <LoanStatusLabel Row="row" />
                         </MudStack>
                         <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@Dates(row)</MudText>
+                        <LoanPlanLines Row="row" />
                         <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-2">@L["Loans.Column.Outstanding"]</MudText>
                         <Amount Value="row.Loan.Outstanding" Class="fintrack-card-figure" />
                         <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">
@@ -118,6 +128,13 @@ else
                             <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Payments" Href="@RepayHref(row)"
                                        aria-label="@L["Loans.RepayNamed", row.Describe(L, CultureInfo.CurrentCulture)]">
                                 @L["Loans.Repay"]
+                            </MudButton>
+                        }
+                        @if (row.CanSetRepaymentPlan)
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.EventRepeat" OnClick="() => SetPlanAsync(row)"
+                                       aria-label="@L["Loans.Plan.ActionNamed", row.Describe(L, CultureInfo.CurrentCulture)]">
+                                @L["Loans.Plan.Action"]
                             </MudButton>
                         }
                         <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.History" OnClick="() => HistoryAsync(row)"
@@ -178,6 +195,19 @@ else
     private static string RepayHref(LoanRow row) => $"entries/new?kind=repay&loan={row.Loan.Id:D}";
 
     private static string Money(Money money) => MoneyFormatter.Format(money, CultureInfo.CurrentCulture);
+
+    private async Task SetPlanAsync(LoanRow row)
+    {
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        var parameters = new DialogParameters<RepaymentPlanDialog> { { dialog => dialog.Form, new RepaymentPlanForm(row, today, CultureInfo.CurrentCulture) } };
+        var reference = await Dialogs.ShowAsync<RepaymentPlanDialog>(L["Loans.Plan.Title", row.Describe(L, CultureInfo.CurrentCulture)], parameters, Options);
+        if (await reference.Result is { Canceled: false })
+        {
+            Snackbar.Add(L["Loans.Plan.Done"], Severity.Success);
+            await LoadAsync();
+        }
+    }
 
     private async Task HistoryAsync(LoanRow row)
     {

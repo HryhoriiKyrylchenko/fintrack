@@ -1,0 +1,122 @@
+@* Sets, changes or removes a bucket's limit (plan 1b step 15, B12). Two stages (DESIGN 1.6): the fields, then a summary with
+   Confirm. The rules and the request are the form model's (BucketLimitForm); a refusal from the Api is explained from its code and
+   stays visible (DESIGN 9). Closes with true when the Api accepted the write. *@
+@inject BucketsClient Buckets
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        @if (!reviewing)
+        {
+            <MudStack Spacing="4">
+                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Buckets.Limit.Intro"]</MudText>
+                @if (Form.CanRemove)
+                {
+                    <MudSwitch T="bool" @bind-Value="Form.NoLimit" Color="Color.Primary" Label="@L["Buckets.Limit.NoLimit"]" Disabled="busy" />
+                }
+                @if (!Form.NoLimit)
+                {
+                    <MudTextField T="string" Label="@L["Buckets.Limit.Field"]" HelperText="@L["Buckets.Limit.Field.Help"]" @bind-Value="Form.LimitText"
+                                  Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard" Adornment="Adornment.End"
+                                  AdornmentText="@Form.Bucket.Currency.Code" Disabled="busy" AutoFocus="true"
+                                  Error="@(FieldError(BucketLimitForm.LimitField) is not null)" ErrorText="@FieldError(BucketLimitForm.LimitField)" />
+                }
+                else if (FieldError(BucketLimitForm.LimitField) is { } removeError)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Error" HtmlTag="p">@removeError</MudText>
+                }
+                <MudTextField T="string" @bind-Value="Form.Note" Immediate="true" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" Disabled="busy"
+                              Label="@L["Buckets.Limit.Note"]"
+                              Error="@(FieldError(BucketLimitForm.NoteField) is not null)" ErrorText="@FieldError(BucketLimitForm.NoteField)" />
+            </MudStack>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-2">@L["Buckets.Limit.SummaryIntro"]</MudText>
+            <dl class="fintrack-summary">
+                @foreach (var line in Form.Summary(L))
+                {
+                    <dt>@L[line.LabelKey]</dt>
+                    <dd class="fintrack-figures fintrack-note">@line.Value</dd>
+                }
+            </dl>
+            @if (Form.SummaryNote(L) is { } summaryNote)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-4">@summaryNote</MudAlert>
+            }
+        }
+
+        @if (error is not null)
+        {
+            <ErrorAlert Error="error" Class="mt-4" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="@(reviewing ? Back : Cancel)" Disabled="busy">@(reviewing ? L["Plans.Dialog.Back"] : L["Common.Cancel"])</MudButton>
+        @if (!reviewing)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Review">@L["Plans.Dialog.Review"]</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || error is not null)" OnClick="ConfirmAsync">@L["Buckets.Limit.Confirm"]</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Amounts open the numeric keyboard on phones.
+    private const InputMode DecimalKeyboard = InputMode.@decimal;
+
+    private bool reviewing;
+    private bool attempted;
+    private bool busy;
+    private ErrorInfo? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The values being edited; its ID is fixed for the life of the dialog.</summary>
+    [Parameter, EditorRequired]
+    public BucketLimitForm Form { get; set; } = default!;
+
+    private string? FieldError(string field) =>
+        attempted && Form.Errors.TryGetValue(field, out var info) ? SharedResource.ErrorText(L, info, CultureInfo.CurrentCulture) : null;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private void Review()
+    {
+        attempted = true;
+        if (Form.IsValid)
+        {
+            reviewing = true;
+        }
+    }
+
+    private void Back()
+    {
+        reviewing = false;
+        error = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (busy || !Form.IsValid)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var result = await Form.SendAsync(Buckets, CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        error = ErrorInfo.From(result);
+        busy = false;
+    }
+}

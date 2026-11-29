@@ -98,6 +98,12 @@ else
                                 <MudTooltip Text="@L["Plans.Action.Details"]">
                                     <MudIconButton Icon="@Icons.Material.Outlined.OpenInNew" aria-label="@L["Plans.Action.Named", L["Plans.Action.Details"], name]" Href="@DetailHref(row)" />
                                 </MudTooltip>
+                                @if (row.CanContribute)
+                                {
+                                    <MudTooltip Text="@L["Plans.Action.Contribute"]">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.Savings" aria-label="@L["Plans.Action.Named", L["Plans.Action.Contribute"], name]" Href="@row.ContributeHref" />
+                                    </MudTooltip>
+                                }
                                 @if (row.CanPauseFromList)
                                 {
                                     <MudTooltip Text="@L["Plans.Action.Pause"]">
@@ -164,6 +170,13 @@ else
                                        aria-label="@L["Plans.Action.Named", L["Plans.Action.Details"], name]">
                                 @L["Plans.Action.Details"]
                             </MudButton>
+                            @if (row.CanContribute)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Savings" Href="@row.ContributeHref"
+                                           aria-label="@L["Plans.Action.Named", L["Plans.Action.Contribute"], name]">
+                                    @L["Plans.Action.Contribute"]
+                                </MudButton>
+                            }
                             @if (row.CanPauseFromList)
                             {
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PauseCircle" OnClick="() => PauseAsync(row)"
