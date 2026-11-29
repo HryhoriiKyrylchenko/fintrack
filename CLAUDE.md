@@ -142,6 +142,23 @@ dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget
 
 Local prerequisites: .NET SDK, Azure Functions Core Tools, MongoDB Community 8.0 or later running as a single-node replica set, Node.js and Azurite. Setup: `docs/LOCAL-SETUP.md`. Docker is optional, never required (`docker-compose.yml`).
 
+## Quick reference
+
+Only what the sections above and below do not say; they stay the rules.
+
+- **Versions** (central in `Directory.Packages.props`, each with its licence comment; projects reference packages without a version): .NET SDK 10.0.404 (`global.json`, roll forward within the feature band), Functions Worker 2.52 / Worker.Sdk 2.1, MongoDB.Driver 3.14, Mediator 3.0.2, FluentResults 4.0, FluentValidation 12.2, MudBlazor 9.13, Microsoft.Extensions 10.0.x, xunit.v3 4.0.3 on Microsoft.Testing.Platform, Shouldly 4.3, CsCheck 5.0.1; Stryker.NET as a local tool (`dotnet-tools.json`).
+- **As CI runs it** (`.github/workflows/ci.yml`, MongoDB 8.0 single-node replica set): `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`. A step builds Debug and Release with 0 warnings before it is reported done.
+- **End-to-end runs** use a throwaway database and never `fintrack`: `Mongo__DatabaseName=fintrack_e2e_<step>`; offline rates where they do not matter with `FxRates__BaseAddress=http://127.0.0.1:9/` and `FxRates__Timeout=00:00:02`. Drop the database afterwards and check that ports 7071, 5180 and 10000 are free after Ctrl+C.
+- **Tests:**
+  - Names are prose (`AnOverlappingPause_IsRefused_AndAnAdjacentOneIsNot`), one behaviour each, assertions with Shouldly; invented amounts only.
+  - Shared helpers: `tests/Common` (`FakeClock`, `ResultAssertions`, `AssemblyGraph`, linked into every test project by `tests/Directory.Build.props`); `FinTrack.Budget.Application.Tests/Fakes.cs` (`FakeLedger`, `CallLog`); `Histories/InMemoryBudget.cs` for the model test.
+  - MongoDB fixtures create a unique database per test class: `MongoDatabaseFixture` (Shared.Infrastructure), `BudgetFixture` (Budget.Infrastructure), `ApiFixture` (Api, built from `ApiComposition`).
+  - CsCheck properties run longer with the environment variable `CsCheck_Time=20` (seconds); run the model test that way once per step that changes Budget.
+  - The guard tests must stay green: architecture and project references (`FinTrack.Shared.Tests/Architecture`), stable entry type names, contract enum copies, every validator registered, every error code with a text.
+  - The live Frankfurter test (`AgainstTheRealService`) is explicit, so it shows as skipped.
+- **Done means** (stage plans, "Rules for every step"): tests first; 3 to 5 hand mutations of the new code, each compiling and each caught (Stryker for whole projects only in its own step); the end-to-end run above; UI checked at 360 and 1280 px in light and dark; edited files with LF and no invisible characters; the step ticked with a "Result" note (what was verified and what was not); ARCHITECTURE (with its decision log), this file and DESIGN updated when a decision changed.
+- **Pitfalls:** `dotnet test` needs `--project` for one project (MTP mode); after Stryker run `dotnet build --no-incremental`; a validator not registered in `AddBudget` silently does not run (step 1b-10); a `string` component parameter needs `@` before an expression; renaming a C# property never changes storage or JSON names, but a missing mapping case throws at run time, so the Api tests are the safety net.
+
 ## Conventions
 
 - One command or query per file, with its handler and validator next to it.
@@ -166,3 +183,29 @@ Local prerequisites: .NET SDK, Azure Functions Core Tools, MongoDB Community 8.0
 - Web app structure: one folder per area (`Buckets`, `Entries`, `Journal`, `Overview`, `Settings`) holding its Api client over `ApiClient` and its plain view and form models, tested in `FinTrack.Web.Tests`; routable pages in `Pages/`. Razor files stay thin: binding, layout and calls into those classes. A form checks the server's rules before sending, with the server's error codes where they exist (`input.*` codes otherwise), and generates one client ID per form so a double submit writes once. A component parameter of type `string` takes an attribute without `@` as literal text, so an expression there needs `@` (found in step 16).
 - Logging: structured, through `ILogger`; never log amounts, balances, keys or personal data.
 - Small commits with conventional messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).
+
+## Agents
+
+Project agents in `.claude/agents/` add FinTrack knowledge to the global ones in `~/.claude/agents/`; one with the same name replaces the global agent in this repository.
+
+| Agent | Model | Kind | Use for |
+|---|---|---|---|
+| `budget-ledger` | opus | project specialist | Budget back-end slices that add or change an entry type, command, rule, invariant, or plan, pause, limit, loan, repayment-plan or allocation calculation (`JournalWriter`, `BudgetState`, `PlanSchedule`), end to end with storage, function and tests |
+| `frontend-implementer` | sonnet | overrides global | everything in `src/Web/FinTrack.Web`, by `docs/DESIGN.md` and the Web conventions above |
+| `code-reviewer` | opus | overrides global | every step and every change before a commit; FinTrack checklist (invariants, write-path touch points, storage and JSON formats, boundaries, Web rules); read-only |
+| `planner` | opus | overrides global | stage plans in `docs/plans/stage-<phase>-plan.md`, in the format of `stage-1b-plan.md`, with an agent per step |
+
+The global `implementer`, `senior-implementer`, `scaffolder`, `test-writer` and `debugger` are used as they are; this file gives them the project knowledge.
+
+How the planner assigns steps (the cheapest agent that can do the step well):
+
+- Budget write path or replayed state (new entry types, commands, rules, invariants, calculations) → `budget-ledger`.
+- Read-only queries and DTOs over state that already exists, and their functions → `implementer`.
+- Shared kernel, `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), anything across contexts, a new context's skeleton, auth, stored-format changes that need an upcaster → `senior-implementer`.
+- Web → `frontend-implementer`.
+- Mechanical copies of an existing example (DTOs, registration lines, renames) → `scaffolder`.
+- Mutation-testing and test-audit steps, tests added after the fact → `test-writer`.
+- Bugs and failing builds or tests → `debugger`; it stops and reports when the fix touches an invariant or the write path, and the fix goes to `budget-ledger`.
+- Docs-only steps (R) → the orchestrator. Every step → `code-reviewer` afterwards.
+
+Planned later, not yet created: an Investments specialist with the phase 3 plan; nothing for cloud, auth or deployment before phase 6.
