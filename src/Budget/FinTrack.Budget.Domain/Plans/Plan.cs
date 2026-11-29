@@ -1,4 +1,5 @@
 using FinTrack.Budget.Domain.Buckets;
+using FinTrack.Budget.Domain.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
 
@@ -63,10 +64,11 @@ public sealed record Plan(
     public PlanPause? PauseIn(YearMonth month) => Pauses.FirstOrDefault(pause => pause.Covers(month));
 }
 
-/// <summary>One version of a plan's monthly amount.</summary>
+/// <summary>One version of a plan's monthly amount (plan 1b B7).</summary>
+/// <param name="EntryId">The entry that wrote it: the plan's <c>PlanCreated</c> for the first version (so the plan's ID), a <c>PlanAmountChanged</c> for each later one.</param>
 /// <param name="From">Its first month.</param>
 /// <param name="Amount">The monthly amount, above zero.</param>
-public sealed record PlanVersion(YearMonth From, Money Amount);
+public sealed record PlanVersion(JournalEntryId EntryId, YearMonth From, Money Amount);
 
 /// <summary>A pause of a plan with its current values (plan 1b B10).</summary>
 /// <param name="PauseId">The pause: its <c>PlanPaused</c> entry's ID.</param>

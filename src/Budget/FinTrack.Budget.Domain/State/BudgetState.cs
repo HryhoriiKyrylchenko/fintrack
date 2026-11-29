@@ -72,6 +72,7 @@ public sealed class BudgetState
     private IReadOnlyList<Loan>? loansWithPlans;
     private IReadOnlyList<LimitBreach>? limitBreaches;
     private Dictionary<BucketId, List<LimitPoint>>? limitsByBucket;
+    private Dictionary<BucketId, List<NetContributedPoint>>? netContributedByBucket;
 
     private BudgetState(
         IReadOnlyList<BucketBalance> balances,
@@ -108,7 +109,7 @@ public sealed class BudgetState
     /// Every plan created by an effective <c>PlanCreated</c>, in the replay order of their creation, with its effective
     /// changes and linked contributions (whatever their dates).
     /// </summary>
-    public IReadOnlyList<Plan> Plans => plans ??= BuildPlans(planEntries, LimitsByBucket, NetContributedByBucket());
+    public IReadOnlyList<Plan> Plans => plans ??= BuildPlans(planEntries, LimitsByBucket, NetContributedByBucket);
 
     /// <summary>
     /// The checked entries (a deposit, the receiving side of a transfer, a borrow into a bucket; plan 1b B12) after which their bucket's
@@ -241,6 +242,22 @@ public sealed class BudgetState
     public IReadOnlyList<LimitPoint> LimitsOf(BucketId bucketId) =>
         LimitsByBucket.TryGetValue(bucketId, out var history) ? history : [];
 
+    /// <summary>
+    /// The <c>NetContributed</c> of <paramref name="bucketId"/> after each effective entry that changed it, in replay order (by date,
+    /// oldest first); empty when nothing changed it.
+    /// </summary>
+    public IReadOnlyList<NetContributedPoint> NetContributedOf(BucketId bucketId) =>
+        NetContributedByBucket.TryGetValue(bucketId, out var history) ? history : [];
+
+    /// <summary>
+    /// The day from which <paramref name="bucketId"/> has been at its limit without a break through <see cref="Today"/>
+    /// (<see cref="LimitHistory.ReachedSince"/>; attention kind <c>LimitReached</c>, plan 1b B19), or <c>null</c> when no limit is in
+    /// force today or its <c>NetContributed</c> today is below it.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The bucket is unknown (a bug).</exception>
+    public DateOnly? LimitReachedSince(BucketId bucketId) =>
+        LimitHistory.ReachedSince(LimitsOf(bucketId), NetContributedOf(bucketId), Today, BalanceOf(bucketId).NetContributed.Currency);
+
     /// <summary>The loan <paramref name="loanId"/>, or <c>null</c> when no effective borrow opened it (yet, in replay order).</summary>
     public Loan? FindLoan(LoanId loanId) => Loans.FirstOrDefault(loan => loan.LoanId == loanId);
 
@@ -291,7 +308,7 @@ public sealed class BudgetState
                 created.ValidFrom,
                 created.ValidTo,
                 created.OccurredOn,
-                [new PlanVersion(created.ValidFrom, created.Amount)],
+                [new PlanVersion(created.EntryId, created.ValidFrom, created.Amount)],
                 Money.Zero(created.Amount.Currency)))
             .ToList();
 
@@ -305,7 +322,7 @@ public sealed class BudgetState
             switch (entry)
             {
                 case PlanAmountChanged changed:
-                    Change(built, changed.PlanId, plan => plan with { Versions = [.. plan.Versions, new PlanVersion(changed.From, changed.Amount)] });
+                    Change(built, changed.PlanId, plan => plan with { Versions = [.. plan.Versions, new PlanVersion(changed.EntryId, changed.From, changed.Amount)] });
                     break;
                 case PlanEndChanged ended:
                     Change(built, ended.PlanId, plan => plan with { ValidTo = ended.ValidTo });
@@ -343,7 +360,7 @@ public sealed class BudgetState
         return built;
     }
 
-    private Dictionary<BucketId, List<NetContributedPoint>> NetContributedByBucket() => netContributedChanges
+    private Dictionary<BucketId, List<NetContributedPoint>> NetContributedByBucket => netContributedByBucket ??= netContributedChanges
         .GroupBy(change => change.BucketId)
         .ToDictionary(group => group.Key, group => group.Select(change => change.Point).ToList());
 

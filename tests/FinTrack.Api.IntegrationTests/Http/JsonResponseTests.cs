@@ -144,7 +144,7 @@ public sealed class JsonResponseTests : IDisposable
                 new CurrencyTotalDto(Currency.Eur, Money.From(2.00m, Currency.Eur), new ConversionDto(Money.From(8.55m, Currency.Pln), 4.2735m, new DateOnly(2026, 1, 14))),
             ],
             new ReportingTotalDto(Money.From(19.05m, Currency.Pln), new DateOnly(2026, 1, 14), null),
-            [new BucketSummaryDto(id, null, Currency.Pln, BucketKind.Savings, null, BucketSystemRole.Unallocated, Money.From(10.50m, Currency.Pln), Money.From(10.50m, Currency.Pln), Money.From(0.00m, Currency.Pln))]);
+            [new BucketSummaryDto(id, null, Currency.Pln, BucketKind.Savings, null, BucketSystemRole.Unallocated, Money.From(10.50m, Currency.Pln), Money.From(10.50m, Currency.Pln), Money.From(0.00m, Currency.Pln)) { DueByPlans = Money.From(0.00m, Currency.Pln), Shortfall = Money.From(0.00m, Currency.Pln) }]);
 
         var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(overview)));
 
@@ -154,7 +154,7 @@ public sealed class JsonResponseTests : IDisposable
             + "{\"currency\":\"EUR\",\"available\":{\"amount\":\"2.00\",\"currency\":\"EUR\"},\"conversion\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rate\":\"4.2735\",\"rateDate\":\"2026-01-14\"}}],"
             + "\"reportingTotal\":{\"amount\":{\"amount\":\"19.05\",\"currency\":\"PLN\"},\"rateDate\":\"2026-01-14\",\"unavailableReason\":null},"
             + "\"buckets\":[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":null,\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"systemRole\":\"Unallocated\","
-            + "\"available\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"netContributed\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"outstandingPrincipal\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"openLoans\":0}]}");
+            + "\"available\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"netContributed\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"outstandingPrincipal\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"openLoans\":0,\"limit\":null,\"limitReached\":false,\"dueByPlans\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"shortfall\":{\"amount\":\"0.00\",\"currency\":\"PLN\"}}],\"attention\":[]}");
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public sealed class JsonResponseTests : IDisposable
         var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(overview)));
 
         response.Body.ShouldBe(
-            """{"reportingCurrency":"PLN","asOf":"2026-01-15","totals":[],"reportingTotal":{"amount":null,"rateDate":null,"unavailableReason":"fx.rate_unavailable"},"buckets":[]}""");
+            """{"reportingCurrency":"PLN","asOf":"2026-01-15","totals":[],"reportingTotal":{"amount":null,"rateDate":null,"unavailableReason":"fx.rate_unavailable"},"buckets":[],"attention":[]}""");
     }
 
     [Fact]

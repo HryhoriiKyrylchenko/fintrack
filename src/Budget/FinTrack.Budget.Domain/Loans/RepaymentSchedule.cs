@@ -98,6 +98,50 @@ public static class RepaymentSchedule
     }
 
     /// <summary>
+    /// What <paramref name="loan"/> is overdue in <paramref name="currentMonth"/> (attention kind <c>RepaymentBehind</c>, plan 1b B19,
+    /// step 13), or <c>null</c> when nothing is: no schedule, a closed loan, or everything expected by the end of the month before the
+    /// current one repaid. The current month is due during the month (as B7 for plans), so a loan behind only in the current month is
+    /// not overdue.
+    /// </summary>
+    /// <remarks>
+    /// Overdue = max(0, <see cref="ExpectedBy"/> the month before <paramref name="currentMonth"/> - repaid). Since = the first month M
+    /// from the schedule's start with expected by M above repaid: the oldest installment not covered, never after the month before the
+    /// current one.
+    /// </remarks>
+    public static RepaymentOverdue? Overdue(Loan loan, YearMonth currentMonth)
+    {
+        ArgumentNullException.ThrowIfNull(loan);
+        if (Start(loan) is not { } start || currentMonth == YearMonth.MinValue)
+        {
+            return null;
+        }
+
+        var previous = currentMonth.Previous();
+        var expected = Money.Zero(loan.Principal.Currency);
+        for (var month = start; month <= previous; month = month.Next())
+        {
+            expected += AmountIn(loan, month);
+            if (expected > loan.Principal)
+            {
+                expected = loan.Principal;
+            }
+
+            if (expected > loan.Repaid)
+            {
+                return new RepaymentOverdue(ExpectedBy(loan, previous) - loan.Repaid, month);
+            }
+
+            // Expected never rises above the principal, so a loan repaid up to it is never overdue later.
+            if (expected == loan.Principal)
+            {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The first month before <paramref name="currentMonth"/> in which a loan of <paramref name="before"/> that has a schedule there
     /// expects a different figure in <paramref name="after"/>, or <c>null</c> (invariant 6, plan 1b B8). A loan without a schedule in
     /// <paramref name="before"/> has no past periods; a loan missing in <paramref name="after"/>, or without a schedule there, expects
@@ -146,3 +190,8 @@ public static class RepaymentSchedule
 /// <param name="ExpectedByNow">Expected repaid by the end of the current month (zero before the start), never above the principal.</param>
 /// <param name="Behind">max(0, <paramref name="ExpectedByNow"/> - repaid).</param>
 public sealed record RepaymentStanding(Money Amount, YearMonth From, Money ExpectedByNow, Money Behind);
+
+/// <summary>What a loan's schedule is overdue (plan 1b B19, step 13: attention kind <c>RepaymentBehind</c>). In the lender's currency.</summary>
+/// <param name="Amount">Expected by the end of the month before the current one - repaid; above zero.</param>
+/// <param name="Since">The first month from the schedule's start whose expected-by figure is above everything repaid.</param>
+public sealed record RepaymentOverdue(Money Amount, YearMonth Since);

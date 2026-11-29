@@ -57,7 +57,7 @@ public sealed class ReadContractTests(BudgetFixture fixture)
 
         overview.Buckets.Count.ShouldBe(4);
         overview.Buckets.Single(bucket => bucket.Id == cushion).ShouldBe(
-            new BucketSummaryDto(cushion, "Cushion", Currency.Pln, BucketKind.Savings, null, BucketSystemRole.None, Pln(457.00m), Pln(457.00m), Pln(0m)));
+            new BucketSummaryDto(cushion, "Cushion", Currency.Pln, BucketKind.Savings, null, BucketSystemRole.None, Pln(457.00m), Pln(457.00m), Pln(0m)) { DueByPlans = Pln(0m), Shortfall = Pln(0m) });
         overview.Buckets.Single(bucket => bucket.Id == euro).Available.ShouldBe(Eur(20.00m));
         overview.Buckets.Where(bucket => bucket.SystemRole == BucketSystemRole.Unallocated)
             .Select(bucket => bucket.Available).ShouldBe([Pln(100.10m), Eur(2.35m)], ignoreOrder: true);

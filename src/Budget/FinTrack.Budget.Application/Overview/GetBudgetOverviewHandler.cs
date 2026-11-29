@@ -60,6 +60,7 @@ public sealed class GetBudgetOverviewHandler(BudgetStateLoader loader, IFxRatePr
             .ToList();
 
         IReadOnlyList<BucketSummaryDto> summaries = [.. active.Select(bucket => Summary(bucket, state))];
+        var attention = AttentionList.Build(state, active.Select(bucket => bucket.BucketId).ToHashSet());
 
         var subtotals = summaries
             .GroupBy(summary => summary.Currency)
@@ -100,12 +101,19 @@ public sealed class GetBudgetOverviewHandler(BudgetStateLoader loader, IFxRatePr
             ? new ReportingTotalDto(reportingAmount, oldestRateDate, UnavailableReason: null)
             : new ReportingTotalDto(Amount: null, RateDate: null, unavailableReason);
 
-        return Result.Ok(new BudgetOverviewDto(reporting, today, totals, reportingTotal, summaries));
+        return Result.Ok(new BudgetOverviewDto(reporting, today, totals, reportingTotal, summaries) { Attention = attention });
     }
 
     private static BucketSummaryDto Summary(Bucket bucket, BudgetState state)
     {
         var balance = state.BalanceOf(bucket.BucketId);
+
+        // All the bucket's plans, ended ones included (plan 1b B19): their sums equal those over GetPlans(bucketId, includeEnded).
+        var standings = state.Plans.Where(plan => plan.BucketId == bucket.BucketId).Select(state.StandingOf).ToList();
+        var dueByPlans = standings.Aggregate(Money.Zero(bucket.Currency), (sum, standing) => sum + standing.DueNow);
+        var shortfall = standings.Aggregate(Money.Zero(bucket.Currency), (sum, standing) => sum + standing.Shortfall);
+        var limit = state.LimitOn(bucket.BucketId, state.Today);
+
         return new BucketSummaryDto(
             bucket.Id,
             bucket.Name,
@@ -116,7 +124,13 @@ public sealed class GetBudgetOverviewHandler(BudgetStateLoader loader, IFxRatePr
             balance.Available,
             balance.NetContributed,
             balance.OutstandingPrincipal,
-            state.Loans.Count(loan => loan.LenderBucketId == bucket.BucketId && loan.Status == LoanStatus.Open));
+            state.Loans.Count(loan => loan.LenderBucketId == bucket.BucketId && loan.Status == LoanStatus.Open),
+            limit,
+            LimitReached: limit is { } inForce && balance.NetContributed >= inForce)
+        {
+            DueByPlans = dueByPlans,
+            Shortfall = shortfall,
+        };
     }
 
     // The provider's own code (fx.rate_unavailable); a failure without one is a bug in the provider.

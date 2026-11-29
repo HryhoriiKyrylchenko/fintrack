@@ -20,7 +20,15 @@ public sealed record BudgetOverviewDto(
     DateOnly AsOf,
     IReadOnlyList<CurrencyTotalDto> Totals,
     ReportingTotalDto ReportingTotal,
-    IReadOnlyList<BucketSummaryDto> Buckets);
+    IReadOnlyList<BucketSummaryDto> Buckets)
+{
+    /// <summary>
+    /// What needs the owner's attention (plan 1b B19), from the active buckets only: plans with a shortfall, loans behind their
+    /// repayment plan, plans on a bucket that reached its limit. Ordered by kind (the order of <see cref="AttentionKind"/>), then
+    /// oldest <see cref="AttentionItemDto.Since"/> first; empty when nothing does. Added in plan 1b step 13 (V1 grows additively, B18).
+    /// </summary>
+    public IReadOnlyList<AttentionItemDto> Attention { get; init; } = [];
+}
 
 /// <summary>What the owner's active buckets of one currency hold together.</summary>
 /// <param name="Currency">The currency. JSON: its code.</param>
@@ -78,6 +86,8 @@ public sealed record ReportingTotalDto(Money? Amount, DateOnly? RateDate, string
 /// </param>
 /// <param name="OutstandingPrincipal">Principal lent from this bucket and not repaid yet: the sum of its open loans' <c>outstanding</c>.</param>
 /// <param name="OpenLoans">How many loans from this bucket are open (plan 1b B19); <c>GET /api/v1/loans</c> lists them.</param>
+/// <param name="Limit">The limit in force today (plan 1b B12): the most the bucket's <c>NetContributed</c> may reach; <c>null</c> without one. Compared with <paramref name="NetContributed"/>. Added in step 13.</param>
+/// <param name="LimitReached">Whether a limit is in force and <paramref name="NetContributed"/> is at or above it; <c>false</c> without a limit. Added in step 13.</param>
 public sealed record BucketSummaryDto(
     Guid Id,
     string? Name,
@@ -88,4 +98,20 @@ public sealed record BucketSummaryDto(
     Money Available,
     Money NetContributed,
     Money OutstandingPrincipal,
-    int OpenLoans = 0);
+    int OpenLoans = 0,
+    Money? Limit = null,
+    bool LimitReached = false)
+{
+    /// <summary>
+    /// The sum of <c>dueNow</c> of all the bucket's plans, ended ones included (plan 1b B19): what to pay now to meet them; zero (in the
+    /// bucket's currency) without plans. Equals the sum over <c>GET /api/v1/plans?bucketId=&amp;includeEnded=true</c>. Required when reading;
+    /// added in plan 1b step 13.
+    /// </summary>
+    public required Money DueByPlans { get; init; }
+
+    /// <summary>
+    /// The sum of <c>shortfall</c> of all the bucket's plans, ended ones included: the part of <see cref="DueByPlans"/> from months before
+    /// the current one; zero without plans. Required when reading; added in plan 1b step 13.
+    /// </summary>
+    public required Money Shortfall { get; init; }
+}

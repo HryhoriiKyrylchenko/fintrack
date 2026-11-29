@@ -144,6 +144,52 @@ public static class PlanSchedule
     }
 
     /// <summary>
+    /// The period table of <paramref name="plan"/> in <paramref name="currentMonth"/> (plan 1b B19, step 13): one row per month from
+    /// <c>ValidFrom</c> through the effective end (<see cref="EffectiveEnd"/>) when it is known, otherwise through the current month,
+    /// oldest first; empty when the plan starts after the current month without a known end, or its end is before its start.
+    /// </summary>
+    /// <remarks>
+    /// Each row's accrual is <see cref="Accrual"/>'s (pauses and the limit cap included); months after the current one are a projection
+    /// under today's definitions. The credit (contributions plus the effective waivers) settles the rows oldest first, so the rows
+    /// through the current month agree with <see cref="Standing"/> and a later row is settled only by the prepayment. The credit is
+    /// attributed contributions first, then waivers: a row's <see cref="PlanPeriodRow.Waived"/> is the part of its settled range that
+    /// lies beyond <c>Contributed</c> in the credit, so a waiver never settles its own month or a later one (B11).
+    /// </remarks>
+    public static IReadOnlyList<PlanPeriodRow> Periods(Plan plan, YearMonth currentMonth)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var zero = Money.Zero(plan.Currency);
+        var end = EffectiveEnd(plan);
+        var contributed = plan.Contributed;
+        var credit = contributed + EffectiveWaivers(plan, end);
+        var used = zero;
+        var rows = new List<PlanPeriodRow>();
+
+        var last = end ?? currentMonth;
+        for (var month = plan.ValidFrom; month <= last; month = month.Next())
+        {
+            var uncapped = UncappedUntil(plan, month, end);
+            var accrual = Capped(plan, month, uncapped);
+            var left = credit - used;
+            var settled = left < accrual ? left : accrual;
+
+            // The part of the credit range [used, used + settled] that lies beyond the contributions is the waivers'.
+            var waived = Max(used + settled - Max(used, contributed), zero);
+            used += settled;
+
+            rows.Add(new PlanPeriodRow(month, accrual, settled, waived, StateOf(plan.PauseIn(month)?.Mode, month > currentMonth, uncapped, accrual, settled, waived)));
+
+            if (month == YearMonth.MaxValue)
+            {
+                break;
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
     /// What a new waiver dated in <paramref name="month"/> may write off at most (B11): what the months before it still lack after the
     /// contributions and the effective part of the existing waivers.
     /// </summary>
@@ -244,8 +290,27 @@ public static class PlanSchedule
         return effective;
     }
 
+    // A row's state (B19), the first that applies: pause mode, then a projected month, then the cap, then how much was settled.
+    private static PlanPeriodState StateOf(PauseMode? paused, bool isFuture, Money uncapped, Money accrued, Money settled, Money waived) =>
+        paused == PauseMode.Shift ? PlanPeriodState.Paused
+        : paused == PauseMode.Skip ? PlanPeriodState.Skipped
+        : isFuture ? PlanPeriodState.Future
+        : uncapped.Amount > 0m && accrued.Amount == 0m ? PlanPeriodState.CappedByLimit
+        : settled.Amount == 0m ? PlanPeriodState.Unpaid
+        : settled < accrued ? PlanPeriodState.PartlyPaid
+        : waived.Amount > 0m ? PlanPeriodState.Waived
+        : PlanPeriodState.Paid;
+
     private static Money Max(Money left, Money right) => left >= right ? left : right;
 }
+
+/// <summary>One row of a plan's period table (<see cref="PlanSchedule.Periods"/>, plan 1b B19). Every amount is in the plan's currency.</summary>
+/// <param name="Month">The month.</param>
+/// <param name="Accrued">What it accrues (<see cref="PlanSchedule.Accrual"/>: after pauses and the limit cap); for a month after the current one, a projection under today's definitions.</param>
+/// <param name="Settled">What the credit settles of it, oldest months first: for a month after the current one, the prepayment.</param>
+/// <param name="Waived">The part of <paramref name="Settled"/> that waivers settled (credit is attributed contributions first, then waivers); zero in the waiver's own month and later.</param>
+/// <param name="State">The month's state (<see cref="PlanPeriodState"/>).</param>
+public sealed record PlanPeriodRow(YearMonth Month, Money Accrued, Money Settled, Money Waived, PlanPeriodState State);
 
 /// <summary>Where a plan stands in the current month (plan 1b B7). Every amount is in the plan's currency.</summary>
 /// <param name="PlanId">The plan.</param>

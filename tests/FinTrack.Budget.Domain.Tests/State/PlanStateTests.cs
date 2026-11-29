@@ -243,9 +243,22 @@ public class PlanStateTests
         found.ValidFrom.ShouldBe(Month(2026, 2));
         found.ValidTo.ShouldBe(Month(2026, 12));
         found.CreatedOn.ShouldBe(new DateOnly(2026, 2, 13));
-        found.Versions.ShouldBe([new PlanVersion(Month(2026, 2), Pln(120m))]);
+        found.Versions.ShouldBe([new PlanVersion(plan.EntryId, Month(2026, 2), Pln(120m))]);
         found.Contributed.ShouldBe(Pln(0m));
         found.Currency.ShouldBe(Currency.Pln);
+    }
+
+    [Fact]
+    public void EachVersion_CarriesTheIdOfTheEntryThatWroteIt_AndAReversedChangeLeavesNoVersion()
+    {
+        var plan = journal.Create(journal.Holiday, 120m, Month(2026, 2), day: -30);
+        var raised = journal.Change(plan, 150m, Month(2026, 4));
+        var lowered = journal.Change(plan, 90m, Month(2026, 6));
+
+        var found = journal.Replay(plan, raised, lowered, journal.Reverse(raised)).FindPlan(plan.PlanId)!;
+
+        found.Versions.ShouldBe([new PlanVersion(plan.EntryId, Month(2026, 2), Pln(120m)), new PlanVersion(lowered.EntryId, Month(2026, 6), Pln(90m))]);
+        found.Versions[0].EntryId.Value.ShouldBe(plan.PlanId.Value);
     }
 
     [Fact]
