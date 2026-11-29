@@ -41,7 +41,7 @@ public class StateKeepsChangingTests
     public static TheoryData<string> Handlers =>
     [
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans",
-        "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "ReverseEntry",
+        "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "WaiveShortfall",
     ];
 
@@ -90,6 +90,8 @@ public class StateKeepsChangingTests
                 new AddBorrow(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, null, null, null, []), Cancellation),
             "AddRepayment" => await new AddRepaymentHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
                 new AddRepayment(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, null, null, null, []), Cancellation),
+            "SetRepaymentPlan" => await new SetRepaymentPlanHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
+                new SetRepaymentPlan(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), new YearMonth(2026, 1), today, null, []), Cancellation),
             "CreatePlan" => await new CreatePlanHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
                 new CreatePlan(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), new YearMonth(2026, 1), null, today, null, []), Cancellation),
             "ChangePlanAmount" => await new ChangePlanAmountHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(

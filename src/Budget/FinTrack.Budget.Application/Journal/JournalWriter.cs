@@ -184,7 +184,7 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
         }
     }
 
-    // A definition entry (a plan, a pause, a waiver, a limit, later a repayment plan), or a reversal of one. Money entries are not held to
+    // A definition entry (a plan, a pause, a waiver, a limit, a repayment plan), or a reversal of one. Money entries are not held to
     // invariant 6: a backdated deposit corrects what a bucket held (B8).
     private static bool IsDefinitionChange(JournalEntry entry, BudgetSnapshot state) =>
         entry is IDefinitionEntry

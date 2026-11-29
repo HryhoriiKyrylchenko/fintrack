@@ -26,12 +26,13 @@ public sealed record JournalPageDto(IReadOnlyList<JournalEntryDto> Entries, stri
 /// <param name="BucketId">
 /// The bucket of an <c>OpeningBalance</c>, <c>Deposit</c>, <c>Spend</c> or <c>Adjustment</c>; the plan's bucket of a <c>PlanCreated</c>,
 /// <c>PlanAmountChanged</c>, <c>PlanEndChanged</c>, <c>PlanPaused</c>, <c>PlanPauseChanged</c> or <c>ShortfallWaived</c>; the bucket of a
-/// <c>LimitChanged</c>; <c>null</c> for other types.
+/// <c>LimitChanged</c>; the loan's lender of a <c>RepaymentPlanChanged</c>; <c>null</c> for other types.
 /// </param>
 /// <param name="Amount">
 /// The amount of an <c>OpeningBalance</c>, <c>Deposit</c>, <c>Spend</c> or <c>Adjustment</c>, in its bucket's currency; the principal of a
 /// <c>Borrow</c> and the amount of a <c>Repayment</c>, in the lender's currency; the monthly amount of a <c>PlanCreated</c> or
 /// <c>PlanAmountChanged</c> (an amount the plan asks for, not money moved); what a <c>ShortfallWaived</c> writes off (not money moved either);
+/// the monthly amount of a <c>RepaymentPlanChanged</c>, in the lender's currency (how fast the owner means to repay, not money moved);
 /// <c>null</c> for other types, a <c>LimitChanged</c> included (its value is <paramref name="Limit"/>).
 /// </param>
 /// <param name="FromBucketId">
@@ -55,14 +56,15 @@ public sealed record JournalPageDto(IReadOnlyList<JournalEntryDto> Entries, stri
 /// as if it never happened, at its original date.
 /// </param>
 /// <param name="Direction">Whether an <c>Adjustment</c> raised or lowered its bucket; <c>null</c> for other types (plan 1b B18).</param>
-/// <param name="LoanId">The loan of a <c>Borrow</c> (its own ID) or a <c>Repayment</c>; <c>null</c> for other types (plan 1b B18).</param>
+/// <param name="LoanId">The loan of a <c>Borrow</c> (its own ID), a <c>Repayment</c> or a <c>RepaymentPlanChanged</c>; <c>null</c> for other types (plan 1b B18).</param>
 /// <param name="PlanId">
 /// The plan of a <c>PlanCreated</c> (its own ID), <c>PlanAmountChanged</c>, <c>PlanEndChanged</c>, <c>PlanPaused</c>, <c>PlanPauseChanged</c>
 /// or <c>ShortfallWaived</c>, and the plan a <c>Deposit</c> or a
 /// <c>Transfer</c> counts towards (or <c>null</c> for a one-time contribution); <c>null</c> for other types (plan 1b B9, B18).
 /// </param>
 /// <param name="FromMonth">
-/// The first month of a <c>PlanCreated</c>, of a <c>PlanAmountChanged</c>'s amount, or of a pause (<c>PlanPaused</c>, <c>PlanPauseChanged</c>);
+/// The first month of a <c>PlanCreated</c>, of a <c>PlanAmountChanged</c>'s amount, of a pause (<c>PlanPaused</c>, <c>PlanPauseChanged</c>), or
+/// of a <c>RepaymentPlanChanged</c>'s amount;
 /// <c>null</c> for other types.
 /// </param>
 /// <param name="ToMonth">
@@ -151,4 +153,7 @@ public enum JournalEntryType
 
     /// <summary>A bucket's limit set, raised, lowered or removed from its date on; moves no money.</summary>
     LimitChanged,
+
+    /// <summary>A loan's monthly repayment amount from a month on (a new version of its repayment plan); moves no money.</summary>
+    RepaymentPlanChanged,
 }

@@ -11,7 +11,8 @@ namespace FinTrack.Budget.Contracts.V1.Loans;
 /// <remarks>
 /// Every figure is replayed from the journal for today in the owner's time zone; nothing is stored. Failures:
 /// <c>settings.not_found</c> (404) before the owner's first setup; <c>validation.failed</c> (400) at <c>includeClosed</c>
-/// (rule <c>QueryFormat</c>) for a value other than <c>true</c> or <c>false</c>. A loan's repayment plan joins in step 12.
+/// (rule <c>QueryFormat</c>) for a value other than <c>true</c> or <c>false</c>. Each loan carries its repayment plan, if any, as it
+/// stands in the current month (<see cref="LoanDto.RepaymentPlan"/>).
 /// </remarks>
 /// <param name="IncludeClosed">Whether fully repaid loans are listed too.</param>
 public sealed record GetLoans(bool IncludeClosed = false) : IQuery<Result<IReadOnlyList<LoanDto>>>;

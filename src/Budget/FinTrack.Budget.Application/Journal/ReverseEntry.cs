@@ -92,7 +92,8 @@ public sealed class ReverseEntryHandler(JournalWriter writer, IEntryDependencies
             : Result.Ok();
     }
 
-    // The buckets whose balances the entry changes: for a repayment also its loan's lender (found by its borrow); for a plan entry, its
+    // The buckets whose balances the entry changes: for a repayment also its loan's lender (found by its borrow); for a repayment-plan
+    // version, its loan's lender (an archived lender accepts no change to its loans); for a plan entry, its
     // plan's bucket (an archived bucket accepts no change to its plans either).
     private static IEnumerable<BucketId> BucketsOf(JournalEntry entry, BudgetSnapshot state) => entry switch
     {
@@ -109,6 +110,7 @@ public sealed class ReverseEntryHandler(JournalWriter writer, IEntryDependencies
             : null),
         ShortfallWaived waived => Optional((state.FindEntry(waived.PlanId.Value) as PlanCreated)?.BucketId),
         LimitChanged changed => [changed.BucketId],
+        RepaymentPlanChanged changed => Optional((state.FindEntry(changed.LoanId.Value) as Borrow)?.LenderBucketId),
         _ => throw new InvalidOperationException($"The reversal does not know the buckets of entry type {entry.GetType().Name}."),
     };
 

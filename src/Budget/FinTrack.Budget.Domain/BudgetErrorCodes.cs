@@ -69,8 +69,8 @@ public static class BudgetErrorCodes
     public const string PlanNotFound = "plan.not_found";
 
     /// <summary>
-    /// The change, or the reversal, would alter what a plan accrued in a month before the current month (invariant 6,
-    /// plan 1b B8). Parameter <c>month</c>: the first such month (<c>yyyy-MM</c>); never an amount.
+    /// The change, or the reversal, would alter what a plan accrued in a month before the current month, or what a loan's repayment
+    /// plan expected repaid by the end of such a month (invariant 6, plan 1b B8, B13). Parameter <c>month</c>: the first such month (<c>yyyy-MM</c>); never an amount.
     /// </summary>
     public const string PlanPastPeriodChanged = "plan.past_period_changed";
 
@@ -81,7 +81,8 @@ public static class BudgetErrorCodes
     public const string PlanBucketMismatch = "plan.bucket_mismatch";
 
     /// <summary>
-    /// The months do not fit: an end before the start, or a new amount from a month outside the plan's months (plan 1b B7).
+    /// The months do not fit: an end before the start, a new amount from a month outside the plan's months (plan 1b B7), or a
+    /// repayment plan from a month before its loan's borrow (B13).
     /// No parameters.
     /// </summary>
     public const string PlanMonthsInvalid = "plan.months_invalid";
@@ -107,7 +108,7 @@ public static class BudgetErrorCodes
     /// <summary>No loan with this ID exists for the owner: no effective borrow has it (plan 1b B2). No parameters.</summary>
     public const string LoanNotFound = "loan.not_found";
 
-    /// <summary>The loan is fully repaid; nothing is outstanding (plan 1b B2). No parameters.</summary>
+    /// <summary>The loan is fully repaid; nothing is outstanding, so it takes no repayment and no repayment plan (plan 1b B2, B13). No parameters.</summary>
     public const string LoanClosed = "loan.closed";
 
     /// <summary>
@@ -130,7 +131,7 @@ public static class BudgetErrorCodes
     public const string EntryNotReversible = "entry.not_reversible";
 
     /// <summary>
-    /// Effective entries still refer to the entry, so it cannot be reversed (plan 1b B5: a borrow with repayments, a plan
+    /// Effective entries still refer to the entry, so it cannot be reversed (plan 1b B5: a borrow with repayments or a repayment plan, a plan
     /// with changes or contributions, a pause with changes); reverse those first. No parameters.
     /// </summary>
     public const string EntryHasDependents = "entry.has_dependents";

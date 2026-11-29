@@ -95,16 +95,18 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
         return Result.Ok(new JournalPageDto(entries, hasMore ? JournalCursor.Encode(ReplayPosition.Of(page[^1])) : null));
     }
 
-    // Whether an entry is part of the loan's history: its borrow, its repayments, and reversals of either.
+    // Whether an entry is part of the loan's history: its borrow, its repayments, its repayment-plan versions, and reversals of any of them.
     private static bool BelongsTo(JournalEntry entry, Guid loanId, IReadOnlyDictionary<Guid, JournalEntry> byId) => entry switch
     {
         Borrow borrow => borrow.Id == loanId,
         Repayment repayment => repayment.LoanId.Value == loanId,
+        RepaymentPlanChanged changed => changed.LoanId.Value == loanId,
         Reversal reversal => byId.TryGetValue(reversal.ReversedEntryId.Value, out var reversed) && BelongsTo(reversed, loanId, byId),
         _ => false,
     };
 
-    // Whether an entry moves money of the bucket, or defines one of its plans; a reversal touches what the entry it cancels touches.
+    // Whether an entry moves money of the bucket, or defines one of its plans or its limit, or the repayment plan of a loan it lent; a
+    // reversal touches what the entry it cancels touches.
     private static bool Touches(JournalEntry entry, BucketId bucketId, IReadOnlyDictionary<Guid, JournalEntry> byId) => entry switch
     {
         SingleBucketEntry single => single.BucketId == bucketId,
@@ -118,6 +120,7 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
         PlanPauseChanged changed => JournalContractMapping.BucketOf(JournalContractMapping.PlanOf(changed.PauseId, byId), byId) == bucketId,
         ShortfallWaived waived => JournalContractMapping.BucketOf(waived.PlanId, byId) == bucketId,
         LimitChanged changed => changed.BucketId == bucketId,
+        RepaymentPlanChanged changed => JournalContractMapping.LenderOf(changed.LoanId, byId) == bucketId,
         Reversal reversal => byId.TryGetValue(reversal.ReversedEntryId.Value, out var reversed) && Touches(reversed, bucketId, byId),
         _ => throw new ArgumentOutOfRangeException(nameof(entry), entry?.GetType().Name, "Unknown journal entry type."),
     };
