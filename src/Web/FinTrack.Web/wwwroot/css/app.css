@@ -188,7 +188,7 @@ h1:focus {
     align-items: center;
     justify-content: center;
     min-height: 56px;
-    min-width: 64px;
+    min-width: 60px;
     gap: 2px;
     color: var(--mud-palette-text-secondary);
     text-decoration: none;
@@ -228,4 +228,37 @@ h1:focus {
 #blazor-error-ui .dismiss {
     float: right;
     cursor: pointer;
+}
+
+/* Plans (plan 1b step 14): upcoming months are a projection, shown in the muted text colour next to their "Upcoming" label. */
+.fintrack-muted,
+.mud-simple-table table tr.fintrack-muted td {
+    color: var(--mud-palette-text-secondary);
+}
+
+/* A plan's figures and its period rows stack on narrow screens without sideways scrolling (DESIGN 8). */
+.fintrack-period-card {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.fintrack-period-card:last-child {
+    border-bottom: 0;
+}
+
+.fintrack-plain-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.fintrack-plain-list li {
+    padding: 4px 0;
+}
+
+/* A bucket's name heading its plans in the one table of the Plans list. */
+.mud-simple-table table tbody tr.fintrack-group-row th {
+    text-align: start;
+    font-size: var(--mud-typography-h6-size);
+    background-color: var(--mud-palette-background-gray);
 }

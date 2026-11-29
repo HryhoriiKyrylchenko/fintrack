@@ -1,0 +1,10 @@
+@* The state of one month of a plan as a label with an icon (DESIGN 1.5: never colour alone). *@
+@inject IStringLocalizer<SharedResource> L
+
+<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@Row.Color" Icon="@Row.Icon">@L[Row.LabelKey]</MudChip>
+
+@code {
+    /// <summary>The month's row.</summary>
+    [Parameter, EditorRequired]
+    public PlanPeriodRow Row { get; set; } = default!;
+}

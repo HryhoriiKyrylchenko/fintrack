@@ -1,0 +1,269 @@
+@page "/plans"
+@using FinTrack.Budget.Contracts.V1.Buckets
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+@inject PlansClient Plans
+@inject BucketsClient Buckets
+@inject OwnerSettingsState Settings
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+@* The owner's contribution plans (plan 1b step 14), by bucket: status, what is due now, any shortfall and what was prepaid.
+   A table on wide screens, cards below the md breakpoint (DESIGN 8). Every figure is the Api's; the actions open dialogs
+   with a summary before anything is written. *@
+
+<PageTitle>@L["Plans.PageTitle"]</PageTitle>
+
+<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
+    <MudText Typo="Typo.h5" HtmlTag="h1">@L["Plans.Title"]</MudText>
+    @if (groups is { Count: > 0 })
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
+            @L["Plans.Create"]
+        </MudButton>
+    }
+</MudStack>
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Plans.Description"]</MudText>
+
+<MudSwitch T="bool" Value="showEnded" ValueChanged="ShowEndedChangedAsync" Color="Color.Primary" Label="@L["Plans.ShowEnded"]" Class="mb-4" />
+
+@if (loadError is not null)
+{
+    <ErrorAlert Error="loadError" Class="mb-4" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+}
+else if (groups is null)
+{
+    <TableSkeleton Rows="4" />
+}
+else if (groups.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.EventRepeat" Title="@L[onlyEndedExist ? "Plans.EmptyActive.Title" : "Plans.Empty.Title"]"
+                Text="@L[onlyEndedExist ? "Plans.EmptyActive.Text" : "Plans.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
+            @L["Plans.Create"]
+        </MudButton>
+    </EmptyState>
+}
+else
+{
+    <MudHidden Breakpoint="Breakpoint.SmAndDown">
+            <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
+                <thead>
+                    <tr>
+                        <th scope="col">@L["Plans.Column.Plan"]</th>
+                        <th scope="col" class="fintrack-amount-column">@L["Plans.Column.DueNow"]</th>
+                        <th scope="col" class="fintrack-amount-column">@L["Plans.Column.Shortfall"]</th>
+                        <th scope="col" class="fintrack-amount-column">@L["Plans.Column.Prepaid"]</th>
+                        <th scope="col" class="fintrack-actions-column">@L["Plans.Column.Actions"]</th>
+                    </tr>
+                </thead>
+                    @foreach (var group in groups)
+                    {
+                        <tbody>
+                        <tr class="fintrack-group-row">
+                            <th scope="rowgroup" colspan="5">@group.Name(L)</th>
+                        </tr>
+                    @foreach (var row in group.Rows)
+                    {
+                        var name = row.Describe(L, CultureInfo.CurrentCulture);
+                        <tr>
+                            <td>
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                    <span class="fintrack-strong fintrack-figures">@PerMonth(row)</span>
+                                    <PlanStatusLabel Status="row.Plan.Status" />
+                                </MudStack>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@row.MonthsText(L, CultureInfo.CurrentCulture)</MudText>
+                                @if (row.CurrentPauseText(L, CultureInfo.CurrentCulture) is { } pauseText)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@pauseText</MudText>
+                                }
+                            </td>
+                            <td class="fintrack-amount-column"><Amount Value="row.Plan.DueNow" Class="fintrack-strong" /></td>
+                            <td class="fintrack-amount-column">
+                                @if (row.HasShortfall)
+                                {
+                                    <ShortfallLabel />
+                                    <Amount Value="row.Plan.Shortfall" />
+                                }
+                            </td>
+                            <td class="fintrack-amount-column">
+                                @if (row.HasPrepaid)
+                                {
+                                    <Amount Value="row.Plan.Prepaid" />
+                                }
+                            </td>
+                            <td class="fintrack-actions-column">
+                                <MudTooltip Text="@L["Plans.Action.Details"]">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.OpenInNew" aria-label="@L["Plans.Action.Named", L["Plans.Action.Details"], name]" Href="@DetailHref(row)" />
+                                </MudTooltip>
+                                @if (row.CanPauseFromList)
+                                {
+                                    <MudTooltip Text="@L["Plans.Action.Pause"]">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.PauseCircle" aria-label="@L["Plans.Action.Named", L["Plans.Action.Pause"], name]" OnClick="() => PauseAsync(row)" />
+                                    </MudTooltip>
+                                }
+                                @if (row.ResumablePause(current) is { } pause)
+                                {
+                                    <MudTooltip Text="@L["Plans.Action.Resume"]">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.PlayCircle" aria-label="@L["Plans.Action.Named", L["Plans.Action.Resume"], name]" OnClick="() => ResumeAsync(row, pause)" />
+                                    </MudTooltip>
+                                }
+                                @if (row.CanWaive)
+                                {
+                                    <MudTooltip Text="@L["Plans.Action.Waive"]">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.TaskAlt" aria-label="@L["Plans.Action.Named", L["Plans.Action.Waive"], name]" OnClick="() => WaiveAsync(row)" />
+                                    </MudTooltip>
+                                }
+                            </td>
+                        </tr>
+                    }
+                        </tbody>
+                    }
+            </MudSimpleTable>
+        </MudHidden>
+
+    @foreach (var group in groups)
+    {
+        <MudHidden Breakpoint="Breakpoint.MdAndUp">
+            <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4 mb-2">@group.Name(L)</MudText>
+            <MudStack Spacing="2">
+                @foreach (var row in group.Rows)
+                {
+                    var name = row.Describe(L, CultureInfo.CurrentCulture);
+                    <MudCard Elevation="0" Outlined="true">
+                        <MudCardContent>
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="fintrack-figures">@PerMonth(row)</MudText>
+                                <PlanStatusLabel Status="row.Plan.Status" />
+                            </MudStack>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@row.MonthsText(L, CultureInfo.CurrentCulture)</MudText>
+                            @if (row.CurrentPauseText(L, CultureInfo.CurrentCulture) is { } pauseText)
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@pauseText</MudText>
+                            }
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-2">@L["Plans.Column.DueNow"]</MudText>
+                            <Amount Value="row.Plan.DueNow" Class="fintrack-card-figure" />
+                            @if (row.HasShortfall)
+                            {
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-1">
+                                    <ShortfallLabel />
+                                    <Amount Value="row.Plan.Shortfall" />
+                                </MudStack>
+                            }
+                            @if (row.HasPrepaid)
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures mt-1">
+                                    @L["Plans.PrepaidLine", MoneyFormatter.Format(row.Plan.Prepaid, CultureInfo.CurrentCulture)]
+                                </MudText>
+                            }
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.OpenInNew" Href="@DetailHref(row)"
+                                       aria-label="@L["Plans.Action.Named", L["Plans.Action.Details"], name]">
+                                @L["Plans.Action.Details"]
+                            </MudButton>
+                            @if (row.CanPauseFromList)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PauseCircle" OnClick="() => PauseAsync(row)"
+                                           aria-label="@L["Plans.Action.Named", L["Plans.Action.Pause"], name]">
+                                    @L["Plans.Action.Pause"]
+                                </MudButton>
+                            }
+                            @if (row.ResumablePause(current) is { } pause)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlayCircle" OnClick="() => ResumeAsync(row, pause)"
+                                           aria-label="@L["Plans.Action.Named", L["Plans.Action.Resume"], name]">
+                                    @L["Plans.Action.Resume"]
+                                </MudButton>
+                            }
+                            @if (row.CanWaive)
+                            {
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.TaskAlt" OnClick="() => WaiveAsync(row)"
+                                           aria-label="@L["Plans.Action.Named", L["Plans.Action.Waive"], name]">
+                                    @L["Plans.Action.Waive"]
+                                </MudButton>
+                            }
+                        </MudCardActions>
+                    </MudCard>
+                }
+            </MudStack>
+        </MudHidden>
+    }
+}
+
+@code {
+    private IReadOnlyList<PlanGroup>? groups;
+    private IReadOnlyList<BucketDto> buckets = [];
+    private ErrorInfo? loadError;
+    private bool showEnded;
+    private bool onlyEndedExist;
+    private YearMonth current;
+    private PlanActions actions = default!;
+
+    protected override Task OnInitializedAsync()
+    {
+        actions = new PlanActions(Dialogs, Snackbar, L, Plans, Settings);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loadError = null;
+        groups = null;
+        current = actions.CurrentMonth;
+
+        // Archived buckets too: an ended plan's bucket may be archived since.
+        var bucketList = await Buckets.ListAsync(includeArchived: true, CancellationToken.None);
+        if (bucketList.Value is not { } allBuckets)
+        {
+            loadError = ErrorInfo.From(bucketList);
+            return;
+        }
+
+        var plans = await Plans.ListAsync(showEnded, CancellationToken.None);
+        if (plans.Value is not { } planList)
+        {
+            loadError = ErrorInfo.From(plans);
+            return;
+        }
+
+        // An empty list may mean no plans at all, or only ended ones that are hidden: the empty state says which.
+        onlyEndedExist = false;
+        if (planList.Count == 0 && !showEnded)
+        {
+            var everything = await Plans.ListAsync(includeEnded: true, CancellationToken.None);
+            onlyEndedExist = everything.Value is { Count: > 0 };
+        }
+
+        buckets = allBuckets;
+        groups = PlanRow.Group(planList, allBuckets);
+    }
+
+    private Task ShowEndedChangedAsync(bool value)
+    {
+        showEnded = value;
+        return LoadAsync();
+    }
+
+    private string PerMonth(PlanRow row) => L["Plans.PerMonth", MoneyFormatter.Format(row.Plan.Amount, CultureInfo.CurrentCulture)];
+
+    private static string DetailHref(PlanRow row) => $"plans/{row.Plan.Id:D}";
+
+    private async Task AfterAsync(Task<bool> action)
+    {
+        if (await action)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private Task CreateAsync() => AfterAsync(actions.CreateAsync(buckets));
+
+    private Task PauseAsync(PlanRow row) => AfterAsync(actions.PauseAsync(row, null));
+
+    private Task ResumeAsync(PlanRow row, FinTrack.Budget.Contracts.V1.Plans.PlanPauseDto pause) => AfterAsync(actions.ResumeAsync(row, pause, null));
+
+    private Task WaiveAsync(PlanRow row) => AfterAsync(actions.WaiveAsync(row));
+}

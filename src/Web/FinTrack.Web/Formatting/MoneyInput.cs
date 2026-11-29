@@ -68,6 +68,19 @@ public static class MoneyInput
         return Money.Create(negative ? -value : value, currency);
     }
 
+    /// <summary>
+    /// The amount as text to put in an input field: the number only, in <paramref name="culture"/>'s decimal separator, at the
+    /// currency's precision and without grouping, so <see cref="Parse"/> reads a non-negative amount back to the same amount.
+    /// </summary>
+    public static string Edit(Money money, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(money);
+        ArgumentNullException.ThrowIfNull(culture);
+
+        var format = MoneyFormatter.NumberFormat(culture);
+        return money.Amount.ToString("F" + money.Currency.DecimalPlaces.ToString(CultureInfo.InvariantCulture), format);
+    }
+
     private static Result<Money> InvalidIn(Currency currency, CultureInfo culture)
     {
         var example = ExampleAmount.ToString("N" + currency.DecimalPlaces.ToString(CultureInfo.InvariantCulture), MoneyFormatter.NumberFormat(culture));
