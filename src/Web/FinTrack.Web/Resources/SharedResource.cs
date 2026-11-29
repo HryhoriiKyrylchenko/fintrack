@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using FinTrack.Shared.Kernel.Time;
+using FinTrack.Web.Formatting;
 using Microsoft.Extensions.Localization;
 
 namespace FinTrack.Web.Resources;
@@ -61,7 +62,7 @@ public sealed partial class SharedResource
                 return date.ToString("d", culture);
             }
 
-            return YearMonth.TryParse(value, out var month) ? month.FirstDay.ToString("Y", culture) : value;
+            return YearMonth.TryParse(value, out var month) ? MonthText.Format(month, culture) : value;
         });
 
         return complete ? text : ErrorText(localizer, error.Code);

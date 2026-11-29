@@ -88,6 +88,7 @@ public sealed class ErrorTextTests : IDisposable
         "input.period_invalid",
         "input.loan_required",
         "input.reason_required",
+        "input.resume_unchanged",
         "currency.unknown",
     ];
 
@@ -146,6 +147,20 @@ public sealed class ErrorTextTests : IDisposable
             .ShouldBe("This would change what the plan asked for in February 2026, which has already passed. Changes can start in the current month at the earliest.");
         SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("pl-PL"))
             .ShouldContain("in " + new DateOnly(2026, 2, 1).ToString("Y", CultureInfo.GetCultureInfo("pl-PL")) + ",");
+    }
+
+    [Fact]
+    public void AMonthParameter_ReadsLikeEveryOtherMonthOnTheScreens()
+    {
+        var error = new ErrorInfo("plan.past_period_changed", new Dictionary<string, string> { ["month"] = "2026-12" });
+
+        foreach (var locale in new[] { "en-US", "pl-PL", "de-DE" })
+        {
+            var culture = CultureInfo.GetCultureInfo(locale);
+            SharedResource.ErrorText(Localizer, error, culture).ShouldContain(MonthText.Format(new FinTrack.Shared.Kernel.Time.YearMonth(2026, 12), culture));
+        }
+
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("December 2026");
     }
 
     [Fact]

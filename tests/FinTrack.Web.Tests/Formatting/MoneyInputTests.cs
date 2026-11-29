@@ -115,6 +115,46 @@ public class MoneyInputTests
     public void Example_UsesTheCurrencysPrecision() =>
         ((AppError)Parse("x", "PLN", "pl-PL").Errors[0]).Parameters["example"].ShouldBe("1\u00A0234,56");
 
+    [Theory]
+    [InlineData("pl-PL", "125,50")]
+    [InlineData("en-US", "125.50")]
+    [InlineData("de-DE", "125,50")]
+    public void AnAmountForAnInputField_HasNoGroupingAndTheCurrencysPrecision_AndIsReadBackExactly(string locale, string expected)
+    {
+        var culture = CultureInfo.GetCultureInfo(locale);
+        var money = Money.From(125.5m, Currency.Pln);
+
+        var text = MoneyInput.Edit(money, culture);
+
+        text.ShouldBe(expected);
+        MoneyInput.Parse(text, Currency.Pln, culture).Value.ShouldBe(money);
+    }
+
+    [Theory]
+    [InlineData("en-US", "1234567.00")]
+    [InlineData("pl-PL", "1234567,00")]
+    [InlineData("de-DE", "1234567,00")]
+    public void ALargeAmountForAnInputField_IsNotGrouped(string locale, string expected)
+    {
+        var culture = CultureInfo.GetCultureInfo(locale);
+        var money = Money.From(1234567m, Currency.Eur);
+
+        MoneyInput.Edit(money, culture).ShouldBe(expected);
+        MoneyInput.Parse(MoneyInput.Edit(money, culture), Currency.Eur, culture).Value.ShouldBe(money);
+    }
+
+    [Theory]
+    [InlineData("en-US", "123456789012.34")]
+    [InlineData("pl-PL", "123456789012,34")]
+    public void AVeryLargeAmountForAnInputField_IsReadBackExactly(string locale, string expected)
+    {
+        var culture = CultureInfo.GetCultureInfo(locale);
+        var money = Money.From(123456789012.34m, Currency.Usd);
+
+        MoneyInput.Edit(money, culture).ShouldBe(expected);
+        MoneyInput.Parse(MoneyInput.Edit(money, culture), Currency.Usd, culture).Value.ShouldBe(money);
+    }
+
     private static Result<Money> Parse(string? text, string currency, string locale) =>
         MoneyInput.Parse(text, Currency.FromCode(currency).Value, CultureInfo.GetCultureInfo(locale));
 }

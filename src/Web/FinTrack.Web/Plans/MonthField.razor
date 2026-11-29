@@ -1,0 +1,65 @@
+@* A month, picked and not typed (plan 1b step 14): the picker opens on its month view and shows the month in the owner's
+   year-month pattern. With AllowNone a switch chooses "no month" (no end, until changed); switching it off gives the month
+   back its default. The conversion between a month and the picker's date is MonthText's. *@
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+
+<MudStack Spacing="1">
+    @if (AllowNone)
+    {
+        <MudSwitch T="bool" Value="Value is null" ValueChanged="NoneChangedAsync" Color="Color.Primary" Label="@NoneLabel" Disabled="Disabled" />
+    }
+    @if (Value is { } month)
+    {
+        <MudDatePicker Label="@Label" Date="MonthText.ToPickerDate(month)" DateChanged="PickedAsync" OpenTo="OpenTo.Month" FixDay="1" Editable="false"
+                       AutoClose="true" DateFormat="@CultureInfo.CurrentCulture.DateTimeFormat.YearMonthPattern" Culture="CultureInfo.CurrentCulture"
+                       Variant="Variant.Outlined" Disabled="Disabled" HelperText="@HelperText"
+                       Error="@(ErrorText is not null)" ErrorText="@ErrorText" />
+    }
+    else if (ErrorText is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error" HtmlTag="p">@ErrorText</MudText>
+    }
+</MudStack>
+
+@code {
+    /// <summary>The label of the picker.</summary>
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = default!;
+
+    /// <summary>The month, or <c>null</c> for none (only with <see cref="AllowNone"/>).</summary>
+    [Parameter]
+    public YearMonth? Value { get; set; }
+
+    /// <summary>Called with the picked month, or <c>null</c> when "none" was chosen.</summary>
+    [Parameter]
+    public EventCallback<YearMonth?> ValueChanged { get; set; }
+
+    /// <summary>Whether "no month" is a choice, with a switch.</summary>
+    [Parameter]
+    public bool AllowNone { get; set; }
+
+    /// <summary>The label of the "no month" switch, for example "No end".</summary>
+    [Parameter]
+    public string? NoneLabel { get; set; }
+
+    /// <summary>The month the picker starts at when "none" is switched off.</summary>
+    [Parameter]
+    public YearMonth WhenSet { get; set; }
+
+    /// <summary>A line under the picker.</summary>
+    [Parameter]
+    public string? HelperText { get; set; }
+
+    /// <summary>What is wrong with the value, already in words.</summary>
+    [Parameter]
+    public string? ErrorText { get; set; }
+
+    /// <summary>Whether the field is disabled, for example while a write runs.</summary>
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    private Task PickedAsync(DateTime? date) => date is null ? Task.CompletedTask : ValueChanged.InvokeAsync(MonthText.FromPickerDate(date));
+
+    private Task NoneChangedAsync(bool none) => ValueChanged.InvokeAsync(none ? null : WhenSet);
+}

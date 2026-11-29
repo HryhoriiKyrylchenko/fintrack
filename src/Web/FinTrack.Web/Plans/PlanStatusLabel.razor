@@ -1,0 +1,13 @@
+@* A plan's status as a label with an icon (DESIGN 1.5: never colour alone). A shortfall is not a status: it has its own label. *@
+@inject IStringLocalizer<SharedResource> L
+
+@{
+    var style = PlanStatusStyle.For(Status);
+}
+<MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@style.Color" Icon="@style.Icon">@L[style.LabelKey]</MudChip>
+
+@code {
+    /// <summary>The plan's status.</summary>
+    [Parameter, EditorRequired]
+    public FinTrack.Budget.Contracts.V1.Plans.PlanStatus Status { get; set; }
+}

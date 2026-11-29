@@ -1,0 +1,190 @@
+@* The one dialog of every plan action (plan 1b step 14): create, change the amount, set the end, pause, change a pause,
+   resume and waive. Two stages (DESIGN 1.6): the fields, then a summary with Confirm. The rules and the request are the
+   form model's (PlanForm); a refusal from the Api is explained from its code and stays visible (DESIGN 9). Closes with
+   true when the Api accepted the write. *@
+@using FinTrack.Budget.Contracts.V1.Buckets
+@using FinTrack.Budget.Contracts.V1.Plans
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+@inject PlansClient Plans
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        @if (!reviewing)
+        {
+            <MudStack Spacing="4">
+                @switch (Form)
+                {
+                    case CreatePlanForm create:
+                        <MudSelect T="BucketDto" Label="@L["Plans.Field.Bucket"]" HelperText="@L["Plans.Field.Bucket.Help"]" Value="create.Bucket"
+                                   ValueChanged="@((BucketDto bucket) => create.Bucket = bucket)" ToStringFunc="BucketLabel" Variant="Variant.Outlined" Disabled="busy"
+                                   Error="@(FieldError(PlanField.Bucket) is not null)" ErrorText="@FieldError(PlanField.Bucket)">
+                            @foreach (var bucket in Buckets)
+                            {
+                                <MudSelectItem T="BucketDto" Value="bucket">@BucketLabel(bucket)</MudSelectItem>
+                            }
+                        </MudSelect>
+                        <MudTextField T="string" Label="@L["Plans.Field.Amount"]" @bind-Value="create.AmountText" Immediate="true" Variant="Variant.Outlined"
+                                      InputMode="DecimalKeyboard" Adornment="Adornment.End" AdornmentText="@(create.Bucket?.Currency.Code)" Disabled="busy"
+                                      Error="@(FieldError(PlanField.Amount) is not null)" ErrorText="@FieldError(PlanField.Amount)" />
+                        <MonthField Label="@L["Plans.Field.From"]" Value="create.From" ValueChanged="@((YearMonth? month) => create.From = month ?? create.From)" Disabled="busy" />
+                        <MonthField Label="@L["Plans.Field.To"]" Value="create.To" ValueChanged="@((YearMonth? month) => create.To = month)" AllowNone="true"
+                                    NoneLabel="@L["Plans.Field.NoEnd"]" WhenSet="create.From" Disabled="busy" ErrorText="@FieldError(PlanField.To)" />
+                        break;
+
+                    case ChangePlanAmountForm change:
+                        <MudTextField T="string" Label="@L["Plans.Field.NewAmount"]" @bind-Value="change.AmountText" Immediate="true" Variant="Variant.Outlined"
+                                      InputMode="DecimalKeyboard" Adornment="Adornment.End" AdornmentText="@change.Row.Plan.Amount.Currency.Code" Disabled="busy" AutoFocus="true"
+                                      Error="@(FieldError(PlanField.Amount) is not null)" ErrorText="@FieldError(PlanField.Amount)" />
+                        <MonthField Label="@L["Plans.Field.NewAmountFrom"]" Value="change.From" ValueChanged="@((YearMonth? month) => change.From = month ?? change.From)"
+                                    Disabled="busy" ErrorText="@FieldError(PlanField.From)" />
+                        break;
+
+                    case SetPlanEndForm end:
+                        <MonthField Label="@L["Plans.Field.NewEnd"]" Value="end.To" ValueChanged="@((YearMonth? month) => end.To = month)" AllowNone="true"
+                                    NoneLabel="@L["Plans.Field.NoEnd"]" WhenSet="end.CurrentMonth" Disabled="busy" ErrorText="@FieldError(PlanField.To)" />
+                        break;
+
+                    case PlanPauseForm { Kind: PlanPauseKind.Resume } resume:
+                        <MonthField Label="@L["Plans.Field.ResumeFrom"]" HelperText="@L["Plans.Field.ResumeFrom.Help"]" Value="resume.ResumeFrom"
+                                    ValueChanged="@((YearMonth? month) => resume.ResumeFrom = month ?? resume.ResumeFrom)" Disabled="busy" ErrorText="@FieldError(PlanField.ResumeFrom)" />
+                        break;
+
+                    case PlanPauseForm pause:
+                        <MonthField Label="@L["Plans.Field.PauseFrom"]" Value="pause.From" ValueChanged="@((YearMonth? month) => pause.From = month ?? pause.From)"
+                                    Disabled="busy" ErrorText="@FieldError(PlanField.From)" />
+                        <MonthField Label="@L["Plans.Field.PauseTo"]" Value="pause.To" ValueChanged="@((YearMonth? month) => pause.To = month)" AllowNone="true"
+                                    NoneLabel="@L["Plans.Field.UntilChanged"]" WhenSet="pause.From" Disabled="busy" ErrorText="@FieldError(PlanField.To)" />
+                        <div>
+                            <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Plans.Field.Mode"]</MudText>
+                            <MudRadioGroup T="PauseMode" @bind-Value="pause.Mode" Disabled="busy">
+                                <MudRadio T="PauseMode" Value="PauseMode.Shift" Color="Color.Primary">@L["Plans.PauseMode.Shift"]</MudRadio>
+                                <MudRadio T="PauseMode" Value="PauseMode.Skip" Color="Color.Primary">@L["Plans.PauseMode.Skip"]</MudRadio>
+                            </MudRadioGroup>
+                        </div>
+                        break;
+
+                    case WaiveShortfallForm waive:
+                        <MudTextField T="string" Label="@L["Plans.Field.WaiveAmount"]" HelperText="@L["Plans.Field.WaiveAmount.Help", MoneyFormatter.Format(waive.Row.Plan.Shortfall, CultureInfo.CurrentCulture)]" @bind-Value="waive.AmountText"
+                                      Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard" Adornment="Adornment.End"
+                                      AdornmentText="@waive.Row.Plan.Shortfall.Currency.Code" Disabled="busy" AutoFocus="true"
+                                      Error="@(FieldError(PlanField.Amount) is not null)" ErrorText="@FieldError(PlanField.Amount)" />
+                        break;
+                }
+
+                <MudTextField T="string" @bind-Value="Form.Note" Immediate="true" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" Disabled="busy"
+                              Label="@(Form is WaiveShortfallForm ? L["Plans.Field.Reason"] : L["Plans.Field.Note"])"
+                              HelperText="@(Form is WaiveShortfallForm ? L["Plans.Field.Reason.Help"].Value : null)"
+                              Error="@(FieldError(PlanField.Note) is not null)" ErrorText="@FieldError(PlanField.Note)" />
+            </MudStack>
+        }
+        else
+        {
+            @if (Form.SummaryTitle(L) is { } summaryTitle)
+            {
+                <MudText Typo="Typo.subtitle1" HtmlTag="p" Class="mb-2">@summaryTitle</MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-2">@L["Plans.Dialog.SummaryIntro"]</MudText>
+            }
+
+            <dl class="fintrack-summary">
+                @foreach (var line in Form.Summary(L))
+                {
+                    <dt>@L[line.LabelKey]</dt>
+                    <dd class="fintrack-figures fintrack-note">@line.Value</dd>
+                }
+            </dl>
+
+            @if (Form.SummaryNote(L) is { } summaryNote)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mt-4">@summaryNote</MudText>
+            }
+        }
+
+        @if (error is not null)
+        {
+            <ErrorAlert Error="error" Class="mt-4" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="@(reviewing ? Back : Cancel)" Disabled="busy">@(reviewing ? L["Plans.Dialog.Back"] : L["Common.Cancel"])</MudButton>
+        @if (!reviewing)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Review">@L["Plans.Dialog.Review"]</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || error is not null)" OnClick="ConfirmAsync">@L[ConfirmKey]</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    // Amounts open the numeric keyboard on phones.
+    private const InputMode DecimalKeyboard = InputMode.@decimal;
+
+    private bool reviewing;
+    private bool attempted;
+    private bool busy;
+    private ErrorInfo? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The values being edited; its ID is fixed for the life of the dialog.</summary>
+    [Parameter, EditorRequired]
+    public PlanForm Form { get; set; } = default!;
+
+    /// <summary>The resource key of the Confirm button.</summary>
+    [Parameter, EditorRequired]
+    public string ConfirmKey { get; set; } = default!;
+
+    /// <summary>The buckets a new plan can save into (only for the create form).</summary>
+    [Parameter]
+    public IReadOnlyList<BucketDto> Buckets { get; set; } = [];
+
+    private string BucketLabel(BucketDto? bucket) => bucket is null ? string.Empty : BucketNames.Display(bucket, L);
+
+    private string? FieldError(string field) =>
+        attempted && Form.Errors.TryGetValue(field, out var info) ? SharedResource.ErrorText(L, info, CultureInfo.CurrentCulture) : null;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private void Review()
+    {
+        attempted = true;
+        if (Form.IsValid)
+        {
+            reviewing = true;
+        }
+    }
+
+    private void Back()
+    {
+        reviewing = false;
+        error = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (!Form.IsValid)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var result = await Form.SendAsync(Plans, CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        error = ErrorInfo.From(result);
+        busy = false;
+    }
+}
