@@ -298,6 +298,12 @@
   <data name="Error.fx.rate_unavailable" xml:space="preserve">
     <value>No exchange rate is available yet, so the total in your reporting currency cannot be shown. It appears once the app can reach the rate service.</value>
   </data>
+  <data name="Error.bucket.limit_exceeded" xml:space="preserve">
+    <value>This would take the bucket above its limit. Raise the limit first, or add less.</value>
+  </data>
+  <data name="Error.bucket.limit_exceeded.WithParams" xml:space="preserve">
+    <value>This would take the bucket above its limit on {date}. Raise the limit first, or add less.</value>
+  </data>
   <data name="Error.bucket.insufficient_funds.WithParams" xml:space="preserve">
     <value>This would make the bucket's balance negative on {date}. Check the amount and the date, or add the money first.</value>
   </data>
@@ -787,6 +793,9 @@
   <data name="Journal.Type.ShortfallWaived" xml:space="preserve">
     <value>Shortfall written off</value>
   </data>
+  <data name="Journal.Type.LimitChanged" xml:space="preserve">
+    <value>Limit changed</value>
+  </data>
   <data name="Journal.TheType.OpeningBalance" xml:space="preserve">
     <value>the opening balance</value>
   </data>
@@ -828,6 +837,9 @@
   </data>
   <data name="Journal.TheType.ShortfallWaived" xml:space="preserve">
     <value>the write-off</value>
+  </data>
+  <data name="Journal.TheType.LimitChanged" xml:space="preserve">
+    <value>the limit change</value>
   </data>
   <data name="Journal.TransferLine" xml:space="preserve">
     <value>{0} → {1}</value>

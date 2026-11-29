@@ -70,6 +70,7 @@ public sealed class ErrorTextTests : IDisposable
         "plan.pause_not_found",
         "plan.pause_overlaps",
         "plan.waiver_exceeds_shortfall",
+        "bucket.limit_exceeded",
         "settings.time_zone_unknown",
         "settings.locale_unknown",
         "fx.rate_unavailable",

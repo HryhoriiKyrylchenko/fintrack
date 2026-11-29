@@ -5,8 +5,8 @@ using FinTrack.Shared.Kernel.Time;
 namespace FinTrack.Budget.Domain.Plans;
 
 /// <summary>
-/// A contribution plan (ARCHITECTURE 4.5, plan 1b B7, B10, B11), derived by the state builder from its <c>PlanCreated</c>, its
-/// effective changes, pauses and waivers and the contributions linked to it. Never stored. Every amount is in the bucket's currency.
+/// A contribution plan (ARCHITECTURE 4.5, plan 1b B7, B10, B11, B12), derived by the state builder from its <c>PlanCreated</c>, its
+/// effective changes, pauses and waivers, the contributions linked to it and its bucket's limit. Never stored. Every amount is in the bucket's currency.
 /// What it accrues and owes is computed by <see cref="PlanSchedule"/>.
 /// </summary>
 /// <param name="PlanId">The plan: its <c>PlanCreated</c> entry's ID.</param>
@@ -30,6 +30,12 @@ public sealed record Plan(
 
     /// <summary>Its waivers as written, in replay order (B11); <see cref="PlanSchedule"/> decides how much of each is effective.</summary>
     public IReadOnlyList<PlanWaiver> Waivers { get; init; } = [];
+
+    /// <summary>
+    /// What its limit cap needs (B12): its bucket's limit and <c>NetContributed</c> histories and the bucket's earlier plans; <c>null</c>
+    /// when its bucket never had a limit (no cap).
+    /// </summary>
+    public PlanCap? Cap { get; init; }
 
     /// <summary>The plan's currency: its bucket's.</summary>
     public Currency Currency => Contributed.Currency;

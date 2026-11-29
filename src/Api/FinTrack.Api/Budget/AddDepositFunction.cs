@@ -1,4 +1,5 @@
 using FinTrack.Api.Http;
+using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Contracts.V1.Journal;
 using Mediator;
@@ -27,7 +28,10 @@ public sealed class AddDepositFunction(ISender sender)
         }
 
         var deposit = body.Value;
-        var command = new AddDeposit(deposit.Id, deposit.Amount, deposit.OccurredOn, deposit.BucketId, deposit.Unallocated, deposit.Note, deposit.Tags ?? [], deposit.PlanId);
+        var command = new AddDeposit(
+            deposit.Id, deposit.Amount, deposit.OccurredOn, deposit.BucketId, deposit.Unallocated, deposit.Note, deposit.Tags ?? [], deposit.PlanId,
+            deposit.RaiseLimit is { } raise ? new RaiseLimit(raise.Id, raise.Limit!) : null,
+            deposit.GroupId);
         return ProblemDetailsMapper.ToActionResult(await sender.Send(command, cancellationToken).ConfigureAwait(false));
     }
 }

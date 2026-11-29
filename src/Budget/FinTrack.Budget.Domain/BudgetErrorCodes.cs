@@ -36,6 +36,13 @@ public static class BudgetErrorCodes
     /// </summary>
     public const string BucketInsufficientFunds = "bucket.insufficient_funds";
 
+    /// <summary>
+    /// A deposit, a transfer in or a borrow into a bucket would leave its <c>NetContributed</c> above the limit in force at the
+    /// entry's date (ARCHITECTURE 4.6, plan 1b B12); opening balances, adjustments, reversals and repayments are not checked.
+    /// Parameter <c>date</c>: the earliest such entry's date (<c>yyyy-MM-dd</c>); never an amount.
+    /// </summary>
+    public const string BucketLimitExceeded = "bucket.limit_exceeded";
+
     /// <summary>Money cannot be spent from an investment bucket (D11, ARCHITECTURE 4.9). No parameters.</summary>
     public const string BucketSpendNotAllowed = "bucket.spend_not_allowed";
 

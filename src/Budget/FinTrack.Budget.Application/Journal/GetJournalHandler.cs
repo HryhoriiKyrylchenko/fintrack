@@ -117,6 +117,7 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
         PlanPaused paused => JournalContractMapping.BucketOf(paused.PlanId, byId) == bucketId,
         PlanPauseChanged changed => JournalContractMapping.BucketOf(JournalContractMapping.PlanOf(changed.PauseId, byId), byId) == bucketId,
         ShortfallWaived waived => JournalContractMapping.BucketOf(waived.PlanId, byId) == bucketId,
+        LimitChanged changed => changed.BucketId == bucketId,
         Reversal reversal => byId.TryGetValue(reversal.ReversedEntryId.Value, out var reversed) && Touches(reversed, bucketId, byId),
         _ => throw new ArgumentOutOfRangeException(nameof(entry), entry?.GetType().Name, "Unknown journal entry type."),
     };

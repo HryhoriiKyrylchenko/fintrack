@@ -4,15 +4,21 @@ using FinTrack.Shared.Kernel.Time;
 namespace FinTrack.Budget.Domain.Plans;
 
 /// <summary>
-/// The period engine of contribution plans (ARCHITECTURE 4.5, plan 1b B7, B8, B10, B11). Pure: a function of the plan and the
-/// current month.
+/// The period engine of contribution plans (ARCHITECTURE 4.5, 4.6, plan 1b B7, B8, B10, B11, B12). Pure: a function of the plan
+/// (with what its limit cap needs, <see cref="Plan.Cap"/>) and the current month.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Periods are calendar months. A month accrues on its first day, so the current month is due during the month. Month M accrues
 /// the amount of the version in force (<see cref="Plan.AmountIn"/>) when M lies between <c>ValidFrom</c> and the effective end
-/// (<see cref="EffectiveEnd"/>) and no pause covers it; nothing otherwise. Step 11 adds the limit cap here, in
-/// <see cref="Accrual"/>.
+/// (<see cref="EffectiveEnd"/>) and no pause covers it; nothing otherwise. That is the month's uncapped accrual.
+/// </para>
+/// <para>
+/// The limit cap (B12) is applied here, in <see cref="Accrual"/>, and every figure below uses the capped amount: month M accrues
+/// min(uncapped, max(0, room - the uncapped accruals in M of the bucket's plans created before this one)), where room =
+/// max(0, the limit in force on M's first day - the bucket's <c>NetContributed</c> at the end of the month before). No limit in force
+/// on that day, no cap. So the bucket's plans share the room in the order they were created, without recursion. The cap changes only
+/// the amount: a capped month still uses up one of the plan's months and never moves the end (<see cref="EffectiveEnd"/> ignores it).
 /// </para>
 /// <para>
 /// Pauses (B10): a plan with an end accrues as many months as <c>ValidFrom</c>..<c>ValidTo</c> holds. A month of a
@@ -32,7 +38,7 @@ namespace FinTrack.Budget.Domain.Plans;
 /// </remarks>
 public static class PlanSchedule
 {
-    /// <summary>What <paramref name="plan"/> accrues in <paramref name="month"/>.</summary>
+    /// <summary>What <paramref name="plan"/> accrues in <paramref name="month"/>, after pauses and the limit cap: the one place they meet.</summary>
     public static Money Accrual(Plan plan, YearMonth month)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -98,10 +104,11 @@ public static class PlanSchedule
         var last = end is { } effective && effective < currentMonth ? effective : currentMonth;
         for (var month = plan.ValidFrom; month <= last; month = month.Next())
         {
-            var accrual = AccrualUntil(plan, month, end);
+            var uncapped = UncappedUntil(plan, month, end);
+            var accrual = Capped(plan, month, uncapped);
             var settled = remaining < accrual ? remaining : accrual;
             remaining -= settled;
-            periods.Add(new PlanPeriod(month, accrual, settled, plan.PauseIn(month)?.Mode));
+            periods.Add(new PlanPeriod(month, accrual, settled, plan.PauseIn(month)?.Mode, CappedByLimit: accrual < uncapped));
 
             accrued += accrual;
             if (month < currentMonth)
@@ -118,6 +125,7 @@ public static class PlanSchedule
         var dueNow = Max(accrued - credit, zero);
         var status = end < currentMonth ? PlanStatus.Ended
             : plan.PauseIn(currentMonth) is not null ? PlanStatus.Paused
+            : IsCappedToZero(plan, currentMonth, end) ? PlanStatus.LimitReached
             : PlanStatus.Active;
 
         return new PlanStanding(
@@ -177,10 +185,38 @@ public static class PlanSchedule
         return first;
     }
 
-    private static Money AccrualUntil(Plan plan, YearMonth month, YearMonth? end) =>
+    private static Money AccrualUntil(Plan plan, YearMonth month, YearMonth? end) => Capped(plan, month, UncappedUntil(plan, month, end));
+
+    // The month's accrual before the limit: the version's amount inside the plan's months, unless a pause covers the month.
+    private static Money UncappedUntil(Plan plan, YearMonth month, YearMonth? end) =>
         month < plan.ValidFrom || month > end || plan.PauseIn(month) is not null
             ? Money.Zero(plan.Currency)
             : plan.AmountIn(month);
+
+    // The limit cap (B12): at most the month's room left after the uncapped accruals of the bucket's plans created before this one.
+    private static Money Capped(Plan plan, YearMonth month, Money uncapped)
+    {
+        if (uncapped.Amount <= 0m || plan.Cap is not { } cap || cap.RoomIn(month, plan.Currency) is not { } room)
+        {
+            return uncapped;
+        }
+
+        foreach (var earlier in cap.EarlierPlans)
+        {
+            room -= UncappedUntil(earlier, month, EffectiveEnd(earlier));
+        }
+
+        return room.Amount <= 0m ? Money.Zero(plan.Currency)
+            : uncapped < room ? uncapped
+            : room;
+    }
+
+    // The month would accrue, but the limit cap brought it to zero (PlanStatus.LimitReached).
+    private static bool IsCappedToZero(Plan plan, YearMonth month, YearMonth? end)
+    {
+        var uncapped = UncappedUntil(plan, month, end);
+        return uncapped.Amount > 0m && Capped(plan, month, uncapped).Amount == 0m;
+    }
 
     // Everything accrued in the months before "month".
     private static Money AccruedBefore(Plan plan, YearMonth month, YearMonth? end)
@@ -220,7 +256,7 @@ public static class PlanSchedule
 /// <param name="DueNow"><paramref name="Accrued"/> - <paramref name="Credit"/>, never below zero: what to pay now, the current month included.</param>
 /// <param name="Shortfall">The part of <paramref name="DueNow"/> from months before the current one: carried over, never a loan.</param>
 /// <param name="Prepaid">Credit beyond everything accrued: it settles later months as they accrue.</param>
-/// <param name="Status">Active, paused in the current month, or ended once its last accruing month has passed.</param>
+/// <param name="Status">Active, paused in the current month, at its bucket's limit (the current month would accrue but the cap brought it to zero), or ended once its last accruing month has passed.</param>
 /// <param name="IsActive">Whether it blocks archiving its bucket (B17): it has not ended, or it has money due.</param>
 /// <param name="EffectiveEnd">The last month it accrues in after shift pauses, or <c>null</c> (no end, or not known yet).</param>
 /// <param name="Periods">Each month from its first through the current one (or its effective end), oldest first: what it accrued, what the credit settled, and the mode of a pause covering it.</param>
@@ -243,7 +279,8 @@ public sealed record PlanStanding(
 /// <param name="Accrued">What it accrued.</param>
 /// <param name="Settled">What the credit settled of it, oldest months first.</param>
 /// <param name="Paused">The mode of the pause covering it, or <c>null</c>.</param>
-public sealed record PlanPeriod(YearMonth Month, Money Accrued, Money Settled, PauseMode? Paused = null)
+/// <param name="CappedByLimit">Whether it accrued less than its uncapped amount because of its bucket's limit (B12).</param>
+public sealed record PlanPeriod(YearMonth Month, Money Accrued, Money Settled, PauseMode? Paused = null, bool CappedByLimit = false)
 {
     /// <summary>What is still unpaid of this month.</summary>
     public Money Unpaid => Accrued - Settled;

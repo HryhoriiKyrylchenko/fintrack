@@ -20,14 +20,28 @@ namespace FinTrack.Budget.Application.Journal;
 /// recognised before any rule because it was valid when written; the bucket rules; the entries' own rules;
 /// invariants 4 and 1, in this order, on one replay that includes every new entry
 /// (<see cref="BudgetErrorCodes.LoanRepaymentExceedsOutstanding"/>, plan 1b B3; <see cref="BudgetErrorCodes.BucketInsufficientFunds"/>,
-/// D2; each with the first day it breaks); for a definition entry or its reversal, invariant 6 on the same replay
-/// (<see cref="BudgetErrorCodes.PlanPastPeriodChanged"/> with the first month whose accrual would change, B8); then one commit with the entries and any <c>Unallocated</c> bucket the draft created (D5).
+/// D2; each with the first day it breaks); the limit on the same replay (<see cref="BudgetErrorCodes.BucketLimitExceeded"/>, B12, with the
+/// earliest date among the command's own entries that left their bucket above the limit of their date); for a definition entry or its
+/// reversal, invariant 6 (<see cref="BudgetErrorCodes.PlanPastPeriodChanged"/> with the first month whose accrual would change, B8); then
+/// one commit with the entries and any <c>Unallocated</c> bucket the draft created (D5).
 /// </summary>
 /// <remarks>
+/// <para>
+/// Only the entries being written are held to the limit, each at its own position in the replay that includes every new entry (a limit
+/// raise written with a deposit too). So lowering a limit below what a bucket holds is allowed, and an exempt entry (an adjustment, a
+/// reversal) is never refused because of earlier deposits.
+/// </para>
+/// <para>
+/// Invariant 6 compares the state with the command's money entries added (the old journal plus every new entry that is not a
+/// definition change) against the state with all of its entries: a backdated money entry may change an earlier month's limit cap (B8),
+/// so a deposit written with a limit raise is judged only by its <c>LimitChanged</c>.
+/// </para>
+/// <para>
 /// A repeat: when any of the command's entry IDs exists, or its group ID is already stored, the command writes
 /// nothing if every entry exists with the same content (group included) and the stored group holds exactly these
 /// entries; otherwise it fails with <see cref="BudgetErrorCodes.EntryIdReused"/>. So a changed entry, a part of a
 /// stored group, a group extended by new entries and new entries under a stored group ID are all refused.
+/// </para>
 /// </remarks>
 public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwnerContext owner, IClock clock)
 {
@@ -113,10 +127,28 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
                 ("date", overdraft.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
         }
 
-        // Invariant 6 (B8): a definition entry, or the reversal of one, never changes a month before the current one.
-        if (written.Any(entry => IsDefinitionChange(entry, state)) && context.Balances.FirstPastPeriodChange(replayed) is { } month)
+        // The limit (B12): only the command's own entries are checked, each against the limit of its date.
+        var writtenIds = written.Select(entry => entry.Id).ToHashSet();
+        if (replayed.LimitBreaches.Where(breach => writtenIds.Contains(breach.EntryId.Value)).Select(breach => (DateOnly?)breach.Date).Min() is { } exceeded)
         {
-            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.PlanPastPeriodChanged, ("month", month.ToString())));
+            return Result.Fail(AppError.BusinessRule(
+                BudgetErrorCodes.BucketLimitExceeded,
+                ("date", exceeded.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))));
+        }
+
+        // Invariant 6 (B8): a definition entry, or the reversal of one, never changes a month before the current one. The command's
+        // money entries are part of the baseline: they may change a past cap.
+        var definitions = written.Where(entry => IsDefinitionChange(entry, state)).ToList();
+        if (definitions.Count > 0)
+        {
+            var money = written.Except(definitions).ToList();
+            var baseline = money.Count == 0
+                ? context.Balances
+                : BudgetState.Replay([.. state.Buckets, .. context.NewBuckets], [.. state.Journal, .. money], context.Today);
+            if (baseline.FirstPastPeriodChange(replayed) is { } month)
+            {
+                return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.PlanPastPeriodChanged, ("month", month.ToString())));
+            }
         }
 
         var commit = new LedgerCommit(BudgetLedger.Name, state.Version, appends: written, saves: [.. context.NewBuckets]);
@@ -152,7 +184,7 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
         }
     }
 
-    // A definition entry (a plan, later a pause, a limit or a repayment plan), or a reversal of one. Money entries are not held to
+    // A definition entry (a plan, a pause, a waiver, a limit, later a repayment plan), or a reversal of one. Money entries are not held to
     // invariant 6: a backdated deposit corrects what a bucket held (B8).
     private static bool IsDefinitionChange(JournalEntry entry, BudgetSnapshot state) =>
         entry is IDefinitionEntry

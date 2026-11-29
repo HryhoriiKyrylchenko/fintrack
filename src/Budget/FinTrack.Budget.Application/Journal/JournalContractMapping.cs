@@ -79,6 +79,11 @@ internal static class JournalContractMapping
             PlanId = waived.PlanId.Value,
             Amount = waived.Amount,
         },
+        LimitChanged changed => Common(changed, JournalEntryType.LimitChanged, reversedBy) with
+        {
+            BucketId = changed.BucketId.Value,
+            Limit = changed.Limit,
+        },
         OpeningBalance opening => Single(opening, JournalEntryType.OpeningBalance, reversedBy),
         Deposit deposit => Single(deposit, JournalEntryType.Deposit, reversedBy) with
         {

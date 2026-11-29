@@ -57,6 +57,7 @@ public static class BudgetMongoMapping
         [typeof(PlanPaused)] = "PlanPaused",
         [typeof(PlanPauseChanged)] = "PlanPauseChanged",
         [typeof(ShortfallWaived)] = "ShortfallWaived",
+        [typeof(LimitChanged)] = "LimitChanged",
         [typeof(Reversal)] = "Reversal",
     };
 
@@ -91,6 +92,7 @@ public static class BudgetMongoMapping
             BsonClassMap.RegisterClassMap<PlanPaused>(MapPlanPaused);
             BsonClassMap.RegisterClassMap<PlanPauseChanged>(MapPlanPauseChanged);
             BsonClassMap.RegisterClassMap<ShortfallWaived>(MapShortfallWaived);
+            BsonClassMap.RegisterClassMap<LimitChanged>(MapLimitChanged);
             BsonClassMap.RegisterClassMap<Reversal>(MapReversal);
 
             registered = true;
@@ -224,6 +226,14 @@ public static class BudgetMongoMapping
     {
         Map(map, waived => waived.PlanId, "planId");
         Map(map, waived => waived.Amount, "amount");
+        MapEntryType(map);
+    }
+
+    // The bucket, and the limit only when the change sets one (absent: the limit is removed, plan 1b B12).
+    private static void MapLimitChanged(BsonClassMap<LimitChanged> map)
+    {
+        Map(map, changed => changed.BucketId, "bucketId");
+        MapOptional(map, changed => changed.Limit, "limit");
         MapEntryType(map);
     }
 
