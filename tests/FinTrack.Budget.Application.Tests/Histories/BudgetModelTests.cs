@@ -25,10 +25,12 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// The model test of plan 1a step 10: random sequences of every Budget command (buckets in three
 /// currencies, opening balances, deposits, spends, adjustments up and down (plan 1b step 4), borrows and repayments (step 5), transfers
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
-/// (step 9), pauses, their changes and waivers (step 10), reversals, archiving, unarchiving (plan 1b step 2), renaming, backdating, and repeats of earlier commands) run through
-/// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold. At the
+/// (step 9), pauses, their changes and waivers (step 10), bucket limits and deposits with a limit raise (step 11), reversals, archiving,
+/// unarchiving (plan 1b step 2), renaming, backdating, and repeats of earlier commands) run through
+/// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold, and after every
+/// accepted command no entry it wrote left a bucket above the limit of the entry's date (B12). At the
 /// end, the read queries (step 12) must agree with the state: the overview's balances and totals, and the
-/// journal read page by page; and every plan's dues must equal an independent month-by-month sum.
+/// journal read page by page; and every plan's dues must equal an independent month-by-month sum, limit cap included.
 /// </summary>
 public class BudgetModelTests
 {
@@ -54,6 +56,8 @@ public class BudgetModelTests
         PausePlan,
         ChangePlanPause,
         WaiveShortfall,
+        SetBucketLimit,
+        RaiseLimitDeposit,
         Reverse,
         Archive,
         Unarchive,
@@ -68,11 +72,13 @@ public class BudgetModelTests
     private sealed record Operation(Kind Kind, int A, int B, long Units, long OtherUnits, int DaysBack, int Fee, bool Unallocated, Guid IdSeed);
 
     // Every kind, with plans created and paused, pauses changed and shortfalls waived somewhat more often than the rest: those need a
-    // plan (and a pause) made earlier in the same history, so they would rarely be accepted otherwise.
+    // plan (and a pause) made earlier in the same history, so they would rarely be accepted otherwise. Limits are set, and deposits
+    // made (with and without a raise), more often too, so that deposits reach a limit and plans are capped in many histories.
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
-        (3, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause), Gen.Const(Kind.WaiveShortfall))));
+        (3, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause), Gen.Const(Kind.WaiveShortfall))),
+        (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))));
 
     private static readonly Gen<Operation> Operations =
         Gen.Select(
@@ -180,24 +186,28 @@ public class BudgetModelTests
             else
             {
                 succeeded.Add(command);
-                CheckPastMonthsUnchanged(command, journalBefore);
+                var written = budget.Journal.Skip(entries).ToList();
+                CheckPastMonthsUnchanged(command, journalBefore, written);
+                CheckWithinLimits(written);
             }
 
             return (operation.Kind, result);
         }
 
-        // Invariant 6, checked independently: an accepted plan command, or the reversal of a plan entry, leaves what every plan
-        // that existed before accrued in each month before the current one unchanged. Money entries are not held to it (B8).
-        private void CheckPastMonthsUnchanged(object command, List<JournalEntry> journalBefore)
+        // Invariant 6, checked independently: an accepted plan or limit command, a deposit with a raise, or the reversal of a plan or
+        // limit entry, leaves what every plan that existed before accrued in each month before the current one unchanged. Money entries
+        // are not held to it (B8): the command's own money entries (a raise's deposit) are part of the baseline.
+        private void CheckPastMonthsUnchanged(object command, List<JournalEntry> journalBefore, List<JournalEntry> written)
         {
-            var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall
+            var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit
+                || command is AddDeposit { RaiseLimit: not null }
                 || (command is ReverseEntry reverse && journalBefore.Exists(entry => entry.Id == reverse.ReversedEntryId && entry is IDefinitionEntry));
             if (!isDefinitionChange)
             {
                 return;
             }
 
-            var before = Accruals(journalBefore, CurrentMonth.Previous());
+            var before = Accruals([.. journalBefore, .. written.Where(entry => entry is not IDefinitionEntry and not Reversal)], CurrentMonth.Previous());
             var after = Accruals([.. budget.Journal], CurrentMonth.Previous());
             var plansBefore = before.Keys.Select(key => key.Plan).ToHashSet();
             foreach (var key in before.Keys.Union(after.Keys).Where(key => plansBefore.Contains(key.Plan)))
@@ -206,12 +216,84 @@ public class BudgetModelTests
             }
         }
 
+        // B12, checked independently: every deposit, transfer in or borrow into a bucket that the command wrote leaves the bucket's
+        // NetContributed, right after it in replay order, at most at the limit in force at its date (the latest limit change dated on or
+        // before it, the later of one day).
+        private void CheckWithinLimits(List<JournalEntry> written)
+        {
+            var journal = budget.Journal.ToList();
+            var reversed = BudgetState.ReversedEntryIds(journal);
+            var effective = ReplayOrder.Sort(journal.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id))).ToList();
+            var ids = written.Select(entry => entry.Id).ToHashSet();
+            var net = new Dictionary<BucketId, decimal>();
+            foreach (var entry in effective)
+            {
+                foreach (var (bucketId, change) in NetChanges(entry))
+                {
+                    net[bucketId] = net.GetValueOrDefault(bucketId) + change;
+                }
+
+                BucketId? received = entry switch
+                {
+                    Deposit deposit => deposit.BucketId,
+                    Transfer transfer => transfer.ToBucketId,
+                    Borrow borrow => borrow.ToBucketId,
+                    _ => null,
+                };
+                if (ids.Contains(entry.Id) && received is { } bucket && LimitOn(effective, bucket, entry.OccurredOn) is { } limit)
+                {
+                    net[bucket].ShouldBeLessThanOrEqualTo(limit, $"{entry.GetType().Name} {entry.Id} left its bucket above the limit of {entry.OccurredOn}");
+                }
+            }
+        }
+
+        // The limit of a bucket in force on a day, from the effective entries in replay order, or null.
+        private static decimal? LimitOn(IReadOnlyList<JournalEntry> effective, BucketId bucketId, DateOnly day) =>
+            effective.OfType<LimitChanged>().LastOrDefault(changed => changed.BucketId == bucketId && changed.OccurredOn <= day) is { } found
+                ? found.Limit?.Amount
+                : null;
+
+        // A month's room under the limit (B12): the limit on its first day minus NetContributed after every entry dated before it,
+        // never below zero; null without a limit.
+        private static decimal? Room(IReadOnlyList<JournalEntry> effective, BucketId bucketId, YearMonth month)
+        {
+            if (LimitOn(effective, bucketId, month.FirstDay) is not { } limit)
+            {
+                return null;
+            }
+
+            var held = effective.Where(entry => entry.OccurredOn < month.FirstDay)
+                .SelectMany(NetChanges)
+                .Where(change => change.Bucket == bucketId)
+                .Sum(change => change.Change);
+            return Math.Max(0m, limit - held);
+        }
+
         // What each effective plan accrues in each month through "last", rebuilt from the entries without BudgetState: versions
-        // and ends in replay order, the version with the latest "from" at or before the month (later on a tie).
+        // and ends in replay order, the version with the latest "from" at or before the month (later on a tie); then the limit cap,
+        // the month's room shared by the bucket's plans in the order they were created, each earlier plan taking its uncapped amount.
         private static Dictionary<(Guid Plan, YearMonth Month), decimal> Accruals(List<JournalEntry> journal, YearMonth last)
         {
             var reversed = BudgetState.ReversedEntryIds(journal);
             var effective = ReplayOrder.Sort(journal.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id)));
+            var uncapped = Uncapped(effective, last);
+            var plans = effective.OfType<PlanCreated>().ToList();
+            var accruals = new Dictionary<(Guid, YearMonth), decimal>();
+            foreach (var ((plan, month), amount) in uncapped)
+            {
+                var created = plans.Single(candidate => candidate.Id == plan);
+                var room = amount == 0m ? null : Room(effective, created.BucketId, month);
+                var earlier = plans.TakeWhile(candidate => candidate.Id != plan).Where(candidate => candidate.BucketId == created.BucketId)
+                    .Sum(candidate => uncapped.GetValueOrDefault((candidate.Id, month)));
+                accruals[(plan, month)] = room is { } free ? Math.Min(amount, Math.Max(0m, free - earlier)) : amount;
+            }
+
+            return accruals;
+        }
+
+        // What each effective plan accrues in each month through "last" before the limit cap.
+        private static Dictionary<(Guid Plan, YearMonth Month), decimal> Uncapped(IReadOnlyList<JournalEntry> effective, YearMonth last)
+        {
             var accruals = new Dictionary<(Guid, YearMonth), decimal>();
             foreach (var created in effective.OfType<PlanCreated>())
             {
@@ -480,6 +562,18 @@ public class BudgetModelTests
             read.ShouldAllBe(entry => entry.ReversedBy == (reversals.ContainsKey(entry.Id) ? reversals[entry.Id] : null));
         }
 
+        // How an effective entry changes NetContributed, written without BudgetState (a lender's does not change).
+        private static IEnumerable<(BucketId Bucket, decimal Change)> NetChanges(JournalEntry entry) => entry switch
+        {
+            Spend spend => [(spend.BucketId, -spend.Amount.Amount)],
+            Adjustment { Direction: AdjustmentDirection.Decrease } decrease => [(decrease.BucketId, -decrease.Amount.Amount)],
+            SingleBucketEntry single => [(single.BucketId, single.Amount.Amount)],
+            Transfer transfer => [(transfer.FromBucketId, -transfer.FromAmount.Amount), (transfer.ToBucketId, transfer.ToAmount.Amount)],
+            Borrow { ToBucketId: { } to } borrow => [(to, borrow.Principal.Amount)],
+            Repayment { FromBucketId: { } from } repayment => [(from, -repayment.Amount.Amount)],
+            _ => [],
+        };
+
         // How an effective entry changes Available, written without BudgetState; a repayment's lender is its borrow's.
         private static IEnumerable<(BucketId Bucket, decimal Change)> Changes(JournalEntry entry, Dictionary<Guid, Borrow> borrows) => entry switch
         {
@@ -490,7 +584,7 @@ public class BudgetModelTests
             Borrow borrow => [(borrow.LenderBucketId, -borrow.Principal.Amount), .. (borrow.ToBucketId is { } to ? [(to, borrow.Principal.Amount)] : Array.Empty<(BucketId, decimal)>())],
             Repayment repayment => [(borrows[repayment.LoanId.Value].LenderBucketId, repayment.Amount.Amount),
                 .. (repayment.FromBucketId is { } from ? [(from, -repayment.Amount.Amount)] : Array.Empty<(BucketId, decimal)>())],
-            PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived => [],
+            PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived or LimitChanged => [],
             _ => throw new InvalidOperationException($"The model does not know the entry type {entry.GetType().Name}."),
         };
 
@@ -723,6 +817,34 @@ public class BudgetModelTests
                     var waiverAmount = operation.Fee < 2 && shortfall > 0m ? Math.Min(waiverUnits, shortfall) : waiverUnits;
                     return new WaiveShortfall(id, waivedPlan, Money.From(waiverAmount, waiverCurrency), Today, "Agreed", []);
 
+                case Kind.SetBucketLimit:
+                    // Usually (Fee 0 and 1) an active bucket of the user, with a limit near what it holds today (from 20 below to 80
+                    // above, so later deposits reach it), dated today (Fee 0) or at the generated date (Fee 1, so past caps are tried);
+                    // sometimes no limit. Otherwise (Fee 2) another currency, or (Fee 3) any bucket, Unallocated and archived ones
+                    // included, or an unknown one.
+                    var limitable = active.Where(bucket => bucket.SystemRole == BucketSystemRole.None).ToList();
+                    var limited = operation.Fee < 3 && limitable.Count > 0 ? limitable[operation.A % limitable.Count] : all.Count == 0 ? null : all[operation.A % all.Count];
+                    var limitCurrency = limited is null ? Currency.Pln : operation.Fee == 2 ? Currencies[(Array.IndexOf(Currencies, limited.Currency) + 1) % 3] : limited.Currency;
+                    var held = limited is null ? 0m : BudgetState.Replay(all, budget.Journal, Today).BalanceOf(limited.BucketId).NetContributed.Amount;
+                    Money? limit = operation.OtherUnits % 6 == 0 ? null : Money.From(Math.Max(0.01m, held - 20m + (operation.Units % 10_000) / 100m), limitCurrency);
+                    return new SetBucketLimit(id, limited?.Id ?? Guid.CreateVersion7(), limit, operation.Fee == 0 ? Today : occurredOn, null, []);
+
+                case Kind.RaiseLimitDeposit:
+                    // A deposit with the confirmed raise. Usually (Fee 0 and 1) into an active bucket of the user, raised to what it
+                    // holds today plus the amount (the form's "Raise the limit to X?"), dated today (Fee 0) or at the generated date;
+                    // Fee 2 raises a little too little; Fee 3 goes to the generated target (Unallocated too) or names another currency.
+                    var raisable = active.Where(bucket => bucket.SystemRole == BucketSystemRole.None).ToList();
+                    var raised = operation.Fee < 3 && raisable.Count > 0
+                        ? (raisable[operation.A % raisable.Count].Id, (Currency?)null, raisable[operation.A % raisable.Count].Currency)
+                        : Target(operation.Unallocated, operation.A, active, all);
+                    var deposited = operation.Units / 100m;
+                    var holds = raised.Item1 is { } raisedId ? BudgetState.Replay(all, budget.Journal, Today).BalanceOf(BucketId.From(raisedId)).NetContributed.Amount : 0m;
+                    var raiseTo = Math.Max(0.01m, holds + deposited - (operation.Fee == 2 ? 0.01m : 0m));
+                    var raiseCurrency = operation.Fee == 3 && operation.B % 2 == 0 ? Currencies[(Array.IndexOf(Currencies, raised.Item3) + 1) % 3] : raised.Item3;
+                    return new AddDeposit(
+                        id, Money.From(deposited, raised.Item3), operation.Fee == 0 ? Today : occurredOn, raised.Item1, raised.Item2, null, [], null,
+                        new RaiseLimit(Derived(operation.IdSeed, 1), Money.From(raiseTo, raiseCurrency)), Derived(operation.IdSeed, 2));
+
                 case Kind.Reverse:
                     var journal = budget.Journal;
                     var target = journal.Count == 0 ? Guid.CreateVersion7() : journal[operation.A % journal.Count].Id;
@@ -750,7 +872,7 @@ public class BudgetModelTests
                 default:
                     // A repeat of an earlier successful command that has a client ID (CreateBucket or an entry).
                     var repeatable = succeeded.Where(command => command is CreateBucket or IBucketEntryCommand or AddTransfer or AddBorrow or AddRepayment or ReverseEntry
-                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall).ToList();
+                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit).ToList();
                     return repeatable.Count == 0
                         ? new CreateBucket(id, "Repeatable", Currency.Pln, Contract.BucketKind.Savings, null)
                         : repeatable[operation.A % repeatable.Count];
@@ -768,6 +890,15 @@ public class BudgetModelTests
 
             var bucket = active[index % active.Count];
             return (bucket.Id, null, bucket.Currency);
+        }
+
+        // Another version 7 UUID from the same seed (a raise's entry, a group), different from the command's own ID.
+        private static Guid Derived(Guid seed, byte salt)
+        {
+            var bytes = seed.ToByteArray(bigEndian: true);
+            bytes[0] ^= salt;
+            bytes[15] ^= salt;
+            return Version7(new Guid(bytes, bigEndian: true));
         }
 
         // A version 7 UUID derived from a generated GUID, so a failing case can be replayed from its seed.
@@ -806,6 +937,7 @@ public class BudgetModelTests
                 PausePlan pause => new PausePlanHandler(writer).Handle(pause, cancellation),
                 ChangePlanPause change => new ChangePlanPauseHandler(writer).Handle(change, cancellation),
                 WaiveShortfall waive => new WaiveShortfallHandler(writer).Handle(waive, cancellation),
+                SetBucketLimit limit => new SetBucketLimitHandler(writer).Handle(limit, cancellation),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),
                 _ => throw new InvalidOperationException($"Unknown command {command.GetType().Name}."),
             }).AsTask().GetAwaiter().GetResult();

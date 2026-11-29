@@ -41,7 +41,7 @@ public class StateKeepsChangingTests
     public static TheoryData<string> Handlers =>
     [
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans",
-        "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddAdjustment", "AddBorrow", "AddRepayment", "ReverseEntry",
+        "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "WaiveShortfall",
     ];
 
@@ -79,6 +79,11 @@ public class StateKeepsChangingTests
                 new SaveOwnerSettings(Currency.Eur, "Europe/Warsaw", "pl-PL"), Cancellation),
             "AddDeposit" => await new AddDepositHandler(new BucketEntryWriter(loader, ledger, owner, clock)).Handle(
                 new AddDeposit(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, null, Currency.Pln, null, []), Cancellation),
+            "AddDepositWithRaise" => await new AddDepositHandler(new BucketEntryWriter(loader, ledger, owner, clock)).Handle(
+                new AddDeposit(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, Guid.CreateVersion7(), null, null, [], null,
+                    new RaiseLimit(Guid.CreateVersion7(), Money.From(10m, Currency.Pln)), Guid.CreateVersion7()), Cancellation),
+            "SetBucketLimit" => await new SetBucketLimitHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
+                new SetBucketLimit(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, null, []), Cancellation),
             "AddAdjustment" => await new AddAdjustmentHandler(new BucketEntryWriter(loader, ledger, owner, clock)).Handle(
                 new AddAdjustment(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), Contracts.V1.Journal.AdjustmentDirection.Increase, today, null, Currency.Pln, "Recount", []), Cancellation),
             "AddBorrow" => await new AddBorrowHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(

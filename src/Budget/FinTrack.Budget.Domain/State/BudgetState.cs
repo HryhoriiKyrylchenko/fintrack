@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Loans;
@@ -35,6 +36,15 @@ namespace FinTrack.Budget.Domain.State;
 /// <see cref="PlanSchedule"/>'s; <see cref="FirstPastPeriodChange"/> compares the past months of two states (invariant 6, B8).
 /// </para>
 /// <para>
+/// Limits (4.6, plan 1b B12) are replayed from <see cref="LimitChanged"/> entries: per bucket a history of changes in replay order,
+/// read by <see cref="LimitOn"/> (the latest change dated on or before the day, the later in replay order of one day). The state also
+/// records each bucket's <c>NetContributed</c> after every entry that changed it, and each checked entry (a <see cref="Deposit"/>, the
+/// receiving side of a <see cref="Transfer"/>, a <see cref="Borrow"/> into a bucket) with its <c>NetContributed</c> right after it.
+/// <see cref="LimitBreaches"/> compares those with the whole limit history afterwards, never during the replay, so the order of a deposit
+/// and a <c>LimitChanged</c> of the same day does not matter. Opening balances, adjustments, reversals, spends and repayments are not
+/// checked. Each plan gets its bucket's histories and earlier plans (<see cref="PlanCap"/>) for its limit cap.
+/// </para>
+/// <para>
 /// Invariant 1 holds at every point of the replay order (D2): each balance remembers the first date its
 /// <c>Available</c> went below zero, and <see cref="FirstOverdraft"/> reports the earliest such date of a
 /// savings bucket. A command checks it on the replay that includes its new entry; investment buckets may
@@ -52,13 +62,29 @@ public sealed class BudgetState
     private readonly IReadOnlyList<BucketBalance> balances;
     private readonly IReadOnlyList<Loan> loans;
     private readonly IReadOnlyList<JournalEntry> planEntries;
+    private readonly ImmutableList<BucketPoint<LimitPoint>> limitChanges;
+    private readonly ImmutableList<BucketPoint<NetContributedPoint>> netContributedChanges;
+    private readonly ImmutableList<CheckedEntry> checkedEntries;
     private IReadOnlyList<Plan>? plans;
+    private IReadOnlyList<LimitBreach>? limitBreaches;
+    private Dictionary<BucketId, List<LimitPoint>>? limitsByBucket;
 
-    private BudgetState(IReadOnlyList<BucketBalance> balances, IReadOnlyList<Loan> loans, IReadOnlyList<JournalEntry> planEntries, OverRepayment? firstOverRepayment, DateOnly today)
+    private BudgetState(
+        IReadOnlyList<BucketBalance> balances,
+        IReadOnlyList<Loan> loans,
+        IReadOnlyList<JournalEntry> planEntries,
+        ImmutableList<BucketPoint<LimitPoint>> limitChanges,
+        ImmutableList<BucketPoint<NetContributedPoint>> netContributedChanges,
+        ImmutableList<CheckedEntry> checkedEntries,
+        OverRepayment? firstOverRepayment,
+        DateOnly today)
     {
         this.balances = balances;
         this.loans = loans;
         this.planEntries = planEntries;
+        this.limitChanges = limitChanges;
+        this.netContributedChanges = netContributedChanges;
+        this.checkedEntries = checkedEntries;
         FirstOverRepayment = firstOverRepayment;
         Today = today;
     }
@@ -73,7 +99,20 @@ public sealed class BudgetState
     /// Every plan created by an effective <c>PlanCreated</c>, in the replay order of their creation, with its effective
     /// changes and linked contributions (whatever their dates).
     /// </summary>
-    public IReadOnlyList<Plan> Plans => plans ??= BuildPlans(planEntries);
+    public IReadOnlyList<Plan> Plans => plans ??= BuildPlans(planEntries, LimitsByBucket, NetContributedByBucket());
+
+    /// <summary>
+    /// The checked entries (a deposit, the receiving side of a transfer, a borrow into a bucket; plan 1b B12) after which their bucket's
+    /// <c>NetContributed</c> was above the limit in force at their date, judged against the whole limit history, in replay order. A
+    /// writer refuses a command when one of its own entries is among them (<see cref="BudgetErrorCodes.BucketLimitExceeded"/>).
+    /// </summary>
+    public IReadOnlyList<LimitBreach> LimitBreaches => limitBreaches ??= [.. checkedEntries
+        .Where(entry => LimitOn(entry.BucketId, entry.Date) is { } limit && entry.NetContributed > limit)
+        .Select(entry => new LimitBreach(entry.EntryId, entry.BucketId, entry.Date))];
+
+    private Dictionary<BucketId, List<LimitPoint>> LimitsByBucket => limitsByBucket ??= limitChanges
+        .GroupBy(change => change.BucketId)
+        .ToDictionary(group => group.Key, group => group.Select(change => change.Point).ToList());
 
     /// <summary>The month of <see cref="Today"/>: the current month of every plan (plan 1b B6).</summary>
     public YearMonth CurrentMonth => YearMonth.FromDate(Today);
@@ -117,7 +156,7 @@ public sealed class BudgetState
         var reversed = ReversedEntryIds(entries);
         var effective = entries.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id));
 
-        var state = new BudgetState([.. buckets.Select(BucketBalance.Empty)], [], [], firstOverRepayment: null, today);
+        var state = new BudgetState([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], firstOverRepayment: null, today);
         return ReplayOrder.Sort(effective).Aggregate(state, (current, entry) => current.Apply(entry));
     }
 
@@ -142,6 +181,7 @@ public sealed class BudgetState
                 NetContributed = balance.NetContributed + deposit.Amount,
                 Deposited = balance.Deposited + deposit.Amount,
             })
+            .Checked(deposit, deposit.BucketId)
             .WithPlanEntry(deposit.PlanId is null ? null : deposit),
         Spend spend => With(spend.BucketId, spend.OccurredOn, balance => balance with
         {
@@ -165,10 +205,12 @@ public sealed class BudgetState
             {
                 NetContributed = balance.NetContributed + transfer.ToAmount,
             })
+            .Checked(transfer, transfer.ToBucketId)
             .WithPlanEntry(transfer.PlanId is null ? null : transfer),
         Borrow borrow => Borrowed(borrow),
         Repayment repayment => Repaid(repayment),
         PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived => WithPlanEntry(entry),
+        LimitChanged changed => WithLimit(changed),
         Reversal => this,
         _ => throw new InvalidOperationException($"The state builder does not know the entry type {entry?.GetType().Name}."),
     };
@@ -178,6 +220,16 @@ public sealed class BudgetState
     public BucketBalance BalanceOf(BucketId bucketId) =>
         balances.FirstOrDefault(balance => balance.BucketId == bucketId)
         ?? throw new InvalidOperationException($"Bucket {bucketId} is not part of this state.");
+
+    /// <summary>
+    /// The limit of <paramref name="bucketId"/> in force on <paramref name="day"/> (plan 1b B12): the latest effective
+    /// <c>LimitChanged</c> dated on or before it, the later in replay order of several dated that day; <c>null</c> without a limit.
+    /// </summary>
+    public Money? LimitOn(BucketId bucketId, DateOnly day) => LimitHistory.LimitOn(LimitsOf(bucketId), day);
+
+    /// <summary>The effective <c>LimitChanged</c> entries of <paramref name="bucketId"/>, in replay order (by date, oldest first).</summary>
+    public IReadOnlyList<LimitPoint> LimitsOf(BucketId bucketId) =>
+        LimitsByBucket.TryGetValue(bucketId, out var history) ? history : [];
 
     /// <summary>The loan <paramref name="loanId"/>, or <c>null</c> when no effective borrow opened it (yet, in replay order).</summary>
     public Loan? FindLoan(LoanId loanId) => loans.FirstOrDefault(loan => loan.LoanId == loanId);
@@ -203,7 +255,12 @@ public sealed class BudgetState
     // first, so a change replayed before what it changes (dated earlier) still belongs to it; the rest are in replay order, so the
     // latest end, the latest change of a pause and the later of two versions from the same month win. An entry of a plan or a pause
     // that no effective entry created is left out: the handlers never write one, and an entry with dependents cannot be reversed (B5).
-    private static List<Plan> BuildPlans(IReadOnlyList<JournalEntry> entries)
+    // Last, each plan of a bucket that ever had a limit gets what its cap needs: the bucket's histories and the bucket's plans created
+    // before it (B12).
+    private static List<Plan> BuildPlans(
+        IReadOnlyList<JournalEntry> entries,
+        Dictionary<BucketId, List<LimitPoint>> limits,
+        Dictionary<BucketId, List<NetContributedPoint>> netContributed)
     {
         var built = entries.OfType<PlanCreated>()
             .Select(created => new Plan(
@@ -251,8 +308,22 @@ public sealed class BudgetState
             }
         }
 
+        for (var index = 0; index < built.Count; index++)
+        {
+            var plan = built[index];
+            if (limits.TryGetValue(plan.BucketId, out var history))
+            {
+                var earlier = built.Take(index).Where(other => other.BucketId == plan.BucketId).ToList();
+                built[index] = plan with { Cap = new PlanCap(history, netContributed.TryGetValue(plan.BucketId, out var points) ? points : [], earlier) };
+            }
+        }
+
         return built;
     }
+
+    private Dictionary<BucketId, List<NetContributedPoint>> NetContributedByBucket() => netContributedChanges
+        .GroupBy(change => change.BucketId)
+        .ToDictionary(group => group.Key, group => group.Select(change => change.Point).ToList());
 
     // Applies a change to the plan with this ID, if there is one.
     private static void Change(List<Plan> plans, PlanId planId, Func<Plan, Plan> change)
@@ -265,7 +336,32 @@ public sealed class BudgetState
     }
 
     private BudgetState WithPlanEntry(JournalEntry? entry) =>
-        entry is null ? this : new BudgetState(balances, loans, [.. planEntries, entry], FirstOverRepayment, Today);
+        entry is null ? this : Copy(planEntries: [.. planEntries, entry]);
+
+    private BudgetState WithLimit(LimitChanged changed) =>
+        Copy(limitChanges: limitChanges.Add(new BucketPoint<LimitPoint>(changed.BucketId, new LimitPoint(changed.OccurredOn, changed.Limit))));
+
+    // A checked entry (B12) and its bucket's NetContributed right after it; judged against the limits only by LimitBreaches.
+    private BudgetState Checked(JournalEntry entry, BucketId bucketId) =>
+        Copy(checkedEntries: checkedEntries.Add(new CheckedEntry(entry.EntryId, bucketId, entry.OccurredOn, BalanceOf(bucketId).NetContributed)));
+
+    private BudgetState Copy(
+        IReadOnlyList<BucketBalance>? balances = null,
+        IReadOnlyList<Loan>? loans = null,
+        IReadOnlyList<JournalEntry>? planEntries = null,
+        ImmutableList<BucketPoint<LimitPoint>>? limitChanges = null,
+        ImmutableList<BucketPoint<NetContributedPoint>>? netContributedChanges = null,
+        ImmutableList<CheckedEntry>? checkedEntries = null,
+        OverRepayment? firstOverRepayment = null) =>
+        new(
+            balances ?? this.balances,
+            loans ?? this.loans,
+            planEntries ?? this.planEntries,
+            limitChanges ?? this.limitChanges,
+            netContributedChanges ?? this.netContributedChanges,
+            checkedEntries ?? this.checkedEntries,
+            firstOverRepayment ?? FirstOverRepayment,
+            Today);
 
     // A borrow: the lender lends (its Available falls), the destination receives like a transfer in, a loan opens.
     private BudgetState Borrowed(Borrow borrow)
@@ -279,11 +375,12 @@ public sealed class BudgetState
             state = state.With(destination, borrow.OccurredOn, balance => balance with
             {
                 NetContributed = balance.NetContributed + borrow.Principal,
-            });
+            })
+            .Checked(borrow, destination);
         }
 
         var loan = new Loan(borrow.LoanId, borrow.LenderBucketId, borrow.ToBucketId, borrow.Principal, borrow.OccurredOn, Money.Zero(borrow.Principal.Currency), ClosedOn: null);
-        return new BudgetState(state.balances, [.. state.loans, loan], state.planEntries, state.FirstOverRepayment, Today);
+        return state.Copy(loans: [.. state.loans, loan]);
     }
 
     // A repayment: the source pays like a transfer out, the lender's outstanding principal falls, the loan closes at
@@ -315,7 +412,7 @@ public sealed class BudgetState
         });
         var changedLoans = state.loans.ToArray();
         changedLoans[index] = repaid;
-        state = new BudgetState(state.balances, changedLoans, state.planEntries, state.FirstOverRepayment, Today);
+        state = state.Copy(loans: changedLoans);
 
         return repaid.Outstanding.Amount < 0m ? state.WithOverRepayment(repayment.LoanId, repayment.OccurredOn) : state;
     }
@@ -335,9 +432,9 @@ public sealed class BudgetState
 
     // Only the first break counts: entries are applied in replay order, so it is the earliest.
     private BudgetState WithOverRepayment(LoanId loanId, DateOnly date) =>
-        FirstOverRepayment is null ? new BudgetState(balances, loans, planEntries, new OverRepayment(loanId, date), Today) : this;
+        FirstOverRepayment is null ? Copy(firstOverRepayment: new OverRepayment(loanId, date)) : this;
 
-    // Applies a change to one bucket and records the first date its Available goes below zero.
+    // Applies a change to one bucket, records the first date its Available goes below zero, and its NetContributed when it changed.
     private BudgetState With(BucketId bucketId, DateOnly occurredOn, Func<BucketBalance, BucketBalance> change)
     {
         var index = -1;
@@ -356,14 +453,19 @@ public sealed class BudgetState
         }
 
         var changed = balances.ToArray();
-        var balance = change(changed[index]);
+        var before = changed[index];
+        var balance = change(before);
         if (balance.FirstNegativeOn is null && balance.Available.Amount < 0m)
         {
             balance = balance with { FirstNegativeOn = occurredOn };
         }
 
         changed[index] = balance;
-        return new BudgetState(changed, loans, planEntries, FirstOverRepayment, Today);
+        return balance.NetContributed == before.NetContributed
+            ? Copy(balances: changed)
+            : Copy(
+                balances: changed,
+                netContributedChanges: netContributedChanges.Add(new BucketPoint<NetContributedPoint>(bucketId, new NetContributedPoint(occurredOn, balance.NetContributed))));
     }
 }
 
@@ -404,6 +506,18 @@ public sealed record BucketBalance(
 /// <param name="BucketId">The bucket.</param>
 /// <param name="Date">The first date on which it was below zero.</param>
 public sealed record Overdraft(BucketId BucketId, DateOnly Date);
+
+/// <summary>A checked entry that left its bucket's <c>NetContributed</c> above the limit in force at its date (plan 1b B12).</summary>
+/// <param name="EntryId">The entry: a deposit, a transfer (its receiving side) or a borrow into the bucket.</param>
+/// <param name="BucketId">The bucket above its limit.</param>
+/// <param name="Date">The entry's date.</param>
+public sealed record LimitBreach(JournalEntryId EntryId, BucketId BucketId, DateOnly Date);
+
+// One bucket's point of a history (a limit change, a NetContributed after an entry), in replay order.
+internal sealed record BucketPoint<TPoint>(BucketId BucketId, TPoint Point);
+
+// A checked entry (B12) with its bucket's NetContributed right after it.
+internal sealed record CheckedEntry(JournalEntryId EntryId, BucketId BucketId, DateOnly Date, Money NetContributed);
 
 /// <summary>A repayment above its loan's outstanding principal at some point of the replay order (invariant 4 broken).</summary>
 /// <param name="LoanId">The loan.</param>

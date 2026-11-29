@@ -108,6 +108,7 @@ public sealed class ReverseEntryHandler(JournalWriter writer, IEntryDependencies
             ? (state.FindEntry(pause.PlanId.Value) as PlanCreated)?.BucketId
             : null),
         ShortfallWaived waived => Optional((state.FindEntry(waived.PlanId.Value) as PlanCreated)?.BucketId),
+        LimitChanged changed => [changed.BucketId],
         _ => throw new InvalidOperationException($"The reversal does not know the buckets of entry type {entry.GetType().Name}."),
     };
 
