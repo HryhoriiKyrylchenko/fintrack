@@ -68,7 +68,7 @@ public sealed class JournalRowTests : IDisposable
         MoneyFormatter.Format(row.SignedAmount, Polish, MoneySign.Always).ShouldStartWith(signedStart);
     }
 
-    // Until the Journal shows plan details (plan 1b step 16), a plan entry reads as its type and its plan's bucket, and moves no money.
+    // A definition entry has its type label and nothing in the Amount column; its values are in its line (JournalDefinitionRowTests).
     [Theory]
     [InlineData(JournalEntryType.PlanCreated, "Plan created")]
     [InlineData(JournalEntryType.PlanAmountChanged, "Plan amount changed")]
@@ -76,12 +76,11 @@ public sealed class JournalRowTests : IDisposable
     [InlineData(JournalEntryType.PlanPaused, "Plan paused")]
     [InlineData(JournalEntryType.PlanPauseChanged, "Plan pause changed")]
     [InlineData(JournalEntryType.ShortfallWaived, "Shortfall written off")]
-    public void PlanEntry_ReadsAsItsTypeAndBucket_WithoutAnAmount(JournalEntryType type, string label)
+    public void PlanEntry_HasItsTypeLabel_AndNothingInTheAmountColumn(JournalEntryType type, string label)
     {
         var row = Row(Single(type, Cushion, 500m) with { PlanId = Guid.CreateVersion7() });
 
         L[row.TypeKey].Value.ShouldBe(label);
-        row.Describe(L, Polish).ShouldBe("Cushion");
         row.SignedAmount.ShouldBeNull();
         row.MovedAmount.ShouldBeNull();
     }

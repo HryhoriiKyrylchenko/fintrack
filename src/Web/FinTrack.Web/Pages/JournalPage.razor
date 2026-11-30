@@ -5,6 +5,9 @@
 @using FinTrack.Web.Formatting
 @inject JournalClient Journal
 @inject BucketsClient Buckets
+@inject PlansClient Plans
+@inject LoansClient Loans
+@inject NavigationManager Navigation
 @inject OwnerSettingsState Settings
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
@@ -48,6 +51,30 @@
                            ErrorText="@(filter.PeriodError is { } periodError ? SharedResource.ErrorText(L, periodError, CultureInfo.CurrentCulture) : null)" />
         </MudItem>
     </MudGrid>
+
+    @if (planChip is not null || loanChip is not null)
+    {
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-4">
+            @if (planChip is not null)
+            {
+                <div class="fintrack-filter-chip">
+                    <MudIcon Icon="@Icons.Material.Outlined.EventRepeat" Size="Size.Small" aria-hidden="true" />
+                    <span class="fintrack-filter-chip__text">@planChip</span>
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-label="@L["Journal.Filter.Remove", planChip]" OnClick="RemovePlanAsync" />
+                </div>
+            }
+            @if (loanChip is not null)
+            {
+                <div class="fintrack-filter-chip">
+                    <MudIcon Icon="@Icons.Material.Outlined.Handshake" Size="Size.Small" aria-hidden="true" />
+                    <span class="fintrack-filter-chip__text">@loanChip</span>
+                    <MudIconButton Icon="@Icons.Material.Outlined.Close" Size="Size.Small" aria-label="@L["Journal.Filter.Remove", loanChip]" OnClick="RemoveLoanAsync" />
+                </div>
+            }
+        </MudStack>
+    }
+
+    <MudSwitch T="bool" @bind-Value="showDefinitions" Color="Color.Primary" Label="@L["Journal.Filter.ShowDefinitions"]" Class="mb-2" />
 }
 
 @if (loadError is not null)
@@ -73,8 +100,22 @@ else if (rows.Count == 0)
         </MudButton>
     </EmptyState>
 }
+else if (JournalRow.AllHidden(rows, showDefinitions))
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4" role="status">
+        <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Journal.AllHidden.Title"]</MudText>
+        <MudText Typo="Typo.body2" HtmlTag="p">@L[nextCursor is null ? "Journal.AllHidden.NoMore" : "Journal.AllHidden.More"]</MudText>
+    </MudAlert>
+    @if (nextCursor is not null)
+    {
+        <div class="d-flex justify-center mt-4">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="LoadMoreAsync" Disabled="loadingMore">@L["Journal.LoadMore"]</MudButton>
+        </div>
+    }
+}
 else
 {
+    var shown = JournalRow.Visible(rows, showDefinitions);
     <MudHidden Breakpoint="Breakpoint.SmAndDown">
         <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
             <thead>
@@ -86,7 +127,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in rows)
+                @foreach (var row in shown)
                 {
                     <tr>
                         <td class="fintrack-nowrap">@row.Entry.OccurredOn.ToString("d", CultureInfo.CurrentCulture)</td>
@@ -108,7 +149,7 @@ else
 
     <MudHidden Breakpoint="Breakpoint.MdAndUp">
         <MudStack Spacing="2">
-            @foreach (var row in rows)
+            @foreach (var row in shown)
             {
                 <MudCard Elevation="0" Outlined="true">
                     <MudCardContent>
@@ -151,10 +192,38 @@ else
     private string? nextCursor;
     private ErrorInfo? loadError;
     private bool loadingMore;
+    private bool showDefinitions = true;
+    private bool started;
+    private Guid? chipPlanId;
+    private Guid? chipLoanId;
+    private string? planChip;
+    private string? loanChip;
 
-    protected override Task OnInitializedAsync() => ReloadAsync();
+    // The bucket, plan and loan of the address: links from the plan page and a loan's history arrive this way.
+    [SupplyParameterFromQuery(Name = "bucketId")]
+    public string? BucketIdText { get; set; }
 
-    // Buckets (archived ones too, to name every entry) and the first page for the current filter.
+    [SupplyParameterFromQuery(Name = "planId")]
+    public string? PlanIdText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "loanId")]
+    public string? LoanIdText { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // A change this page made to the address itself (it already holds the same filter) reads nothing again.
+        var fromAddress = JournalFilter.FromQuery(BucketIdText, PlanIdText, LoanIdText);
+        if (started && fromAddress.HasSameLinksAs(filter))
+        {
+            return;
+        }
+
+        started = true;
+        filter = filter with { BucketId = fromAddress.BucketId, PlanId = fromAddress.PlanId, LoanId = fromAddress.LoanId };
+        await ReloadAsync();
+    }
+
+    // Buckets (archived ones too, to name every entry), the names of the plan and loan filters, and the first page for the current filter.
     private async Task ReloadAsync()
     {
         loadError = null;
@@ -174,6 +243,15 @@ else
             buckets = all.ToDictionary(bucket => bucket.Id);
         }
 
+        // A bucket in the address that the owner does not have is dropped (the select could not show it; the Api would answer bucket.not_found).
+        if (filter.KnownBucketOnly(buckets) is var known && known != filter)
+        {
+            filter = known;
+            Navigation.NavigateTo(filter.Href, replace: true);
+        }
+
+        await RefreshChipsAsync();
+
         if (filter.PeriodError is not null)
         {
             rows = [];
@@ -181,6 +259,37 @@ else
         }
 
         await LoadPageAsync();
+    }
+
+    // A plan or loan filter is named as the Plans and Loans screens name it; a generic name stands in when that read fails.
+    private async Task RefreshChipsAsync()
+    {
+        if (filter.PlanId is not { } planId)
+        {
+            chipPlanId = null;
+            planChip = null;
+        }
+        else if (chipPlanId != planId)
+        {
+            var found = await Plans.GetAsync(planId, CancellationToken.None);
+            // Remembered only when read, so a failed read is tried again on the next load.
+            chipPlanId = found.Value is null ? null : planId;
+            var row = found.Value is { } detail ? PlanRow.FromDetail(detail, buckets!.GetValueOrDefault(detail.BucketId)) : null;
+            planChip = JournalFilterChips.PlanChip(row, L, CultureInfo.CurrentCulture);
+        }
+
+        if (filter.LoanId is not { } loanId)
+        {
+            chipLoanId = null;
+            loanChip = null;
+        }
+        else if (chipLoanId != loanId)
+        {
+            var listed = await Loans.ListAsync(includeClosed: true, CancellationToken.None);
+            var found = listed.Value?.FirstOrDefault(loan => loan.Id == loanId);
+            chipLoanId = found is null ? null : loanId;
+            loanChip = JournalFilterChips.LoanChip(found is null ? null : new LoanRow(found, buckets!), L, CultureInfo.CurrentCulture);
+        }
     }
 
     private async Task LoadPageAsync()
@@ -205,11 +314,19 @@ else
         loadingMore = false;
     }
 
-    private Task BucketChangedAsync(Guid? bucketId)
+    // The address follows the bucket, plan and loan filters (replacing the history entry, so Back leaves the page).
+    private Task FilterChangedAsync(JournalFilter changed)
     {
-        filter = filter with { BucketId = bucketId };
+        filter = changed;
+        Navigation.NavigateTo(filter.Href, replace: true);
         return ReloadAsync();
     }
+
+    private Task BucketChangedAsync(Guid? bucketId) => FilterChangedAsync(filter with { BucketId = bucketId });
+
+    private Task RemovePlanAsync() => FilterChangedAsync(filter with { PlanId = null });
+
+    private Task RemoveLoanAsync() => FilterChangedAsync(filter with { LoanId = null });
 
     private Task FromChangedAsync(DateTime? date)
     {
@@ -223,11 +340,7 @@ else
         return ReloadAsync();
     }
 
-    private Task ClearFiltersAsync()
-    {
-        filter = JournalFilter.None;
-        return ReloadAsync();
-    }
+    private Task ClearFiltersAsync() => FilterChangedAsync(JournalFilter.None);
 
     private static DateTime? ToDateTime(DateOnly? date) => date?.ToDateTime(TimeOnly.MinValue);
 
@@ -244,7 +357,7 @@ else
     {
         // The layout shows pages only with saved settings.
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
-        var parameters = new DialogParameters<ReverseEntryDialog> { { dialog => dialog.Form, new ReversalForm(row.Entry.Id, today) } };
+        var parameters = new DialogParameters<ReverseEntryDialog> { { dialog => dialog.Form, row.NewReversalForm(today) } };
         var reference = await Dialogs.ShowAsync<ReverseEntryDialog>(row.ReversalTitle(L, CultureInfo.CurrentCulture), parameters, Options);
         if (await reference.Result is { Canceled: false })
         {

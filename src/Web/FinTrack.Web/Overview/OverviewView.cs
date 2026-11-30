@@ -1,7 +1,12 @@
+using System.Globalization;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Web.Api;
+using FinTrack.Web.Buckets;
+using FinTrack.Web.Formatting;
+using FinTrack.Web.Resources;
+using Microsoft.Extensions.Localization;
 
 namespace FinTrack.Web.Overview;
 
@@ -89,4 +94,78 @@ public sealed record OverviewCard(BucketSummaryDto Bucket)
 
     /// <summary>The resource key of the figure's label.</summary>
     public string AmountLabelKey => Bucket.Kind == BucketKind.Investment ? InvestedKey : AvailableKey;
+
+    private bool IsUserBucket => Bucket.SystemRole == BucketSystemRole.None;
+
+    /// <summary>The limit in force, or <c>null</c> without one; an <c>Unallocated</c> card never shows one.</summary>
+    public Money? Limit => IsUserBucket ? Bucket.Limit : null;
+
+    /// <summary>Whether the card shows progress to a limit.</summary>
+    public bool ShowLimit => Limit is not null;
+
+    /// <summary>Whether the goal is reached: the Api's <c>limitReached</c>, never read off the bar.</summary>
+    public bool GoalReached => ShowLimit && Bucket.LimitReached;
+
+    /// <summary>
+    /// The bar's fill, for display only: what is saved (<c>NetContributed</c>) over the limit, rounded down to a whole percent and held
+    /// between 0 and 100, so a bucket just under its limit never looks full.
+    /// </summary>
+    public int LimitPercent =>
+        Limit is { } limit && limit.Amount > 0m
+            ? (int)Math.Clamp(Math.Floor(Bucket.NetContributed.Amount / limit.Amount * 100m), 0m, 100m)
+            : 0;
+
+    /// <summary>"250,00 PLN of 1000,00 PLN": what is saved towards the limit; also the bar's <c>aria-valuetext</c>.</summary>
+    public string LimitProgressText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        return Limit is { } limit
+            ? localizer["Overview.Limit.Progress", MoneyFormatter.Format(Bucket.NetContributed, culture), MoneyFormatter.Format(limit, culture)]
+            : string.Empty;
+    }
+
+    /// <summary>What the bucket's plans ask for now (the Api's figure).</summary>
+    public Money DueByPlans => Bucket.DueByPlans;
+
+    /// <summary>Whether plans ask for anything now.</summary>
+    public bool ShowDueByPlans => IsUserBucket && Bucket.DueByPlans.Amount > 0m;
+
+    /// <summary>"Due by plans: X".</summary>
+    public string DueByPlansText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        return localizer["Overview.DueByPlans", MoneyFormatter.Format(Bucket.DueByPlans, culture)];
+    }
+
+    /// <summary>The part of <see cref="DueByPlans"/> from months before the current one (the Api's figure).</summary>
+    public Money Shortfall => Bucket.Shortfall;
+
+    /// <summary>Whether the plans have a shortfall.</summary>
+    public bool ShowShortfall => IsUserBucket && Bucket.Shortfall.Amount > 0m;
+
+    /// <summary>Whether money is lent out: at least one open loan.</summary>
+    public bool ShowLentOut => IsUserBucket && Bucket.OpenLoans > 0;
+
+    /// <summary>The accessible name of the "View loans" link: whose loans (the bucket).</summary>
+    public string LentOutLinkLabel(IStringLocalizer<SharedResource> localizer)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        return localizer["Overview.LentOut.LinkNamed", BucketNames.Display(Bucket.Name, Bucket.Currency, localizer)];
+    }
+
+    /// <summary>"Lent out: X in 3 loans" (one template for a single loan).</summary>
+    public string LentOutText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        var lent = MoneyFormatter.Format(Bucket.OutstandingPrincipal, culture);
+        return Bucket.OpenLoans == 1
+            ? localizer["Overview.LentOut.One", lent]
+            : localizer["Overview.LentOut.Many", lent, Bucket.OpenLoans.ToString(culture)];
+    }
+
+    /// <summary>Whether the card has anything under its figure.</summary>
+    public bool HasExtras => ShowLimit || ShowDueByPlans || ShowShortfall || ShowLentOut;
 }

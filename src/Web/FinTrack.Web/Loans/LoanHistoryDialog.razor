@@ -2,6 +2,7 @@
    journal's loanId filter. Read only: entries are reversed from the Journal. *@
 @using FinTrack.Budget.Contracts.V1.Buckets
 @inject LoansClient Loans
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 <MudDialog>
@@ -33,6 +34,7 @@
         }
     </DialogContent>
     <DialogActions>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.ReceiptLong" OnClick="OpenInJournal">@L["Loans.OpenInJournal"]</MudButton>
         <MudButton Variant="Variant.Text" OnClick="Close">@L["Common.Close"]</MudButton>
     </DialogActions>
 </MudDialog>
@@ -66,4 +68,10 @@
     }
 
     private void Close() => Dialog.Close();
+
+    private void OpenInJournal()
+    {
+        Navigation.NavigateTo(LoanRow.JournalHrefFor(LoanId));
+        Dialog.Close();
+    }
 }

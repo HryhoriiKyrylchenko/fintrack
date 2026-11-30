@@ -262,3 +262,46 @@ h1:focus {
     font-size: var(--mud-typography-h6-size);
     background-color: var(--mud-palette-background-gray);
 }
+
+/* Needs attention (plan 1b step 16): one item per line, with room to tap its actions (DESIGN 10: 44 px). */
+.fintrack-attention-item {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.fintrack-attention-item:last-child {
+    border-bottom: 0;
+}
+
+.fintrack-attention-actions .mud-button-root,
+.fintrack-touch-target.mud-button-root {
+    min-height: 44px;
+}
+
+/* A reversed definition has no amount to strike, so its line is struck instead (next to its "Reversed" label). */
+.fintrack-struck {
+    text-decoration: line-through;
+}
+
+/* A removable plan or loan filter on the Journal: the name wraps (it can be long) and the close button stays visible at 360 px. */
+.fintrack-filter-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    padding: 4px 4px 4px 12px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: 16px;
+}
+
+.fintrack-filter-chip__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fintrack-filter-chip .mud-icon-button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+}

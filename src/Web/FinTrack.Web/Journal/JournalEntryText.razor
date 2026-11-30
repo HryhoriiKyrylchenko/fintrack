@@ -1,4 +1,4 @@
-@* What an entry is: its type, the "Reversed" label (with an icon, never colour alone), the buckets, note and tags. *@
+@* What an entry is: its type, the "Reversed" and "No money moved" labels (with an icon, never colour alone), its line, a plan link, note and tags. *@
 @inject IStringLocalizer<SharedResource> L
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
@@ -7,8 +7,16 @@
     {
         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Undo">@L["Journal.Reversed"]</MudChip>
     }
+    @if (Row.IsDefinition)
+    {
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.MoneyOff">@L["Journal.NoMoneyMoved"]</MudChip>
+    }
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@Row.Describe(L, CultureInfo.CurrentCulture)</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="@(Row.IsLineStruck ? "fintrack-struck" : null)">@Row.Describe(L, CultureInfo.CurrentCulture)</MudText>
+@if (Row.PlanHref is { } planHref)
+{
+    <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small" Href="@planHref" aria-label="@Row.PlanLinkLabel(L, CultureInfo.CurrentCulture)" StartIcon="@Icons.Material.Outlined.EventRepeat" Class="fintrack-touch-target">@L["Journal.TowardsPlan"]</MudButton>
+}
 @if (Row.Entry.Note is { } note)
 {
     <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-note">@note</MudText>

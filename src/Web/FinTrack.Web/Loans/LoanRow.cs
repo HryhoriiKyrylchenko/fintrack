@@ -35,6 +35,18 @@ public sealed class LoanRow(LoanDto loan, IReadOnlyDictionary<Guid, BucketDto> b
     /// <summary>Whether the repaid amount is below what the plan expected by now (the Api's figure, which includes the current month).</summary>
     public bool IsBehind => Loan.RepaymentPlan is { } plan && plan.Behind.Amount > 0m;
 
+    /// <summary>The Journal filtered to this loan.</summary>
+    public string JournalHref => JournalHrefFor(Loan.Id);
+
+    /// <summary>The Journal filtered to the loan <paramref name="loanId"/>.</summary>
+    public static string JournalHrefFor(Guid loanId) => (JournalFilter.None with { LoanId = loanId }).Href;
+
+    /// <summary>The "Add entry" form for a repayment of this loan.</summary>
+    public string RepayHref => RepayHrefFor(Loan.Id);
+
+    /// <summary>The "Add entry" form for a repayment of the loan <paramref name="loanId"/>.</summary>
+    public static string RepayHrefFor(Guid loanId) => $"entries/new?kind=repay&loan={loanId:D}";
+
     /// <summary>The loans in the order the screen shows them: open ones first, then closed ones, each in the Api's order (oldest borrow first).</summary>
     public static IReadOnlyList<LoanRow> Order(IReadOnlyList<LoanDto> loans, IReadOnlyDictionary<Guid, BucketDto> buckets)
     {
