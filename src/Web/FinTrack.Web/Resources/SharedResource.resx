@@ -1714,4 +1714,130 @@
   <data name="Entries.ChangeLimit" xml:space="preserve">
     <value>Change the limit</value>
   </data>
+  <data name="Overview.Limit.Caption" xml:space="preserve">
+    <value>Saved towards the limit</value>
+  </data>
+  <data name="Overview.Limit.Progress" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Overview.DueByPlans" xml:space="preserve">
+    <value>Due by plans: {0}</value>
+  </data>
+  <data name="Overview.LentOut.One" xml:space="preserve">
+    <value>Lent out: {0} in 1 loan</value>
+  </data>
+  <data name="Overview.LentOut.Many" xml:space="preserve">
+    <value>Lent out: {0} in {1} loans</value>
+  </data>
+  <data name="Overview.LentOut.Link" xml:space="preserve">
+    <value>View loans</value>
+  </data>
+  <data name="Overview.Attention.Title" xml:space="preserve">
+    <value>Needs attention</value>
+  </data>
+  <data name="Overview.Attention.PlanShortfall" xml:space="preserve">
+    <value>{0}: shortfall of {1} since {2}</value>
+  </data>
+  <data name="Overview.Attention.RepaymentBehind" xml:space="preserve">
+    <value>{0}: {1} overdue from months before this one, since {2}</value>
+  </data>
+  <data name="Overview.Attention.LimitReached" xml:space="preserve">
+    <value>{0}: goal reached, at its limit of {1} since {2}; consider ending the plan</value>
+  </data>
+  <data name="Overview.Attention.OpenPlan" xml:space="preserve">
+    <value>Open plan</value>
+  </data>
+  <data name="Overview.Attention.OpenLoans" xml:space="preserve">
+    <value>Open loans</value>
+  </data>
+  <data name="Overview.Attention.Fallback.Plan" xml:space="preserve">
+    <value>A plan of {0}</value>
+  </data>
+  <data name="Overview.Attention.Fallback.Loan" xml:space="preserve">
+    <value>A loan from {0}</value>
+  </data>
+  <data name="Overview.Attention.Partial" xml:space="preserve">
+    <value>Some plan and loan details could not be loaded, so those items are named by their bucket only. Reload the page to try again.</value>
+  </data>
+  <data name="Journal.NoMoneyMoved" xml:space="preserve">
+    <value>No money moved</value>
+  </data>
+  <data name="Journal.Line.PlanCreated" xml:space="preserve">
+    <value>{0}: {1} a month, {2}</value>
+  </data>
+  <data name="Journal.Line.PlanAmountChanged" xml:space="preserve">
+    <value>{0}: {1} a month from {2}</value>
+  </data>
+  <data name="Journal.Line.PlanEnd" xml:space="preserve">
+    <value>{0}: last month {1}</value>
+  </data>
+  <data name="Journal.Line.PlanNoEnd" xml:space="preserve">
+    <value>{0}: no end</value>
+  </data>
+  <data name="Journal.Line.Pause" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Journal.Line.ShortfallWaived" xml:space="preserve">
+    <value>{0}: {1} of the shortfall written off</value>
+  </data>
+  <data name="Journal.Line.LimitSet" xml:space="preserve">
+    <value>{0}: limit {1}</value>
+  </data>
+  <data name="Journal.Line.LimitRemoved" xml:space="preserve">
+    <value>{0}: no limit</value>
+  </data>
+  <data name="Journal.Line.RepaymentPlan" xml:space="preserve">
+    <value>Loan from {0}: {1} a month from {2}</value>
+  </data>
+  <data name="Journal.ForLoanFrom" xml:space="preserve">
+    <value>for the loan from {0}</value>
+  </data>
+  <data name="Journal.TowardsPlan" xml:space="preserve">
+    <value>Towards a plan</value>
+  </data>
+  <data name="Journal.ReverseDefinitionTitle" xml:space="preserve">
+    <value>Reverse {0} of {1}: {2}?</value>
+  </data>
+  <data name="Journal.ReverseDefinitionText" xml:space="preserve">
+    <value>The entry will count as if it never happened, on its original date. No money moves. A reversal that would change a month before the current one is refused. A reversal cannot be undone; to enter it again, add a new entry.</value>
+  </data>
+  <data name="Journal.Filter.PlanChip" xml:space="preserve">
+    <value>Plan: {0}</value>
+  </data>
+  <data name="Journal.Filter.LoanChip" xml:space="preserve">
+    <value>Loan: {0}</value>
+  </data>
+  <data name="Journal.Filter.PlanGeneric" xml:space="preserve">
+    <value>Selected plan</value>
+  </data>
+  <data name="Journal.Filter.LoanGeneric" xml:space="preserve">
+    <value>Selected loan</value>
+  </data>
+  <data name="Journal.Filter.ShowDefinitions" xml:space="preserve">
+    <value>Show plan, limit and repayment-plan changes</value>
+  </data>
+  <data name="Journal.AllHidden.Title" xml:space="preserve">
+    <value>Nothing to show yet</value>
+  </data>
+  <data name="Journal.AllHidden.More" xml:space="preserve">
+    <value>Every entry loaded so far is a plan, limit or repayment-plan change, and they are hidden. Choose Load more to look further back, or turn the switch on.</value>
+  </data>
+  <data name="Journal.AllHidden.NoMore" xml:space="preserve">
+    <value>Every entry is a plan, limit or repayment-plan change, and they are hidden. Turn the switch on to see them.</value>
+  </data>
+  <data name="Plans.ShowInJournal" xml:space="preserve">
+    <value>Show in the Journal</value>
+  </data>
+  <data name="Loans.OpenInJournal" xml:space="preserve">
+    <value>Open in the Journal</value>
+  </data>
+  <data name="Journal.Filter.Remove" xml:space="preserve">
+    <value>Remove the filter {0}</value>
+  </data>
+  <data name="Journal.TowardsPlanNamed" xml:space="preserve">
+    <value>Open the plan this entry counts towards: {0}, {1}</value>
+  </data>
+  <data name="Overview.LentOut.LinkNamed" xml:space="preserve">
+    <value>View the loans from {0}</value>
+  </data>
 </root>

@@ -1,12 +1,15 @@
 using System.Globalization;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
+using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Web.Api;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Entries;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Plans;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
 
@@ -76,6 +79,7 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
             JournalEntryType.Reversal => Entry.ReversedEntryId is { } cancelled && loaded.TryGetValue(cancelled, out var reversed)
                 ? localizer["Journal.Cancels", localizer[ArticleKeyOf(reversed.Type)], reversed.OccurredOn.ToString("d", culture), new JournalRow(reversed, buckets, loaded).Place(localizer)]
                 : localizer["Journal.CancelsEarlier"],
+            _ when IsDefinition => DefinitionLine(localizer, culture),
             _ => Name(Entry.BucketId, localizer),
         };
     }
@@ -87,9 +91,60 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
         ArgumentNullException.ThrowIfNull(culture);
 
         var date = Entry.OccurredOn.ToString("d", culture);
+        var article = localizer[ArticleKeyOf(Entry.Type)];
+
+        // A definition has no money that moved; its line carries its values. Never format an amount the entry does not have.
+        if (IsDefinition || (Entry.Type == JournalEntryType.Transfer ? Entry.FromAmount is null : Entry.Amount is null))
+        {
+            return localizer["Journal.ReverseDefinitionTitle", article, date, Describe(localizer, culture)];
+        }
+
         return Entry.Type == JournalEntryType.Transfer
             ? localizer["Journal.ReverseTransferTitle", MoneyFormatter.Format(Entry.FromAmount!, culture), Name(Entry.FromBucketId, localizer), Name(Entry.ToBucketId, localizer), date]
-            : localizer["Journal.ReverseTitle", localizer[ArticleKeyOf(Entry.Type)], MoneyFormatter.Format(Entry.Amount!, culture), Place(localizer), date];
+            : localizer["Journal.ReverseTitle", article, MoneyFormatter.Format(Entry.Amount!, culture), Place(localizer), date];
+    }
+
+    /// <summary>
+    /// Whether the entry is a definition (plan, limit or repayment plan): it moves no money, so the Amount column stays empty, a
+    /// "No money moved" label shows and its values are in its line.
+    /// </summary>
+    public bool IsDefinition => IsDefinitionType(Entry.Type);
+
+    /// <summary>Whether this is a reversal of a definition entry that is among the loaded entries (the kind switch hides it with its definition).</summary>
+    public bool CancelsLoadedDefinition => IsReversal && Entry.ReversedEntryId is { } id && loaded.TryGetValue(id, out var cancelled) && IsDefinitionType(cancelled.Type);
+
+    /// <summary>Whether the line is struck through: a reversed definition has no amount to strike.</summary>
+    public bool IsLineStruck => IsReversed && IsDefinition;
+
+    /// <summary>The route of the plan a deposit or transfer counts towards, or <c>null</c>.</summary>
+    public string? PlanHref => Entry.Type is JournalEntryType.Deposit or JournalEntryType.Transfer && Entry.PlanId is { } plan ? $"plans/{plan:D}" : null;
+
+    /// <summary>The reversal dialog's form for this entry, dated <paramref name="today"/>.</summary>
+    public ReversalForm NewReversalForm(DateOnly today) => new(Entry.Id, today, IsDefinition);
+
+    /// <summary>Whether entries of <paramref name="type"/> are definitions (no money moves).</summary>
+    public static bool IsDefinitionType(JournalEntryType type) => type is
+        JournalEntryType.PlanCreated or JournalEntryType.PlanAmountChanged or JournalEntryType.PlanEndChanged
+        or JournalEntryType.PlanPaused or JournalEntryType.PlanPauseChanged or JournalEntryType.ShortfallWaived
+        or JournalEntryType.LimitChanged or JournalEntryType.RepaymentPlanChanged;
+
+    /// <summary>The rows to show: all of them, or without the definitions when the switch is off; the order is kept.</summary>
+    public static IReadOnlyList<JournalRow> Visible(IReadOnlyList<JournalRow> rows, bool showDefinitions)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return showDefinitions ? rows : [.. rows.Where(row => !row.IsDefinition && !row.CancelsLoadedDefinition)];
+    }
+
+    /// <summary>Whether there are rows but the switch hides every one of them.</summary>
+    public static bool AllHidden(IReadOnlyList<JournalRow> rows, bool showDefinitions) =>
+        rows.Count > 0 && Visible(rows, showDefinitions).Count == 0;
+
+    /// <summary>The accessible name of the "Towards a plan" link: which entry it belongs to (its date and line).</summary>
+    public string PlanLinkLabel(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        return localizer["Journal.TowardsPlanNamed", Entry.OccurredOn.ToString("d", culture), Describe(localizer, culture)];
     }
 
     /// <summary>The resource key of a type's name.</summary>
@@ -105,8 +160,40 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
         JournalEntryType.Spend => localizer["Journal.FromBucket", Name(Entry.BucketId, localizer)],
         JournalEntryType.Transfer => localizer["Journal.FromTo", Name(Entry.FromBucketId, localizer), Name(Entry.ToBucketId, localizer)],
         JournalEntryType.Borrow or JournalEntryType.Repayment => localizer["Journal.FromTo", Side(Entry.FromBucketId, localizer), Side(Entry.ToBucketId, localizer)],
+        JournalEntryType.RepaymentPlanChanged => localizer["Journal.ForLoanFrom", Name(Entry.BucketId, localizer)],
         _ => localizer["Journal.InBucket", Name(Entry.BucketId, localizer)],
     };
+
+    // One template per definition type; a missing value (never sent by the Api) leaves just the bucket.
+    private string DefinitionLine(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        var bucket = Name(Entry.BucketId, localizer);
+        string Format(Money? amount) => MoneyFormatter.Format(amount!, culture);
+
+        return Entry switch
+        {
+            { Type: JournalEntryType.PlanCreated, Amount: not null, FromMonth: { } from } =>
+                localizer["Journal.Line.PlanCreated", bucket, Format(Entry.Amount), Months(from, Entry.ToMonth, localizer, culture)],
+            { Type: JournalEntryType.PlanAmountChanged, Amount: not null, FromMonth: { } from } =>
+                localizer["Journal.Line.PlanAmountChanged", bucket, Format(Entry.Amount), MonthText.Format(from, culture)],
+            { Type: JournalEntryType.PlanEndChanged, ToMonth: { } to } => localizer["Journal.Line.PlanEnd", bucket, MonthText.Format(to, culture)],
+            { Type: JournalEntryType.PlanEndChanged } => localizer["Journal.Line.PlanNoEnd", bucket],
+            { Type: JournalEntryType.PlanPaused or JournalEntryType.PlanPauseChanged, FromMonth: { } from, PauseMode: { } mode } =>
+                localizer["Journal.Line.Pause", bucket, PlanPauses.Describe(new PlanPauseDto(Entry.PauseId ?? Guid.Empty, from, Entry.ToMonth, mode), localizer, culture)],
+            { Type: JournalEntryType.ShortfallWaived, Amount: not null } => localizer["Journal.Line.ShortfallWaived", bucket, Format(Entry.Amount)],
+            { Type: JournalEntryType.LimitChanged, Limit: not null } => localizer["Journal.Line.LimitSet", bucket, Format(Entry.Limit)],
+            { Type: JournalEntryType.LimitChanged } => localizer["Journal.Line.LimitRemoved", bucket],
+            { Type: JournalEntryType.RepaymentPlanChanged, Amount: not null, FromMonth: { } from } =>
+                localizer["Journal.Line.RepaymentPlan", bucket, Format(Entry.Amount), MonthText.Format(from, culture)],
+            _ => bucket,
+        };
+    }
+
+    // The months a plan accrues in, in the words of the Plans screen.
+    private static string Months(YearMonth from, YearMonth? to, IStringLocalizer<SharedResource> localizer, CultureInfo culture) =>
+        to is { } last
+            ? localizer["Plans.Months", MonthText.Format(from, culture), MonthText.Format(last, culture)]
+            : localizer["Plans.Months.NoEnd", MonthText.Format(from, culture)];
 
     // A side of a borrow or a repayment: a bucket, or outside the app when the Api names none (plan 1b B18).
     private string Side(Guid? bucketId, IStringLocalizer<SharedResource> localizer) =>
@@ -121,12 +208,13 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
             : localizer["Journal.UnknownBucket"];
 }
 
-/// <summary>The Journal screen's filters (plan 1a step 17): a bucket and a period, each optional; a loan for its history (plan 1b step 7).</summary>
+/// <summary>The Journal screen's filters (plan 1a step 17): a bucket and a period, each optional; a loan for its history (plan 1b step 7) and a plan (step 16).</summary>
 /// <param name="BucketId">Only entries that touch this bucket.</param>
 /// <param name="From">Only entries on or after this day.</param>
 /// <param name="To">Only entries on or before this day.</param>
 /// <param name="LoanId">Only the loan's borrow, its repayments and reversals of them.</param>
-public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To, Guid? LoanId = null)
+/// <param name="PlanId">Only the plan's entries and the contributions linked to it.</param>
+public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To, Guid? LoanId = null, Guid? PlanId = null)
 {
     /// <summary>The period ends before it starts.</summary>
     public const string PeriodInvalid = "input.period_invalid";
@@ -135,10 +223,55 @@ public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To,
     public static JournalFilter None { get; } = new(null, null, null);
 
     /// <summary>Whether any filter is set.</summary>
-    public bool IsActive => BucketId is not null || From is not null || To is not null || LoanId is not null;
+    public bool IsActive => BucketId is not null || From is not null || To is not null || LoanId is not null || PlanId is not null;
 
     /// <summary>Why the period cannot be asked for, or <c>null</c>.</summary>
     public ErrorInfo? PeriodError => From is { } from && To is { } to && from > to ? ErrorInfo.From(AppError.Validation(PeriodInvalid)) : null;
+
+    /// <summary>The route of the Journal with this filter's bucket, plan and loan in the address (the period is not part of it).</summary>
+    public string Href
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (BucketId is { } bucketId)
+            {
+                parts.Add($"bucketId={bucketId:D}");
+            }
+
+            if (PlanId is { } planId)
+            {
+                parts.Add($"planId={planId:D}");
+            }
+
+            if (LoanId is { } loanId)
+            {
+                parts.Add($"loanId={loanId:D}");
+            }
+
+            return parts.Count == 0 ? "journal" : "journal?" + string.Join('&', parts);
+        }
+    }
+
+    /// <summary>The filter an address asks for: ids that are not ids are left out.</summary>
+    public static JournalFilter FromQuery(string? bucketId, string? planId, string? loanId) =>
+        new(ParseId(bucketId), null, null, ParseId(loanId), ParseId(planId));
+
+    /// <summary>Whether <paramref name="other"/> has the same bucket, plan and loan (what the address holds), whatever its period.</summary>
+    public bool HasSameLinksAs(JournalFilter other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return BucketId == other.BucketId && PlanId == other.PlanId && LoanId == other.LoanId;
+    }
+
+    /// <summary>The filter without its bucket when the owner has no such bucket (archived ones count as theirs).</summary>
+    public JournalFilter KnownBucketOnly(IReadOnlyDictionary<Guid, BucketDto> buckets)
+    {
+        ArgumentNullException.ThrowIfNull(buckets);
+        return BucketId is { } id && !buckets.ContainsKey(id) ? this with { BucketId = null } : this;
+    }
+
+    private static Guid? ParseId(string? text) => Guid.TryParse(text, out var id) ? id : null;
 }
 
 /// <summary>
@@ -147,8 +280,15 @@ public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To,
 /// </summary>
 /// <param name="reversedEntryId">The entry to cancel.</param>
 /// <param name="today">Today in the owner's time zone.</param>
-public sealed class ReversalForm(Guid reversedEntryId, DateOnly today)
+/// <param name="isDefinition">Whether the entry is a plan, limit or repayment-plan entry that moves no money: the dialog says so.</param>
+public sealed class ReversalForm(Guid reversedEntryId, DateOnly today, bool isDefinition = false)
 {
+    /// <summary>Whether the entry moves no money (a plan, limit or repayment-plan entry).</summary>
+    public bool IsDefinition { get; } = isDefinition;
+
+    /// <summary>The resource key of the dialog's text: for a definition it says that no money moves.</summary>
+    public string TextKey => IsDefinition ? "Journal.ReverseDefinitionText" : "Journal.ReverseText";
+
     /// <summary>The reversal's ID; the same for every submit of this dialog.</summary>
     public Guid Id { get; } = Guid.CreateVersion7();
 
@@ -191,6 +331,11 @@ public sealed class JournalClient(ApiClient api)
         if (filter.LoanId is { } loanId)
         {
             parts.Add($"loanId={loanId:D}");
+        }
+
+        if (filter.PlanId is { } planId)
+        {
+            parts.Add($"planId={planId:D}");
         }
 
         if (filter.From is { } from)

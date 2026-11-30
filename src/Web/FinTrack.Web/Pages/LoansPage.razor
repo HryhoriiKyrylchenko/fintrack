@@ -192,7 +192,7 @@ else
         ? L["Loans.BorrowedAndClosed", row.Loan.BorrowedOn.ToString("d", CultureInfo.CurrentCulture), closedOn.ToString("d", CultureInfo.CurrentCulture)]
         : L["Loans.Borrowed", row.Loan.BorrowedOn.ToString("d", CultureInfo.CurrentCulture)];
 
-    private static string RepayHref(LoanRow row) => $"entries/new?kind=repay&loan={row.Loan.Id:D}";
+    private static string RepayHref(LoanRow row) => row.RepayHref;
 
     private static string Money(Money money) => MoneyFormatter.Format(money, CultureInfo.CurrentCulture);
 

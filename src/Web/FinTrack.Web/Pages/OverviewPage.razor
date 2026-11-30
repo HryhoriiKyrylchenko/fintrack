@@ -1,6 +1,8 @@
 @page "/"
-@using FinTrack.Web.Buckets
 @inject OverviewClient Api
+@inject PlansClient Plans
+@inject LoansClient Loans
+@inject BucketsClient Buckets
 @inject IStringLocalizer<SharedResource> L
 
 @* The start page (DESIGN 8, plan 1a step 15): where the owner's money stands. Every figure is the Api's
@@ -81,6 +83,8 @@ else
         </MudCardContent>
     </MudCard>
 
+    <AttentionSection List="attention" />
+
     <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">@L["Overview.Buckets"]</MudText>
     <MudGrid Spacing="2">
         @foreach (var card in view.Cards)
@@ -91,6 +95,7 @@ else
                         <MudText Typo="Typo.subtitle1" HtmlTag="h3">@BucketNames.Display(card.Bucket.Name, card.Bucket.Currency, L)</MudText>
                         <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-2">@L[card.AmountLabelKey]</MudText>
                         <p><Amount Value="card.Amount" Class="fintrack-card-figure" /></p>
+                        <OverviewCardExtras Card="card" />
                     </MudCardContent>
                 </MudCard>
             </MudItem>
@@ -100,17 +105,26 @@ else
 
 @code {
     private OverviewView? view;
+    private AttentionList attention = AttentionList.From([], [], null, null, null);
     private ErrorInfo? loadError;
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
+    // The overview and what names its "needs attention" items are read together; when one of those fails the overview still shows.
     private async Task LoadAsync()
     {
         view = null;
         loadError = null;
-        var result = await Api.GetAsync(CancellationToken.None);
+        var overviewRead = Api.GetAsync(CancellationToken.None);
+        var plansRead = Plans.ListAsync(includeEnded: false, CancellationToken.None);
+        var loansRead = Loans.ListAsync(includeClosed: false, CancellationToken.None);
+        var bucketsRead = Buckets.ListAsync(includeArchived: true, CancellationToken.None);
+        await Task.WhenAll(overviewRead, plansRead, loansRead, bucketsRead);
+
+        var result = await overviewRead;
         if (result.Value is { } overview)
         {
+            attention = AttentionList.From(overview.Attention, overview.Buckets, (await plansRead).Value, (await loansRead).Value, (await bucketsRead).Value);
             view = OverviewView.From(overview);
         }
         else

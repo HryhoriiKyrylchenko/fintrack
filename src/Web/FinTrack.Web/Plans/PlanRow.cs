@@ -4,6 +4,7 @@ using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Time;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Journal;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
 
@@ -46,7 +47,13 @@ public sealed class PlanRow(PlanDto plan, BucketDto? bucket)
     public bool CanContribute => !IsEnded || HasShortfall;
 
     /// <summary>The "Add entry" form for a deposit into the plan's bucket that pays this plan; the amount is left for the owner.</summary>
-    public string ContributeHref => $"entries/new?kind=deposit&bucket={Plan.BucketId:D}&plan={Plan.Id:D}";
+    public string ContributeHref => ContributeHrefFor(Plan.BucketId, Plan.Id);
+
+    /// <summary>The "Add entry" form for a deposit into <paramref name="bucketId"/> that pays the plan <paramref name="planId"/>.</summary>
+    public static string ContributeHrefFor(Guid bucketId, Guid planId) => $"entries/new?kind=deposit&bucket={bucketId:D}&plan={planId:D}";
+
+    /// <summary>The Journal filtered to this plan.</summary>
+    public string JournalHref => (JournalFilter.None with { PlanId = Plan.Id }).Href;
 
     /// <summary>Whether something was paid beyond what accrued so far.</summary>
     public bool HasPrepaid => Plan.Prepaid.Amount > 0m;
