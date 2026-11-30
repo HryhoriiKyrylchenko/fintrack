@@ -1,9 +1,11 @@
 using FinTrack.Budget.Application;
+using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Loans;
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Settings;
+using FinTrack.Budget.Contracts.V1.Allocations;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
@@ -67,6 +69,8 @@ public static class BudgetServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ChangePlanPause>, ChangePlanPauseValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<WaiveShortfall>, WaiveShortfallValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<GetJournal>, GetJournalValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<PreviewAllocation>, PreviewAllocationValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<AllocatePayment>, AllocatePaymentValidator>());
 
         return services;
     }

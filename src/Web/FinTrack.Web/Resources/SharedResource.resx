@@ -304,6 +304,12 @@
   <data name="Error.bucket.limit_exceeded.WithParams" xml:space="preserve">
     <value>This would take the bucket above its limit on {date}. Raise the limit first, or add less.</value>
   </data>
+  <data name="Error.allocation.sum_mismatch" xml:space="preserve">
+    <value>The lines do not add up to the payment. Add a line for the rest, or change the amounts.</value>
+  </data>
+  <data name="Error.allocation.duplicate_line" xml:space="preserve">
+    <value>The same plan, loan or bucket is named twice. Combine those lines into one.</value>
+  </data>
   <data name="Error.bucket.insufficient_funds.WithParams" xml:space="preserve">
     <value>This would make the bucket's balance negative on {date}. Check the amount and the date, or add the money first.</value>
   </data>

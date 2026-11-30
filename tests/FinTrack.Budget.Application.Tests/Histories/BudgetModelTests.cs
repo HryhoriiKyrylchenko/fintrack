@@ -1,4 +1,5 @@
 using CsCheck;
+using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Loans;
@@ -20,6 +21,8 @@ using GetJournal = FinTrack.Budget.Contracts.V1.Journal.GetJournal;
 using GetLoans = FinTrack.Budget.Contracts.V1.Loans.GetLoans;
 using GetPlan = FinTrack.Budget.Contracts.V1.Plans.GetPlan;
 using GetPlans = FinTrack.Budget.Contracts.V1.Plans.GetPlans;
+using PreviewAllocation = FinTrack.Budget.Contracts.V1.Allocations.PreviewAllocation;
+using PreviewAllocationLine = FinTrack.Budget.Contracts.V1.Allocations.PreviewAllocationLine;
 
 namespace FinTrack.Budget.Application.Tests.Histories;
 
@@ -28,7 +31,7 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// currencies, opening balances, deposits, spends, adjustments up and down (plan 1b step 4), borrows and repayments (step 5), transfers
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
 /// (step 9), pauses, their changes and waivers (step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
-/// loans (step 12), reversals, archiving,
+/// loans (step 12), allocations of new money and from a bucket with their raises (step 17), reversals, archiving,
 /// unarchiving (plan 1b step 2), renaming, backdating, and repeats of earlier commands) run through
 /// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold, and after every
 /// accepted command no entry it wrote left a bucket above the limit of the entry's date (B12). At the
@@ -38,6 +41,10 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// The plan reads of step 13 are checked the same way: the plan list (default, with ended plans, by bucket) and each plan's period table
 /// against the accrual walk and an oldest-first spread of the credit; the overview's limit, due and shortfall figures; the attention
 /// list, rebuilt from those walks, a limit walk day by day and the loans' expected figures, in its order; and the journal's plan filter.
+/// Every allocation (step 17) is previewed first, so invariant 9 is checked on every answer (the same answer twice, the split summing
+/// exactly to the payment, no line above its request, its loan's outstanding principal or its bucket's room); a request the preview
+/// refuses is refused by the command with the same code (their rules are shared); and an accepted allocation's entries are checked
+/// against its lines.
 /// </summary>
 public class BudgetModelTests
 {
@@ -66,6 +73,7 @@ public class BudgetModelTests
         SetBucketLimit,
         RaiseLimitDeposit,
         SetRepaymentPlan,
+        Allocate,
         Reverse,
         Archive,
         Unarchive,
@@ -100,7 +108,8 @@ public class BudgetModelTests
         (3, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause), Gen.Const(Kind.WaiveShortfall))),
         (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))),
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
-        (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))));
+        (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
+        (4, Gen.Const(Kind.Allocate)));
 
     private static readonly Gen<Operation> Operations =
         Gen.Select(
@@ -182,7 +191,14 @@ public class BudgetModelTests
             var buckets = budget.Buckets.ToList();
             var journalBefore = budget.Journal.ToList();
 
+            // Invariant 9 and the rules the preview and the command share (B16): the preview of the very request, before it is sent.
+            var preview = !isRepeat && command is AllocatePayment previewed ? Preview(previewed) : null;
+
             var result = Send(command);
+            if (preview is { IsFailed: true } && command is AllocatePayment refused)
+            {
+                CheckSameRefusal(refused, preview, result);
+            }
 
             if (isRepeat)
             {
@@ -211,6 +227,10 @@ public class BudgetModelTests
                 var written = budget.Journal.Skip(entries).ToList();
                 CheckPastMonthsUnchanged(command, journalBefore, written);
                 CheckWithinLimits(written);
+                if (command is AllocatePayment allocation)
+                {
+                    CheckAllocationWritten(allocation, journalBefore, written);
+                }
             }
 
             return (operation.Kind, result);
@@ -224,6 +244,7 @@ public class BudgetModelTests
         {
             var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan
                 || command is AddDeposit { RaiseLimit: not null }
+                || (command is AllocatePayment allocation && allocation.Lines.Any(line => line.RaiseLimit is not null))
                 || (command is ReverseEntry reverse && journalBefore.Exists(entry => entry.Id == reverse.ReversedEntryId && entry is IDefinitionEntry));
             if (!isDefinitionChange)
             {
@@ -1223,6 +1244,9 @@ public class BudgetModelTests
 
                     return new SetRepaymentPlan(id, scheduled?.Id ?? Guid.CreateVersion7(), Money.From(operation.Units / 100m, scheduleCurrency), scheduleFrom, Today, null, []);
 
+                case Kind.Allocate:
+                    return Allocation(operation, occurredOn, active, all);
+
                 case Kind.Reverse:
                     var journal = budget.Journal;
                     var target = journal.Count == 0 ? Guid.CreateVersion7() : journal[operation.A % journal.Count].Id;
@@ -1250,11 +1274,291 @@ public class BudgetModelTests
                 default:
                     // A repeat of an earlier successful command that has a client ID (CreateBucket or an entry).
                     var repeatable = succeeded.Where(command => command is CreateBucket or IBucketEntryCommand or AddTransfer or AddBorrow or AddRepayment or ReverseEntry
-                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan).ToList();
+                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan or AllocatePayment).ToList();
                     return repeatable.Count == 0
                         ? new CreateBucket(id, "Repeatable", Currency.Pln, Contract.BucketKind.Savings, null)
                         : repeatable[operation.A % repeatable.Count];
             }
+        }
+
+        // An allocation (B16). Usually (Fee 0 to 2) in the currency of an open loan, a running plan or a user's bucket, so lines to
+        // them are common; otherwise any of the three. The source: from outside (Fee 0, and Fee 2 and 3 a third of the time), otherwise
+        // (Fee 1) a savings bucket of the currency that holds money today, Unallocated included, or from outside when none does; Fee 2
+        // and 3 take Unallocated of the currency or (B odd) a user's savings bucket of it, held money or not; Fee 3 sometimes any bucket.
+        // The targets: open loans of the currency not lent by the source, plans that have not ended in active buckets of it, its active
+        // user buckets and its Unallocated, never the source; the first line is usually a loan or a plan when there is one. Fee 3 adds
+        // unknown plans and loans, every loan ever opened, every bucket and Unallocated of another currency, and may repeat a target.
+        // Fee 0 and 1 send what the preview proposes for a payment within the source's money (lines it brings to zero dropped) and the
+        // remainder to Unallocated when it is not a target yet, so they are accepted often; Fee 2 sends the requests as they are
+        // (prepayments, repayments above what is outstanding, lines above a limit); Fee 3 may also miss the sum by a cent either way. A third of
+        // the plan and bucket lines carry a raise to what their bucket holds plus its lines (one per bucket).
+        private AllocatePayment Allocation(Operation operation, DateOnly occurredOn, List<Bucket> active, IReadOnlyList<Bucket> all)
+        {
+            var state = BudgetState.Replay(all, budget.Journal, Today);
+            var running = state.Plans.Where(plan => state.StandingOf(plan).Status != PlanStatus.Ended && active.Exists(bucket => bucket.BucketId == plan.BucketId)).ToList();
+            var open = state.Loans.Where(loan => loan.Status == LoanStatus.Open).ToList();
+            List<Currency> used = [.. open.Select(loan => loan.Principal.Currency), .. running.Select(plan => plan.Currency),
+                .. active.Where(bucket => bucket.SystemRole == BucketSystemRole.None).Select(bucket => bucket.Currency)];
+            var owed = used.Count - active.Count(bucket => bucket.SystemRole == BucketSystemRole.None);
+            var currency = operation.Fee < 3 && owed > 0 && operation.A % 3 != 0 ? used[operation.A % owed]
+                : operation.Fee < 3 && used.Count > 0 ? used[operation.A % used.Count]
+                : Currencies[operation.A % 3];
+            Guid? fromBucket = null;
+            Currency? fromUnallocated = null;
+            if (operation.Fee == 1)
+            {
+                var funded = active.Where(bucket => bucket.Currency == currency && bucket.Kind == BucketKind.Savings && state.BalanceOf(bucket.BucketId).Available.Amount > 0m).ToList();
+                if (funded.Count > 0)
+                {
+                    var picked = funded[operation.B % funded.Count];
+                    (fromBucket, fromUnallocated) = picked.SystemRole == BucketSystemRole.Unallocated && operation.B % 2 == 0 ? ((Guid?)null, (Currency?)currency) : (picked.Id, null);
+                }
+            }
+            else if (operation.Fee >= 2 && operation.B % 3 != 0)
+            {
+                var savings = active.Where(bucket => bucket.Currency == currency && bucket.Kind == BucketKind.Savings && bucket.SystemRole == BucketSystemRole.None).ToList();
+                if (operation.B % 2 == 1 && savings.Count > 0)
+                {
+                    fromBucket = savings[operation.A % savings.Count].Id;
+                }
+                else
+                {
+                    fromUnallocated = currency;
+                }
+
+                if (operation.Fee == 3 && operation.B % 5 == 0 && all.Count > 0)
+                {
+                    (fromBucket, fromUnallocated) = (all[operation.A % all.Count].Id, null);
+                }
+            }
+
+            var source = fromBucket is { } sourceId ? all.First(bucket => bucket.Id == sourceId)
+                : fromUnallocated is { } sourceCurrency ? all.FirstOrDefault(bucket => bucket.SystemRole == BucketSystemRole.Unallocated && bucket.Currency == sourceCurrency)
+                : null;
+            bool IsSource(Guid bucket) => source?.Id == bucket;
+
+            var targets = new List<(Guid? Plan, Guid? Loan, Guid? Bucket, Currency? Unallocated)>();
+            targets.AddRange(open.Where(loan => loan.Principal.Currency == currency && loan.LenderBucketId.Value != fromBucket)
+                .Select(loan => ((Guid?)null, (Guid?)loan.LoanId.Value, (Guid?)null, (Currency?)null)));
+            targets.AddRange(running.Where(plan => plan.Currency == currency && !IsSource(plan.BucketId.Value))
+                .Select(plan => ((Guid?)plan.PlanId.Value, (Guid?)null, (Guid?)null, (Currency?)null)));
+            var preferred = targets.Count;
+            targets.AddRange(active.Where(bucket => bucket.Currency == currency && bucket.SystemRole == BucketSystemRole.None && !IsSource(bucket.Id))
+                .Select(bucket => ((Guid?)null, (Guid?)null, (Guid?)bucket.Id, (Currency?)null)));
+            if (fromUnallocated != currency && !(source is { SystemRole: BucketSystemRole.Unallocated } && source.Currency == currency))
+            {
+                targets.Add((null, null, null, currency));
+            }
+
+            if (targets.Count == 0)
+            {
+                // Nothing to pay from the source (no other bucket of the currency): new money into Unallocated instead.
+                (fromBucket, fromUnallocated, source) = (null, null, null);
+                targets.Add((null, null, null, currency));
+            }
+
+            if (operation.Fee == 3)
+            {
+                targets.Add((Guid.CreateVersion7(), null, null, null));
+                targets.Add((null, Guid.CreateVersion7(), null, null));
+                targets.AddRange(budget.Journal.OfType<Borrow>().Select(borrow => ((Guid?)null, (Guid?)borrow.Id, (Guid?)null, (Currency?)null)));
+                targets.AddRange(all.Select(bucket => ((Guid?)null, (Guid?)null, (Guid?)bucket.Id, (Currency?)null)));
+                targets.Add((null, null, null, Currencies[(operation.A + 1) % 3]));
+            }
+
+            var count = 1 + (int)(operation.OtherUnits % 4);
+            var picks = new List<(Guid? Plan, Guid? Loan, Guid? Bucket, Currency? Unallocated)>();
+            for (var index = 0; index < count; index++)
+            {
+                var target = index == 0 && preferred > 0 && operation.B % 4 != 0 ? targets[operation.B % preferred] : targets[(operation.B + (7 * index)) % targets.Count];
+                if (operation.Fee == 3 || !picks.Contains(target))
+                {
+                    picks.Add(target);
+                }
+            }
+
+            var requested = picks.Select((target, index) => (Target: target, Amount: ((operation.OtherUnits * (index + 1)) % 30_000 + 1) / 100m)).ToList();
+            if (operation.Fee <= 1)
+            {
+                var payment = operation.Units / 100m;
+                if (source is not null && state.BalanceOf(source.BucketId).Available.Amount is var held && held < payment)
+                {
+                    payment = Math.Max(0.01m, held);
+                }
+
+                var proposal = Preview(new PreviewAllocation(
+                    Money.From(payment, currency),
+                    [.. requested.Select(line => new PreviewAllocationLine(Money.From(line.Amount, currency), line.Target.Plan, line.Target.Loan, line.Target.Bucket, line.Target.Unallocated))],
+                    fromBucket,
+                    fromUnallocated));
+                if (proposal.IsSuccess)
+                {
+                    var proposed = requested.Zip(proposal.Value.Lines, (line, dto) => (line.Target, dto.Proposed.Amount)).Where(line => line.Amount > 0m).ToList();
+                    var remainder = proposal.Value.Remainder.Amount;
+                    (Guid?, Guid?, Guid?, Currency?) toUnallocated = (null, null, null, currency);
+                    if (remainder > 0m && targets.Contains(toUnallocated) && !proposed.Exists(line => line.Target == toUnallocated))
+                    {
+                        proposed.Add((toUnallocated, remainder));
+                    }
+
+                    if (proposed.Count > 0)
+                    {
+                        requested = proposed;
+                    }
+                }
+            }
+
+            var raised = new HashSet<Guid>();
+            var lines = requested.Select((line, index) =>
+            {
+                RaiseLimit? raise = null;
+                var bucket = line.Target.Bucket ?? (line.Target.Plan is { } plan ? state.FindPlan(PlanId.From(plan))?.BucketId.Value : null);
+                if (operation.Fee < 3 && (operation.OtherUnits + index) % 3 == 0 && bucket is { } raisedBucket && all.Any(candidate => candidate.Id == raisedBucket && candidate.SystemRole == BucketSystemRole.None)
+                    && raised.Add(raisedBucket))
+                {
+                    var into = requested.Where(other => (other.Target.Bucket ?? (other.Target.Plan is { } otherPlan ? state.FindPlan(PlanId.From(otherPlan))?.BucketId.Value : null)) == raisedBucket).Sum(other => other.Amount);
+                    raise = new RaiseLimit(Derived(operation.IdSeed, (byte)(20 + index)), Money.From(state.BalanceOf(BucketId.From(raisedBucket)).NetContributed.Amount + into, currency));
+                }
+
+                return new AllocationLine(Derived(operation.IdSeed, (byte)(2 + index)), Money.From(line.Amount, currency), line.Target.Plan, line.Target.Loan, line.Target.Bucket, line.Target.Unallocated, raise);
+            }).ToList();
+
+            var sum = lines.Sum(line => line.Amount.Amount);
+            var amount = operation.Fee != 3 ? sum : operation.B % 4 == 0 ? sum + 0.01m : operation.B % 4 == 1 && sum > 0.01m ? sum - 0.01m : sum;
+            return new AllocatePayment(Derived(operation.IdSeed, 1), Money.From(amount, currency), operation.Fee == 0 ? Today : occurredOn, lines, fromBucket, fromUnallocated, null, []);
+        }
+
+        // The preview of the very request a command sends (its lines without raises).
+        private Result<Contracts.V1.Allocations.AllocationPreviewDto> Preview(AllocatePayment command) =>
+            Preview(new PreviewAllocation(
+                command.Amount,
+                [.. command.Lines.Select(line => new PreviewAllocationLine(line.Amount, line.PlanId, line.LoanId, line.BucketId, line.Unallocated))],
+                command.FromBucketId,
+                command.FromUnallocated));
+
+        // The preview of an allocation, with invariant 9 checked on every answer: asked twice, the same answer; the lines and the
+        // remainder sum exactly to the payment; no line above what it asked, a plan line not above the plan's due now, a loan line not above
+        // the loan's outstanding principal, and the lines to a limited bucket not above its room today, the last three computed here
+        // from the journal.
+        private Result<Contracts.V1.Allocations.AllocationPreviewDto> Preview(PreviewAllocation query)
+        {
+            var handler = new PreviewAllocationHandler(new BudgetStateLoader(budget, budget), clock);
+            var answer = handler.Handle(query, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
+            var again = handler.Handle(query, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
+            if (answer.IsFailed)
+            {
+                again.Errors.Select(error => error.Message).ShouldBe(answer.Errors.Select(error => error.Message));
+                return answer;
+            }
+
+            var preview = answer.Value;
+            again.Value.Lines.ShouldBe(preview.Lines);
+            again.Value.Remainder.ShouldBe(preview.Remainder);
+            (preview.Lines.Sum(line => line.Proposed.Amount) + preview.Remainder.Amount).ShouldBe(query.Amount.Amount, "invariant 9: the split does not sum to the payment");
+            preview.Remainder.Amount.ShouldBeGreaterThanOrEqualTo(0m);
+            preview.Lines.ShouldAllBe(line => line.Proposed.Amount >= 0m && line.Proposed.Amount <= line.Requested.Amount);
+
+            var journal = budget.Journal.ToList();
+            var reversed = BudgetState.ReversedEntryIds(journal);
+            var effective = ReplayOrder.Sort(journal.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id))).ToList();
+            foreach (var line in preview.Lines.Where(line => line.LoanId is not null))
+            {
+                var principal = effective.OfType<Borrow>().Single(borrow => borrow.Id == line.LoanId).Principal.Amount;
+                var repaid = effective.OfType<Repayment>().Where(repayment => repayment.LoanId.Value == line.LoanId).Sum(repayment => repayment.Amount.Amount);
+                line.Proposed.Amount.ShouldBeLessThanOrEqualTo(principal - repaid);
+            }
+
+            // A plan line: at most the plan's due now, from the independent walk (accrued through the current month, limit cap
+            // included, minus the linked contributions and the effective waivers), as the plan reads are checked.
+            var planLines = preview.Lines.Where(line => line.PlanId is not null).ToList();
+            if (planLines.Count > 0)
+            {
+                var accruals = Accruals(effective, CurrentMonth);
+                foreach (var line in planLines)
+                {
+                    var planId = PlanId.From(line.PlanId!.Value);
+                    var accrued = accruals.Where(pair => pair.Key.Plan == planId.Value).Sum(pair => pair.Value);
+                    var (contributed, waived) = CreditOf(accruals, effective, planId);
+                    line.Proposed.Amount.ShouldBeLessThanOrEqualTo(Math.Max(0m, accrued - contributed - waived), $"plan line above the due of plan {planId}");
+                }
+            }
+
+            var planBuckets = effective.OfType<PlanCreated>().ToDictionary(created => created.Id, created => created.BucketId);
+            foreach (var group in preview.Lines.Where(line => line.BucketId is not null || line.PlanId is not null)
+                .GroupBy(line => line.BucketId is { } bucket ? BucketId.From(bucket) : planBuckets[line.PlanId!.Value]))
+            {
+                if (LimitOn(effective, group.Key, Today) is { } limit)
+                {
+                    var held = effective.SelectMany(NetChanges).Where(change => change.Bucket == group.Key).Sum(change => change.Change);
+                    group.Sum(line => line.Proposed.Amount).ShouldBeLessThanOrEqualTo(Math.Max(0m, limit - held));
+                }
+            }
+
+            return answer;
+        }
+
+        // The preview and the command share their rules (B16): a request the preview refused for a reason other than the source's
+        // funds (the command leaves those to invariant 1), sent without raises and with lines that sum to the payment, is refused by the
+        // command with the same first code.
+        private static void CheckSameRefusal(AllocatePayment command, Result<Contracts.V1.Allocations.AllocationPreviewDto> preview, Result result)
+        {
+            var code = ((Shared.Kernel.Results.AppError)preview.Errors[0]).Code;
+            if (code == Domain.BudgetErrorCodes.BucketInsufficientFunds || command.Lines.Any(line => line.RaiseLimit is not null)
+                || command.Lines.Sum(line => line.Amount.Amount) != command.Amount.Amount)
+            {
+                return;
+            }
+
+            result.IsFailed.ShouldBeTrue($"the preview refused with {code}, the command was accepted");
+            ((Shared.Kernel.Results.AppError)result.Errors[0]).Code.ShouldBe(code);
+        }
+
+        // The entries an accepted allocation wrote, checked against its lines without the handler's code (B16): one per line in order,
+        // each line's raise right after it; from outside a deposit (linked to a plan line's plan) or a repayment without a source, from a
+        // bucket a transfer of the same amount on both sides without a fee or a repayment from it; every entry with the group and date;
+        // and the lines sum exactly to the payment (invariant 9).
+        private void CheckAllocationWritten(AllocatePayment command, List<JournalEntry> journalBefore, List<JournalEntry> written)
+        {
+            command.Lines.Sum(line => line.Amount.Amount).ShouldBe(command.Amount.Amount);
+            written.Select(entry => entry.Id).ShouldBe(command.Lines.SelectMany(line => line.RaiseLimit is { } raise ? new[] { line.Id, raise.Id } : [line.Id]));
+            written.ShouldAllBe(entry => entry.GroupId == command.GroupId && entry.OccurredOn == command.OccurredOn);
+
+            BucketId UnallocatedOf(Currency currency) => budget.Buckets.Single(bucket => bucket.SystemRole == BucketSystemRole.Unallocated && bucket.Currency == currency).BucketId;
+            BucketId? source = command.FromBucketId is { } from ? BucketId.From(from) : command.FromUnallocated is { } currency ? UnallocatedOf(currency) : null;
+            var index = 0;
+            foreach (var line in command.Lines)
+            {
+                var entry = written[index++];
+                if (line.LoanId is { } loan)
+                {
+                    var repayment = entry.ShouldBeOfType<Repayment>();
+                    (repayment.LoanId.Value, repayment.Amount, repayment.FromBucketId).ShouldBe((loan, line.Amount, source));
+                    continue;
+                }
+
+                var receiving = line.PlanId is { } plan ? journalBefore.OfType<PlanCreated>().Single(created => created.Id == plan).BucketId
+                    : line.BucketId is { } bucket ? BucketId.From(bucket)
+                    : UnallocatedOf(line.Unallocated!);
+                if (source is null)
+                {
+                    var deposit = entry.ShouldBeOfType<Deposit>();
+                    (deposit.BucketId, deposit.Amount, deposit.PlanId?.Value).ShouldBe((receiving, line.Amount, line.PlanId));
+                }
+                else
+                {
+                    var transfer = entry.ShouldBeOfType<Transfer>();
+                    (transfer.FromBucketId, transfer.ToBucketId, transfer.FromAmount, transfer.ToAmount, transfer.Fee, transfer.PlanId?.Value)
+                        .ShouldBe((source.Value, receiving, line.Amount, line.Amount, (Money?)null, line.PlanId));
+                }
+
+                if (line.RaiseLimit is { } raise)
+                {
+                    var changed = written[index++].ShouldBeOfType<LimitChanged>();
+                    (changed.BucketId, changed.Limit).ShouldBe((receiving, (Money?)raise.Limit));
+                }
+            }
+
+            written.Count.ShouldBe(index);
         }
 
         // A target: one of the active buckets, or Unallocated of a currency (also when there is no bucket yet).
@@ -1317,6 +1621,7 @@ public class BudgetModelTests
                 WaiveShortfall waive => new WaiveShortfallHandler(writer).Handle(waive, cancellation),
                 SetBucketLimit limit => new SetBucketLimitHandler(writer).Handle(limit, cancellation),
                 SetRepaymentPlan schedule => new SetRepaymentPlanHandler(writer).Handle(schedule, cancellation),
+                AllocatePayment allocation => new AllocatePaymentHandler(writer).Handle(allocation, cancellation),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),
                 _ => throw new InvalidOperationException($"Unknown command {command.GetType().Name}."),
             }).AsTask().GetAwaiter().GetResult();

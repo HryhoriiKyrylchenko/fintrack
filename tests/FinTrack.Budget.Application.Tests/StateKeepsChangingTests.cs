@@ -1,9 +1,11 @@
+using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Loans;
 using FinTrack.Budget.Application.Overview;
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Settings;
+using FinTrack.Budget.Contracts.V1.Allocations;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Loans;
@@ -43,7 +45,7 @@ public class StateKeepsChangingTests
     [
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
         "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
-        "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "WaiveShortfall",
+        "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
     ];
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -107,6 +109,10 @@ public class StateKeepsChangingTests
                 new ChangePlanPause(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), new YearMonth(2026, 1), null, Contracts.V1.Plans.PauseMode.Skip, today, null, []), Cancellation),
             "WaiveShortfall" => await new WaiveShortfallHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
                 new WaiveShortfall(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, "Reason", []), Cancellation),
+            "PreviewAllocation" => await new PreviewAllocationHandler(loader, clock).Handle(
+                new PreviewAllocation(Money.From(10m, Currency.Pln), [new(Money.From(10m, Currency.Pln), Unallocated: Currency.Pln)]), Cancellation),
+            "AllocatePayment" => await new AllocatePaymentHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
+                new AllocatePayment(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, [new(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), null, null, null, Currency.Pln)], null, null, null, []), Cancellation),
             _ => await new ReverseEntryHandler(new JournalWriter(loader, ledger, owner, clock), new JournalEntryDependencies()).Handle(
                 new ReverseEntry(Guid.CreateVersion7(), Guid.CreateVersion7(), today, null, []), Cancellation),
         };
