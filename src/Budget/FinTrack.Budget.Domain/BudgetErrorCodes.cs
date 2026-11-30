@@ -156,4 +156,13 @@ public static class BudgetErrorCodes
 
     /// <summary>An entry is dated after today in the owner's time zone (plan 1a D12). No parameters.</summary>
     public const string EntryDateInFuture = "entry.date_in_future";
+
+    /// <summary>An allocation's lines do not sum exactly to its payment (invariant 9, plan 1b B16); from the request alone (400). No parameters.</summary>
+    public const string AllocationSumMismatch = "allocation.sum_mismatch";
+
+    /// <summary>
+    /// An allocation names one target twice: the same plan, loan, bucket or <c>Unallocated</c> bucket, by its currency or its ID (plan 1b B16); a plan and its
+    /// bucket are two targets. From the request, reading only which bucket an ID names (400). No parameters.
+    /// </summary>
+    public const string AllocationDuplicateLine = "allocation.duplicate_line";
 }

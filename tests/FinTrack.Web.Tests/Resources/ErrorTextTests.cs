@@ -71,6 +71,8 @@ public sealed class ErrorTextTests : IDisposable
         "plan.pause_overlaps",
         "plan.waiver_exceeds_shortfall",
         "bucket.limit_exceeded",
+        "allocation.sum_mismatch",
+        "allocation.duplicate_line",
         "settings.time_zone_unknown",
         "settings.locale_unknown",
         "fx.rate_unavailable",
