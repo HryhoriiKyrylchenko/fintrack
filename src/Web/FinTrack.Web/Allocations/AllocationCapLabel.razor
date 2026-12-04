@@ -1,0 +1,14 @@
+@* Why a line of the preview is below what it asked, as an icon and words (DESIGN 1.5: never colour alone). Plain text, not a chip, so it wraps at 360 px. *@
+@using FinTrack.Budget.Contracts.V1.Allocations
+@inject IStringLocalizer<SharedResource> L
+
+<span class="fintrack-icon-text">
+    <MudIcon Icon="@AllocationCapLabels.Icon(Cap)" Size="Size.Small" Color="Color.Warning" aria-hidden="true" />
+    <span>@L[AllocationCapLabels.Key(Cap)]</span>
+</span>
+
+@code {
+    /// <summary>The reason the Api capped the line.</summary>
+    [Parameter, EditorRequired]
+    public AllocationCap Cap { get; set; }
+}

@@ -72,6 +72,8 @@ public sealed class ErrorTextTests : IDisposable
         "plan.waiver_exceeds_shortfall",
         "bucket.limit_exceeded",
         "allocation.sum_mismatch",
+        "input.lines_required",
+        "input.remainder_required",
         "allocation.duplicate_line",
         "settings.time_zone_unknown",
         "settings.locale_unknown",
@@ -192,6 +194,14 @@ public sealed class ErrorTextTests : IDisposable
         SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("11/20/2026");
         SharedResource.ErrorText(Localizer, "input.limit_unchanged").ShouldContain("Enter another amount");
         SharedResource.ErrorText(Localizer, "input.repayment_plan_unchanged").ShouldContain("Change the amount or choose another month");
+    }
+
+    [Fact]
+    public void TheAllocationFormsCodes_SayWhatToDoNext()
+    {
+        SharedResource.ErrorText(Localizer, "input.lines_required").ShouldBe("Add at least one line to say where the money goes.");
+        SharedResource.ErrorText(Localizer, "input.remainder_required").ShouldBe("Choose where the rest of the payment goes.");
+        SharedResource.ErrorText(Localizer, "input.target_required").ShouldBe("Choose one from the list.");
     }
 
     [Fact]

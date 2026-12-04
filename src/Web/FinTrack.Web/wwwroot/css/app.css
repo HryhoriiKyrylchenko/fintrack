@@ -305,3 +305,75 @@ h1:focus {
     min-width: 44px;
     min-height: 44px;
 }
+
+/* Allocate a payment (plan 1b step 18): an icon next to its words, wrapping with the text; a line of the form as a bordered block. */
+.fintrack-icon-text {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.fintrack-icon-text > .mud-icon-root {
+    flex: none;
+    margin-top: 2px;
+}
+
+.fintrack-icon-text-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.fintrack-allocation-line {
+    padding: 16px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: var(--mud-default-borderradius);
+}
+
+.fintrack-allocation-line .mud-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+/* The remainder's choices: one radio per row at every width, each at least 44 px tall (DESIGN 10). */
+.fintrack-radio-list {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+}
+
+/* MudRadioGroup renders its radios in an inner .mud-radio-group that wraps them in rows; stack that one (as specific as
+   MudBlazor's own ".mud-input-control.mud-input-control-boolean-input .mud-radio-group", and loaded after it). */
+.fintrack-radio-list.mud-input-control-boolean-input .mud-radio-group {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+}
+
+.fintrack-radio-list .mud-radio {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    margin: 0;
+}
+
+/* A summary line: the target on the left (it wraps), the amount on the right on the same row. */
+.fintrack-summary-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+}
+
+.fintrack-summary-line__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fintrack-summary-line__amount {
+    flex: none;
+    text-align: end;
+    white-space: nowrap;
+}

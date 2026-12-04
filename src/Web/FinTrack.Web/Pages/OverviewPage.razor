@@ -12,9 +12,14 @@
 
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
     <MudText Typo="Typo.h5" HtmlTag="h1">@L["Overview.Title"]</MudText>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
-        @L["Overview.AddEntry"]
-    </MudButton>
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="allocate" StartIcon="@Icons.Material.Outlined.CallSplit">
+            @L["Overview.Allocate"]
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+            @L["Overview.AddEntry"]
+        </MudButton>
+    </MudStack>
 </MudStack>
 
 @if (loadError is not null)

@@ -1,0 +1,29 @@
+@* The "Why" of one preview line: the cap's reason, "Not sent" when it is proposed at zero, "As asked" when nothing capped it. Icon and words. *@
+@inject IStringLocalizer<SharedResource> L
+
+<span class="fintrack-icon-text-list">
+    @if (Row.CappedBy is { } cap)
+    {
+        <AllocationCapLabel Cap="cap" />
+    }
+    @if (Row.IsNotSent)
+    {
+        <span class="fintrack-icon-text">
+            <MudIcon Icon="@Icons.Material.Outlined.Block" Size="Size.Small" aria-hidden="true" />
+            <span>@L["Allocation.NotSent"]</span>
+        </span>
+    }
+    @if (!Row.IsCapped)
+    {
+        <span class="fintrack-icon-text">
+            <MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Size="Size.Small" Color="Color.Success" aria-hidden="true" />
+            <span>@L["Allocation.AsAsked"]</span>
+        </span>
+    }
+</span>
+
+@code {
+    /// <summary>The preview line.</summary>
+    [Parameter, EditorRequired]
+    public AllocationPreviewRow Row { get; set; } = default!;
+}

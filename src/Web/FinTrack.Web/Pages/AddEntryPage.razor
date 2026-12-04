@@ -137,6 +137,14 @@
                                     <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
                                                   Label="@L["Entries.AmountIn", loan.Principal.Currency.Code]"
                                                   Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
+                                    @if (showErrors && model.AllocateHref is { } splitHref)
+                                    {
+                                        <div>
+                                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Entries.SplitInstead.Text"]</MudText>
+                                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitHref"
+                                                       Class="fintrack-touch-target">@L["Entries.SplitInstead"]</MudButton>
+                                        </div>
+                                    }
                                 }
                             }
                             break;
@@ -303,6 +311,11 @@
                 {
                     <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Flag" Href="buckets" Class="mt-2">@L["Entries.ChangeLimit"]</MudButton>
                 }
+                @if (submitError is { Code: RepaymentExceeds } && model!.AllocateHrefAfterRefusal is { } splitAfterRefusal)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitAfterRefusal"
+                               Class="mt-2 fintrack-touch-target">@L["Entries.SplitInstead"]</MudButton>
+                }
             </MudCardContent>
             <MudCardActions Class="fintrack-review-actions">
                 <MudButton Variant="Variant.Text" OnClick="Back" Disabled="busy">@L["Entries.Back"]</MudButton>
@@ -330,6 +343,7 @@
     // The Api's codes this page acts on: a plan that is gone is read again; a deposit over the limit may offer a raise.
     private const string LimitExceeded = "bucket.limit_exceeded";
     private const string PlanNotFound = "plan.not_found";
+    private const string RepaymentExceeds = "loan.repayment_exceeds_outstanding";
 
     private bool plansUnavailable;
     private LimitRaiseOffer? raiseOffer;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using FinTrack.Web;
+using FinTrack.Web.Allocations;
 using FinTrack.Web.Api;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Entries;
@@ -27,6 +28,7 @@ builder.Services.AddSingleton(new BrowserDefaults(TimeZoneInfo.Local.Id, Culture
 // Singletons: in WebAssembly there is one user and one scope anyway, and the settings are loaded before the app starts.
 builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
 builder.Services.AddSingleton<ApiClient>();
+builder.Services.AddSingleton<AllocationsClient>();
 builder.Services.AddSingleton<BucketsClient>();
 builder.Services.AddSingleton<OverviewClient>();
 builder.Services.AddSingleton<EntriesClient>();
