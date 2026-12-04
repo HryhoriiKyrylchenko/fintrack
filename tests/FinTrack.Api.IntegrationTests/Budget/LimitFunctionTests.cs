@@ -41,7 +41,7 @@ public sealed class LimitFunctionTests(ApiFixture fixture)
         var version = (await StateAsync()).Version;
         (await SetLimitAsync(cushion, body)).ShouldBeOfType<NoContentResult>();
         (await StateAsync()).Version.ShouldBe(version);
-        Code(await SetLimitAsync(cushion, body.Replace("500", "501", StringComparison.Ordinal)), 409).ShouldBe("entry.id_reused");
+        Code(await SetLimitAsync(cushion, body.Replace("\"amount\":\"500\"", "\"amount\":\"501\"", StringComparison.Ordinal)), 409).ShouldBe("entry.id_reused");
 
         (await DepositAsync(cushion, "400", string.Empty)).ShouldBeOfType<NoContentResult>();
         var exceeded = Problem(await DepositAsync(cushion, "100.01", string.Empty), 422);
