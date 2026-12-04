@@ -554,7 +554,7 @@
     <value>Go to Buckets</value>
   </data>
   <data name="Error.input.target_required" xml:space="preserve">
-    <value>Choose a bucket.</value>
+    <value>Choose one from the list.</value>
   </data>
   <data name="Error.input.note_invalid" xml:space="preserve">
     <value>A note has at most 500 characters, with no spaces at the start or the end.</value>
@@ -1845,5 +1845,200 @@
   </data>
   <data name="Overview.LentOut.LinkNamed" xml:space="preserve">
     <value>View the loans from {0}</value>
+  </data>
+  <data name="Overview.Allocate" xml:space="preserve">
+    <value>Allocate a payment</value>
+  </data>
+  <data name="Entries.SplitInstead" xml:space="preserve">
+    <value>Split the payment instead</value>
+  </data>
+  <data name="Entries.SplitInstead.Text" xml:space="preserve">
+    <value>To pay this loan and place the rest elsewhere, split the payment: the loan takes what it owes and you choose where the rest goes.</value>
+  </data>
+  <data name="Error.input.lines_required" xml:space="preserve">
+    <value>Add at least one line to say where the money goes.</value>
+  </data>
+  <data name="Error.input.remainder_required" xml:space="preserve">
+    <value>Choose where the rest of the payment goes.</value>
+  </data>
+  <data name="Allocation.PageTitle" xml:space="preserve">
+    <value>Allocate a payment · FinTrack</value>
+  </data>
+  <data name="Allocation.Title" xml:space="preserve">
+    <value>Allocate a payment</value>
+  </data>
+  <data name="Allocation.PreviewTitle" xml:space="preserve">
+    <value>Proposed split</value>
+  </data>
+  <data name="Allocation.SummaryTitle" xml:space="preserve">
+    <value>Check before saving</value>
+  </data>
+  <data name="Allocation.Description" xml:space="preserve">
+    <value>Split one payment across plans, loans and buckets. You see a proposal first; nothing is saved until you confirm.</value>
+  </data>
+  <data name="Allocation.Source" xml:space="preserve">
+    <value>Paid from</value>
+  </data>
+  <data name="Allocation.Currency" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="Allocation.CurrencyOf" xml:space="preserve">
+    <value>The payment is in {0}, the currency of this bucket.</value>
+  </data>
+  <data name="Allocation.AmountIn" xml:space="preserve">
+    <value>Payment amount in {0}</value>
+  </data>
+  <data name="Allocation.Date.Help" xml:space="preserve">
+    <value>The day the money moved. It cannot be later than today. The proposal uses today's figures.</value>
+  </data>
+  <data name="Allocation.Lines" xml:space="preserve">
+    <value>Where it goes</value>
+  </data>
+  <data name="Allocation.Lines.Help" xml:space="preserve">
+    <value>Add a line for each plan, loan or bucket. The proposal fits every line to what it can take, and you place what is left next.</value>
+  </data>
+  <data name="Allocation.Line.Title" xml:space="preserve">
+    <value>Line {0}</value>
+  </data>
+  <data name="Allocation.Line.Target" xml:space="preserve">
+    <value>Goes to</value>
+  </data>
+  <data name="Allocation.Line.AmountIn" xml:space="preserve">
+    <value>Amount in {0}</value>
+  </data>
+  <data name="Allocation.Line.Remove" xml:space="preserve">
+    <value>Remove line {0}</value>
+  </data>
+  <data name="Allocation.Line.RemoveNamed" xml:space="preserve">
+    <value>Remove line {0}: {1}</value>
+  </data>
+  <data name="Allocation.AddLine" xml:space="preserve">
+    <value>Add line</value>
+  </data>
+  <data name="Allocation.MaxLines" xml:space="preserve">
+    <value>A payment can have at most {0} lines.</value>
+  </data>
+  <data name="Allocation.Note" xml:space="preserve">
+    <value>Note (optional)</value>
+  </data>
+  <data name="Allocation.Note.Help" xml:space="preserve">
+    <value>The note and tags are saved with every entry of this payment.</value>
+  </data>
+  <data name="Allocation.Target.Plan" xml:space="preserve">
+    <value>Plan: {0}</value>
+  </data>
+  <data name="Allocation.Target.Loan" xml:space="preserve">
+    <value>Loan: {0}</value>
+  </data>
+  <data name="Allocation.Target.Bucket" xml:space="preserve">
+    <value>One-time: {0} ({1})</value>
+  </data>
+  <data name="Allocation.Preview" xml:space="preserve">
+    <value>Preview</value>
+  </data>
+  <data name="Allocation.PreviewAgain" xml:space="preserve">
+    <value>Preview again</value>
+  </data>
+  <data name="Allocation.Preview.Header" xml:space="preserve">
+    <value>Payment of {0} from: {1}</value>
+  </data>
+  <data name="Allocation.Preview.Help" xml:space="preserve">
+    <value>This is a proposal from today's figures. Nothing is saved yet.</value>
+  </data>
+  <data name="Allocation.Column.Target" xml:space="preserve">
+    <value>Goes to</value>
+  </data>
+  <data name="Allocation.Column.Asked" xml:space="preserve">
+    <value>Asked</value>
+  </data>
+  <data name="Allocation.Column.Proposed" xml:space="preserve">
+    <value>Proposed</value>
+  </data>
+  <data name="Allocation.Column.Why" xml:space="preserve">
+    <value>Why</value>
+  </data>
+  <data name="Allocation.AsAsked" xml:space="preserve">
+    <value>As asked</value>
+  </data>
+  <data name="Allocation.NotSent" xml:space="preserve">
+    <value>Not sent</value>
+  </data>
+  <data name="Allocation.Cap.PlanDue" xml:space="preserve">
+    <value>Capped at what the plan asks now</value>
+  </data>
+  <data name="Allocation.Cap.LoanOutstanding" xml:space="preserve">
+    <value>Capped at what the loan still owes</value>
+  </data>
+  <data name="Allocation.Cap.LimitRoom" xml:space="preserve">
+    <value>Capped by the bucket's limit</value>
+  </data>
+  <data name="Allocation.Cap.PaymentUsedUp" xml:space="preserve">
+    <value>Nothing left of the payment</value>
+  </data>
+  <data name="Allocation.Remainder.Title" xml:space="preserve">
+    <value>Where should the remaining {0} go?</value>
+  </data>
+  <data name="Allocation.Remainder.Help" xml:space="preserve">
+    <value>Only places that are not already one of your lines are offered.</value>
+  </data>
+  <data name="Allocation.Remainder.Leave" xml:space="preserve">
+    <value>Leave it in {0}</value>
+  </data>
+  <data name="Allocation.NoRemainder" xml:space="preserve">
+    <value>The lines use the whole payment.</value>
+  </data>
+  <data name="Allocation.Continue" xml:space="preserve">
+    <value>Review the summary</value>
+  </data>
+  <data name="Allocation.Notice.Stale" xml:space="preserve">
+    <value>The figures changed since the preview, so what you chose no longer fits. Nothing was saved. Preview again to see the new proposal.</value>
+  </data>
+  <data name="Allocation.Notice.LoanCannot" xml:space="preserve">
+    <value>The loan owes less than the rest of the payment, so it cannot be confirmed there. Add the loan as a line instead, or choose another place for the rest.</value>
+  </data>
+  <data name="Allocation.Notice.NothingToSend" xml:space="preserve">
+    <value>Nothing would be sent: every line is proposed at zero and the rest stays where it is. Go back to change the lines.</value>
+  </data>
+  <data name="Allocation.Summary.Source" xml:space="preserve">
+    <value>Paid from</value>
+  </data>
+  <data name="Allocation.Summary.Payment" xml:space="preserve">
+    <value>Payment</value>
+  </data>
+  <data name="Allocation.Summary.Date" xml:space="preserve">
+    <value>Date</value>
+  </data>
+  <data name="Allocation.Summary.Lines" xml:space="preserve">
+    <value>What will be saved</value>
+  </data>
+  <data name="Allocation.Summary.RemainderTo" xml:space="preserve">
+    <value>The rest goes to {0}</value>
+  </data>
+  <data name="Allocation.Summary.StaysLabel" xml:space="preserve">
+    <value>The rest</value>
+  </data>
+  <data name="Allocation.Summary.StaysIn" xml:space="preserve">
+    <value>Stays in {0}: {1}</value>
+  </data>
+  <data name="Allocation.Summary.Taken" xml:space="preserve">
+    <value>Amount taken</value>
+  </data>
+  <data name="Allocation.Summary.Prepayment" xml:space="preserve">
+    <value>{0} is due now; the rest prepays later months.</value>
+  </data>
+  <data name="Allocation.Summary.Raise" xml:space="preserve">
+    <value>Raises the bucket's limit to {0}.</value>
+  </data>
+  <data name="Allocation.Raise.Text" xml:space="preserve">
+    <value>The limit of the bucket that receives the rest is {0} now. If you raise it, the new limit and this payment are saved together. If you go back, nothing is saved.</value>
+  </data>
+  <data name="Allocation.Raise.Confirm" xml:space="preserve">
+    <value>Raise the limit and confirm</value>
+  </data>
+  <data name="Allocation.Saved" xml:space="preserve">
+    <value>Payment split and saved</value>
+  </data>
+  <data name="Allocation.ToOverview" xml:space="preserve">
+    <value>To overview</value>
   </data>
 </root>

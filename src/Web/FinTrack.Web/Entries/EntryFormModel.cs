@@ -355,6 +355,19 @@ public sealed class EntryFormModel
     /// <summary>The chosen source of a repayment; <c>null</c> for none or outside the app.</summary>
     public EntryTarget? Source => Find(Sources, SourceKey);
 
+    /// <summary>
+    /// The "Allocate a payment" form that splits this repayment instead (plan 1b B4), offered while the amount is above what the loan
+    /// owes: <c>allocate?source=&lt;key&gt;&amp;amount=&lt;invariant decimal&gt;&amp;loan=&lt;id&gt;&amp;date=&lt;yyyy-MM-dd&gt;</c>. <c>null</c> for another kind
+    /// of entry, without a loan, or when the amount's error is any other.
+    /// </summary>
+    public string? AllocateHref =>
+        Kind == EntryKind.Repay && Validate().TryGetValue(EntryField.Amount, out var error) && error.Code == RepaymentExceedsOutstanding
+            ? BuildAllocateHref()
+            : null;
+
+    /// <summary>The same link after the server refused the repayment with <c>loan.repayment_exceeds_outstanding</c> (the loan owes less than the form knew).</summary>
+    public string? AllocateHrefAfterRefusal => Kind == EntryKind.Repay ? BuildAllocateHref() : null;
+
     /// <summary>Whether both sides of a transfer are chosen and share a currency (what arrives is then computed).</summary>
     public bool IsSameCurrencyTransfer => Kind == EntryKind.Transfer && From is { } from && To is { } to && from.Currency == to.Currency;
 
@@ -447,7 +460,10 @@ public sealed class EntryFormModel
     public static IReadOnlyList<Currency> Currencies { get; } = [Currency.Pln, Currency.Eur, Currency.Usd];
 
     /// <summary>Adds a tag; returns why it cannot be added, or <c>null</c>.</summary>
-    public ErrorInfo? AddTag(string? tag)
+    public ErrorInfo? AddTag(string? tag) => TryAddTag(tags, tag);
+
+    /// <summary>Adds <paramref name="tag"/> to <paramref name="tags"/> by the server's rules (the Allocate form shares them); returns why it cannot be added, or <c>null</c>.</summary>
+    internal static ErrorInfo? TryAddTag(List<string> tags, string? tag)
     {
         if (tag is null || tag.Length is 0 or > MaxTagLength || char.IsWhiteSpace(tag[0]) || char.IsWhiteSpace(tag[^1]) || tag.Any(char.IsControl))
         {
@@ -668,6 +684,31 @@ public sealed class EntryFormModel
         return (errors, new EntryDraft(Kind, Id, null, null, from, to, sent, fee, received, derivedRate, OccurredOn, note, tagList, Plan: Plan));
     }
 
+    // The link to the allocation form from a repayment: only what is chosen and valid is carried over (an invalid amount is left out).
+    private string? BuildAllocateHref()
+    {
+        if (Loan is not { } loan)
+        {
+            return null;
+        }
+
+        var query = new List<string>();
+        if (SourceKey is { } source && (source == OutsideKey || Sources.Any(target => target.Key == source)))
+        {
+            query.Add("source=" + Uri.EscapeDataString(source));
+        }
+
+        var parsed = MoneyInput.Parse(AmountText, loan.Principal.Currency, culture);
+        if (parsed.IsSuccess && parsed.Value.Amount > 0m)
+        {
+            query.Add("amount=" + parsed.Value.Amount.ToString(CultureInfo.InvariantCulture));
+        }
+
+        query.Add("loan=" + loan.Id.ToString("D"));
+        query.Add("date=" + OccurredOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        return "allocate?" + string.Join('&', query);
+    }
+
     // The bucket that receives the money of a deposit or a transfer; none for Unallocated and for the other kinds.
     private Guid? ReceivingBucketId => Kind switch
     {
@@ -685,7 +726,11 @@ public sealed class EntryFormModel
     }
 
     // An amount in `currency`, above zero; otherwise its error at `field`.
-    private Money? Positive(string? text, Currency currency, string field, Dictionary<string, ErrorInfo> errors)
+    private Money? Positive(string? text, Currency currency, string field, Dictionary<string, ErrorInfo> errors) =>
+        Positive(text, currency, field, errors, culture);
+
+    // The same check for the Allocate form's amounts.
+    internal static Money? Positive(string? text, Currency currency, string field, Dictionary<string, ErrorInfo> errors, CultureInfo culture)
     {
         var parsed = MoneyInput.Parse(text, currency, culture);
         if (parsed.IsFailed)

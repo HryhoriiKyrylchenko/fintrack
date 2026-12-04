@@ -228,6 +228,81 @@ public class ApiClientTests
         sent.ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task PostWithAnAnswer_SendsTheBodyInTheJsonContract_AndReadsTheValue()
+    {
+        HttpRequestMessage? sent = null;
+        string? body = null;
+        var client = AsyncClient(async request =>
+        {
+            sent = request;
+            body = await request.Content!.ReadAsStringAsync(Cancellation);
+            return Json(HttpStatusCode.OK, """{"status":"healthy","checkedAt":"2026-01-15T09:30:00Z"}""");
+        });
+
+        var result = await client.PostAsync<PaymentProbe, HealthStatus>("v1/allocations/preview", Payment, Cancellation);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value!.Status.ShouldBe("healthy");
+        sent!.Method.ShouldBe(HttpMethod.Post);
+        sent.RequestUri.ShouldBe(new Uri("http://localhost:7071/api/v1/allocations/preview"));
+        sent.Content!.Headers.ContentType!.MediaType.ShouldBe("application/json");
+        body.ShouldBe("""{"amount":{"amount":"1.10","currency":"PLN"},"occurredOn":"2026-01-15"}""");
+    }
+
+    [Fact]
+    public async Task PostWithAnAnswer_Problem_ReturnsItsCodeAndParameters()
+    {
+        var client = Client(_ => Json(HttpStatusCode.UnprocessableEntity, """{"status":422,"code":"loan.closed","params":{"date":"2026-01-15"}}""", ProblemJson));
+
+        var result = await client.PostAsync<PaymentProbe, HealthStatus>("v1/allocations/preview", Payment, Cancellation);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.Value.ShouldBeNull();
+        result.ErrorCode.ShouldBe("loan.closed");
+        result.ErrorParams["date"].GetString().ShouldBe("2026-01-15");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "")]
+    [InlineData(HttpStatusCode.OK, "null")]
+    [InlineData(HttpStatusCode.OK, "not json")]
+    [InlineData(HttpStatusCode.InternalServerError, "<html>Server error</html>")]
+    public async Task PostWithAnAnswer_WithoutUsableJson_IsUnexpectedResponse(HttpStatusCode status, string answer)
+    {
+        var client = Client(_ => Json(status, answer, status == HttpStatusCode.OK ? "application/json" : "text/html"));
+
+        var result = await client.PostAsync<PaymentProbe, HealthStatus>("v1/allocations/preview", Payment, Cancellation);
+
+        result.ErrorCode.ShouldBe(ApiClient.UnexpectedResponse);
+    }
+
+    [Fact]
+    public async Task PostWithAnAnswer_ServerNotReachable_IsApiUnreachable()
+    {
+        var client = Client(_ => throw new HttpRequestException("Connection refused (localhost:7071)"));
+
+        var result = await client.PostAsync<PaymentProbe, HealthStatus>("v1/allocations/preview", Payment, Cancellation);
+
+        result.ErrorCode.ShouldBe(ApiClient.ApiUnreachable);
+    }
+
+    [Fact]
+    public async Task PostWithAnAnswer_WithABodyTheContractCannotWrite_ThrowsBeforeSending()
+    {
+        var sent = false;
+        var client = Client(_ =>
+        {
+            sent = true;
+            return Json(HttpStatusCode.OK, "{}");
+        });
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            client.PostAsync<InstantProbe, HealthStatus>("v1/allocations/preview", new InstantProbe(new DateTimeOffset(2026, 1, 15, 9, 30, 0, TimeSpan.FromHours(1))), Cancellation));
+
+        sent.ShouldBeFalse();
+    }
+
     private static Task<ApiResult> SendAsync<TBody>(ApiClient client, string method, string path, TBody body) =>
         method switch
         {

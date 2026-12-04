@@ -43,6 +43,17 @@ public sealed class ApiClient(HttpClient http)
         SendBodyAsync(HttpMethod.Post, path, body, cancellationToken);
 
     /// <summary>
+    /// POSTs <paramref name="body"/> as JSON to <paramref name="path"/> and reads the JSON answer: a query whose input is
+    /// too large for a route (the allocation preview). Errors as for every call.
+    /// </summary>
+    public async Task<ApiResult<TResult>> PostAsync<TBody, TResult>(string path, TBody body, CancellationToken cancellationToken)
+        where TResult : class
+    {
+        using var request = JsonRequest(HttpMethod.Post, path, body);
+        return await SendAsync(request, ReadValueAsync<TResult>, ApiResult<TResult>.Failure, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// POSTs to <paramref name="path"/> without a body, for a command that its route says everything about
     /// (archiving a bucket). Answers like <see cref="PostAsync{TBody}"/>.
     /// </summary>
@@ -58,16 +69,20 @@ public sealed class ApiClient(HttpClient http)
 
     private async Task<ApiResult> SendBodyAsync<TBody>(HttpMethod method, string path, TBody body, CancellationToken cancellationToken)
     {
+        using var request = JsonRequest(method, path, body);
+        return await SendAsync(request, static (_, _) => Task.FromResult(ApiResult.Success), ApiResult.Failure, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static HttpRequestMessage JsonRequest<TBody>(HttpMethod method, string path, TBody body)
+    {
         // Serialized here, not while sending, so a body the contract cannot write fails as a bug
         // instead of looking like an unreachable server.
         var json = JsonSerializer.Serialize(body, FinTrackJson.Options);
 
-        using var request = new HttpRequestMessage(method, Relative(path))
+        return new HttpRequestMessage(method, Relative(path))
         {
             Content = new StringContent(json, Encoding.UTF8, JsonMediaType),
         };
-
-        return await SendAsync(request, static (_, _) => Task.FromResult(ApiResult.Success), ApiResult.Failure, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<TResult> SendAsync<TResult>(
