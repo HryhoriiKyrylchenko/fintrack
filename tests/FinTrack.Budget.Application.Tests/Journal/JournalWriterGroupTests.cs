@@ -212,11 +212,11 @@ public class JournalWriterGroupTests
 
     [Fact]
     public async Task TheSameEntryIdTwice_Throws() =>
-        await Should.ThrowAsync<ArgumentException>(() => Write(group, Deposit(1, cushion, 10m), Deposit(1, holiday, 5m)));
+        (await Should.ThrowAsync<ArgumentException>(() => Write(group, Deposit(1, cushion, 10m), Deposit(1, holiday, 5m)))).ParamName.ShouldBe("entryIds");
 
     [Fact]
     public async Task NoEntry_Throws() =>
-        await Should.ThrowAsync<ArgumentException>(() => Write(group));
+        (await Should.ThrowAsync<ArgumentException>(() => Write(group))).ParamName.ShouldBe("entryIds");
 
     [Fact]
     public async Task DraftWhoseEntriesDoNotMatchTheIds_Throws()
@@ -225,6 +225,36 @@ public class JournalWriterGroupTests
 
         await Should.ThrowAsync<InvalidOperationException>(() => Writer().WriteAsync(
             [.. lines.Select(line => line.Id)], group, context => Draft(context, [lines[1], lines[0]]), Cancellation).AsTask());
+    }
+
+    [Fact]
+    public async Task DraftWhoseSecondEntryDoesNotMatchItsId_Throws()
+    {
+        Line[] lines = [Deposit(1, cushion, 10m), Deposit(2, holiday, 5m)];
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Writer().WriteAsync(
+            [Id(1), Id(2)], group, context => Draft(context, [lines[0], Deposit(3, holiday, 5m)]), Cancellation).AsTask());
+    }
+
+    [Fact]
+    public async Task ALimitBrokenOnTwoDatesByOneCommand_IsReportedWithTheEarlierDate()
+    {
+        var limit = LimitChanged.Create(JournalEntryId.From(Id(90)), FakeOwnerContext.Owner, cushion.BucketId, Money.From(50m, Currency.Pln), Today.AddDays(-10), Today,
+            EntryInfo.None, FakeClock.DefaultStart.AddDays(-10)).Value;
+        store.Journal.Add(limit);
+
+        var result = await Writer().WriteAsync([Id(1), Id(2)], group, context =>
+        {
+            var info = new EntryInfo(null, [], EntrySource.Manual, context.GroupId);
+            Result<JournalEntry> Deposited(int number, DateOnly on) =>
+                Domain.Journal.Deposit.Create(JournalEntryId.From(Id(number)), context.Owner, cushion.BucketId, Money.From(100m, Currency.Pln), on, context.Today, info, context.Now)
+                    .Map(entry => (JournalEntry)entry);
+
+            return new JournalDraft([Deposited(1, Today.AddDays(-2)), Deposited(2, Today.AddDays(-3))], Result.Ok());
+        }, Cancellation);
+
+        result.ShouldFailWith(BudgetErrorCodes.BucketLimitExceeded, ErrorKind.BusinessRule).Parameters["date"].ShouldBe("2026-01-12");
+        ledger.Commits.ShouldBeEmpty();
     }
 
     [Fact]

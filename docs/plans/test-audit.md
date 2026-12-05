@@ -1,6 +1,6 @@
-# Test audit after phase 1a (19 Nov 2026)
+# Test audits: after phase 1a (19 Nov 2026) and in phase 1b (step 19, 5 Dec 2026)
 
-Between phase 1a and the 1b plan: are the tests reliable (no flaky tests), and do they check real behaviour (no tests that pass whatever the code does)? Branch `stage-1b/00-test-audit`, starting from `main` at `c9a5634` (1387 tests). Mutation testing first covered only the two Budget projects with 1a's rules; a second round (branch `stage-1b/00-test-audit-shared`, from `b0b6a1b`) added Stage 0's kernel and both Infrastructure projects, see [Second round](#second-round-stage-0-code-and-infrastructure).
+Between phase 1a and the 1b plan: are the tests reliable (no flaky tests), and do they check real behaviour (no tests that pass whatever the code does)? Branch `stage-1b/00-test-audit`, starting from `main` at `c9a5634` (1387 tests). Mutation testing first covered only the two Budget projects with 1a's rules; a second round (branch `stage-1b/00-test-audit-shared`, from `b0b6a1b`) added Stage 0's kernel and both Infrastructure projects, see [Second round](#second-round-stage-0-code-and-infrastructure). Phase 1b's code went through the same audit in plan 1b step 19, with the replay timing: see [Phase 1b round](#phase-1b-round-plan-1b-step-19-5-dec-2026).
 
 ## Result
 
@@ -87,6 +87,72 @@ A test for `EventNameAttribute` on a derived type was added as well. Its mutant 
 
 **Not covered by these test projects, covered elsewhere or accepted:** the FX options validation and `GetHealth` are tested by the Api integration tests; `LedgerCollections.Find` differs only when a type and its base type are both mapped, which no ledger does; a handler that fails with an error that is not an `AppError` (the convention forbids it); the defaults of `MongoOptions` (any default fails validation at start); concurrency races (an index created twice at once, a duplicate key between two rate writers) and a failed outbox bookkeeping write would need fault injection in MongoDB; a misconfigured owner context is a bug guard.
 
+## Phase 1b round (plan 1b step 19, 5 Dec 2026)
+
+Branch `stage-1b/19-mutation-and-replay-speed`, from `main` at `5d297c0` (2985 tests). Phase 1b (steps 3 to 17) added loans, adjustments, `YearMonth`, plans with versions, pauses and waivers, limits, repayment plans, the read contracts and the allocation engine to the three Budget projects; each step had run 3 to 12 hand mutations, but none of it had been through Stryker. Same tool (Stryker.NET 5.1.0, `mutation-level` Standard, `stryker-config.json` unchanged), every file of each project; Domain with its unit tests, Application with its tests including the model test at its default sample count, Infrastructure with its integration tests against the local MongoDB.
+
+| Project | First run | After | Survivors after |
+|---|---|---|---|
+| Budget.Domain | 95.1 % (39 survived, 2 not covered, 2 time-outs) | **96.2 %** | 32, all equivalent |
+| Budget.Application | 91.6 % (69 survived, 1 not covered, 1 time-out) | **98.3 %** | 14: 13 equivalent, 1 in setup that runs once per process (killed by hand) |
+| Budget.Infrastructure | 11.7 % (250 survived) | 11.7 % (no Infrastructure test changed) | 250, all in setup that runs once per process (222 class maps, 23 registrations, 5 static sort and serializer); a sample of 41 applied by hand, below |
+
+The gaps below were closed with 103 new test cases (10 in Budget.Domain, 93 in Budget.Application, most of them rows of table-driven theories): 2985 tests before, 3090 now, of which 3 are explicit and skipped (the Frankfurter test and the two timing tests). No production code changed: no survivor revealed a bug.
+
+### Gaps found and closed
+
+| Where | What a broken version did that no test noticed | New test |
+|---|---|---|
+| The 1b commands' validators (`AddBorrow`, `AddRepayment`, `SetRepaymentPlan`, `CreatePlan`, `ChangePlanAmount`, `PausePlan`, `ChangePlanPause`, `SetPlanEnd`, `WaiveShortfall`, `AllocatePayment`) | without their note, tags or tag rule, their required amount, plan ID or pause mode: invalid input would reach the domain (the same gap 1a closed for its commands) | `EntryValidatorTests`, table-driven over every command; a borrow to a bucket and to `Unallocated` at once |
+| `AllocatePayment` and `PreviewAllocation` validators | a line without an amount or with an empty plan, loan or bucket ID accepted; 50 lines (the maximum) refused; a missing line next to a real one crashed; a source of a bucket only, or of `Unallocated` only, refused; a raise refused for a different bucket, or after a line of the same bucket that raises nothing | `AllocationValidatorTests` (six tests) |
+| `AllocationRules` | two lines for two different plans, or two different loans, refused as a duplicate (the target key emptied); one line of zero among positive ones previewed; a loan line in another currency than the loan accepted (before, only the random model test noticed) | `PreviewAllocationHandlerTests`, `AllocatePaymentHandlerTests` |
+| `EntryDependencies` (B5) | a plan's own end change or linked transfer not counted as a dependent, or another plan's counted; a pause with no change counted as having one | `ReverseAndArchiveHandlerTests` (a plan's six kinds of dependent; a pause) |
+| `JournalWriter` | a limit broken on two dates by one command reported with the later date; the guards for no entry and for a repeated entry ID removed (another `ArgumentException` hid them); a draft whose second entry has another ID accepted | `JournalWriterGroupTests` |
+| `PlanSchedule`, `RepaymentSchedule` | the last month a `YearMonth` can hold (9999-12) crashed the standing, the period table and the expected figure (the `break` before `Next()` untested) | one test each |
+| `BudgetState.FirstPastPeriodChange` (invariant 6) | with two plans, the earliest changed month of the second one missed when the first changes later | `PastPeriodTests` |
+| `BudgetState` (pauses) | a change of one of a plan's two pauses applied to both, or lost | `PauseAndWaiverStateTests` |
+| `Repayment` | a repayment of exactly zero accepted (only a negative amount was tested) | `BorrowAndRepaymentTests.Repayment_OfZero_Fails` |
+| `ReplayOrder`, `LoanId`, `PlanId` | two missing entries not compared as equal; an empty loan or plan ID accepted | domain tests |
+
+### Survivors accepted, and why
+
+- **Equivalent, Domain (32):** a boundary where both arms give the same value (`<` against `<=`, `>` against `>=` on equal months or amounts: 17 in `PlanSchedule`, `RepaymentSchedule`, `PlanCap` and `BudgetState`); a `break` whose loop ends anyway or whose later months cannot change the result (`RepaymentSchedule.Overdue`, `PlanSchedule.FirstPastPeriodChange`, unique bucket IDs); five `??=` caches of derived values recomputed on every call (speed only); plan entries recorded for every deposit and transfer, which `BuildPlans` skips when they name no plan; `FirstOrDefault ... ?? throw` against `First`; the two sides of `??` swapped where only one can be set; a `NetContributed` point added with the unchanged value (the step function it feeds is the same). Each was argued by reading, then applied by hand with the whole Domain suite green.
+- **Equivalent, Application (13):** the same kinds (equal boundaries, `FirstOrDefault` against `First` before a `throw`, a `??` whose sides cannot both be set); an unreachable `throw` arm in `AllocatePayment`; the invariant-6 baseline replayed when it is already cached, or computed when no definition entry is written (same state); a reordered `JournalCursor` decode check (as in 1a); `??=` for the missing-rate reason and the empty message of a validation failure (`ValidationBehavior` reads only the property and the code). Each applied by hand with the Application suite green.
+- **One-time setup:** the ledger name `"budget"` (a `static readonly`): applied by hand, 8 Application tests fail.
+
+**The Infrastructure sample**, each applied to the source with `FinTrack.Budget.Infrastructure.IntegrationTests` run (and the Api tests for registrations): killed: the stable `type` name of each of the 11 entry types added in 1b (3 to 6 tests each); one element name of each, including the `YearMonth` elements `validFrom` and `from` (2 to 4 each); `groupId` renamed or made required; the optional elements of 1b (`planId`, `validTo`, `to`, `limit`, `toBucketId`, `fromBucketId`) made required or renamed; `"occurredOn"` emptied in the journal sort; `JournalWriter`, `BucketEntryWriter` and `IEntryDependencies` left unregistered (Infrastructure tests); `AddBorrowValidator`, `AllocatePaymentValidator` and `PreviewAllocationValidator` left unregistered (only the Api tests notice: the Infrastructure tests call handlers without the pipeline). Equivalent: the `EntrySourceSerializer` `throw` (as in the second round; 186 green).
+
+**Stryker's figures needed checking in both directions.** Two mutants changed class between the runs: one (a repayment of zero) counted as killed in the first run survived every Domain test when applied by hand, and one (the loan line's currency) was killed in the first run only by the random model test. Both were closed with plain tests. A third run of Application on an unchanged checkout took 17 minutes instead of 5 and counted 294 time-outs (99.8 %): the machine was slow during that run, and Stryker counts a test that runs past its limit as a kill. The table gives the next run (2 time-outs). With the MTP runner in preview, the per-test coverage Stryker captures, and so which tests it runs for a mutant, is not fully reliable: the survivors and the doubtful kills are read, not the score.
+
+### Replay speed (rule 6)
+
+Measured with the explicit tests `ReplaySpeedTests` (`FinTrack.Budget.Infrastructure.IntegrationTests/Performance`): a history written through the real handlers, with a fake clock moved forward month by month so that every command is accepted (invariant 6 included), on a fixed random seed; then, with the clock at the last month, each call timed with a `Stopwatch`: the first call, five warm-up calls, 20 timed calls. The handlers are called directly, as in the other integration tests, so the Api pipeline (validation, retry on conflict) is not included. Machine: Windows 11 (10.0.26300), 16 logical cores, .NET 10.0.15, Release build, MongoDB 9.0.8 local single-node replica set.
+
+| Size | Entries | Commands written | Generation |
+|---|---|---|---|
+| Realistic: 5 years, about 30 entries a month, 8 user buckets (PLN and EUR), 6 plans, a loan a year | 1,796: Spend 960, Deposit 433, Transfer 180, Reversal 60, Repayment 54, PlanAmountChanged 53, Adjustment 19, PlanCreated 6, Borrow 5, PlanPaused 5, RepaymentPlanChanged 5, ShortfallWaived 5, LimitChanged 4, OpeningBalance 3, PlanEndChanged 2, PlanPauseChanged 2 | 1,473 | 33.7 s; a command took 17.5 ms in the first month, 33.2 ms in the last |
+| Large: 10 years with the day-to-day entries (spends, deposits, transfers, reversals) doubled, about 51 a month; plans, the salary, loans and adjustments as in the realistic size | 6,156: Spend 3,720, Deposit 1,175, Transfer 720, Reversal 240, Repayment 109, PlanAmountChanged 93, Adjustment 39, Borrow 10, PlanPaused 10, RepaymentPlanChanged 10, ShortfallWaived 10, PlanCreated 6, LimitChanged 5, PlanPauseChanged 4, OpeningBalance 3, PlanEndChanged 2 | 5,431 | 259.3 s; 22.1 ms per command in the first month, 78.5 ms in the last (per command, the month's allocation preview included; the first month also includes setup) |
+
+Milliseconds; "cold" is the first call after the generation (the code paths are already partly compiled, so it is indicative only).
+
+| Realistic size | Cold | Min | Median | 95th pct. | Max |
+|---|---|---|---|---|---|
+| `GetBudgetOverview` (loader, replay, mapping) | 55.0 | 18.2 | **23.3** | 29.8 | 29.9 |
+| `AddDeposit` (loader, replay, commit) | 41.2 | 26.5 | **31.6** | 35.5 | 36.6 |
+| `BudgetStateLoader.LoadAsync` (MongoDB reads) | 24.1 | 14.6 | 18.5 | 24.8 | 25.9 |
+| `BudgetState.Replay` (memory only) | 2.1 | 1.4 | 1.5 | 2.7 | 3.3 |
+
+| Large size | Cold | Min | Median | 95th pct. | Max |
+|---|---|---|---|---|---|
+| `GetBudgetOverview` | 107.0 | 59.5 | **69.9** | 83.2 | 90.2 |
+| `AddDeposit` | 104.3 | 66.8 | **79.3** | 95.2 | 100.3 |
+| `BudgetStateLoader.LoadAsync` | 46.0 | 46.2 | 54.4 | 60.4 | 62.0 |
+| `BudgetState.Replay` | 6.2 | 5.6 | 8.0 | 9.6 | 17.3 |
+
+An earlier run of the same generated journals (the seed is fixed) gave medians of 30.1 and 36.2 ms (realistic) and 74.4 and 83.2 ms (large): the figures vary by some milliseconds between runs.
+
+**Result:** the warm median of the overview and of one command stays far below the 200 ms the plan assumed, also at the large size. The replay itself is a small part; most of the time is reading the journal from MongoDB, and the commit. **No stored projection is proposed** (rule 6 unchanged). A command's cost grows with the journal, since each one reads and replays all of it; that is what a projection would remove. Extrapolated linearly (about 11 ms per thousand entries), one owner reaches 200 ms at roughly 17,000 entries (one command) to 18,000 (the overview), close to 50 years at the realistic rate. Not measured: the Functions host and HTTP around a call, a cold start of the host, MongoDB Atlas over a network (phase 6), and a slower machine.
+
 ## Limits
 
 - **Web project:** Stryker 5.1 cannot compile a Blazor WebAssembly project (it does not run the Razor source generators; even with every mutation removed its build fails). Its plain classes stay covered by the hand-made mutations of plan 1a steps 13 to 17 (29, all caught).
@@ -94,6 +160,8 @@ A test for `EventNameAttribute` on a derived type was added as well. Its mutant 
 - **One-time setup** (second round, above) cannot be measured by Stryker; it is checked by hand and by the raw-BSON and JSON tests.
 - Stryker's support for Microsoft.Testing.Platform is marked preview; every survivor above was checked by reading the code. Stryker's project analysis needs the target framework given explicitly (`target-framework` in the configuration), because this repository sets it in `Directory.Build.props`, and a checkout that has been built once (in a fresh clone its analysis fails).
 - **Stryker leaves its mutated build in `bin/`.** An incremental build afterwards may keep it (one test failed for that reason during this audit). Rebuild with `--no-incremental` before running the tests or the app.
+- **Explicit tests run under Stryker** (phase 1b round): its MTP runner runs `[Fact(Explicit = true)]` tests while it captures coverage. With the timing tests present, the Budget.Infrastructure run timed out there and left every mutant untested ("Pending"); they are filtered out by `--test-case-filter` (below).
+- **Some hand-applied mutants do not compile here** (a `??=` turned into `=` leaves a field that is never read, IDE0052; a conditional turned into a constant, CS8601), although Stryker builds them, because Stryker compiles without the code-style rules. Apply such a mutant with `-p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false`.
 
 ## How to run it again
 
@@ -109,15 +177,25 @@ The same from `tests/FinTrack.Budget.Application.Tests` with `--project FinTrack
 cd tests/FinTrack.Shared.Infrastructure.IntegrationTests
 dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Shared.Infrastructure.csproj --test-project FinTrack.Shared.Infrastructure.IntegrationTests.csproj --test-project ../FinTrack.Shared.Tests/FinTrack.Shared.Tests.csproj
 cd ../FinTrack.Budget.Infrastructure.IntegrationTests
-dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget.Infrastructure.csproj
+dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget.Infrastructure.csproj --test-case-filter "FullyQualifiedName!~ReplaySpeedTests"
 cd ../..
 dotnet build --no-incremental
+dotnet build -c Release --no-incremental
 ```
 
-When a mutant makes a test time out, Stryker ends the test process before the fixture drops its database, so test databases (`fintrack_it_<date>_<time>_<id>`) stay behind (220 after this audit). Drop them afterwards, and only them:
+When a mutant makes a test time out, or a test run is stopped, the fixture cannot drop its database, so test databases stay behind (220 after the 1a audit): `fintrack_it_<date>_<time>_<id>` (`MongoDatabaseFixture`) and `fintrack_budget_<date>_<time>_<id>` (`BudgetFixture`; the 1a command below missed these). Drop them afterwards, and only them, never `fintrack`:
 
 ```
-mongosh "mongodb://localhost:27017/?replicaSet=rs0" --quiet --eval 'db.adminCommand({listDatabases:1,nameOnly:true}).databases.map(d => d.name).filter(n => /^fintrack_it_\d{8}_\d{6}_[0-9a-f]{16}$/.test(n)).forEach(n => db.getSiblingDB(n).dropDatabase())'
+mongosh "mongodb://localhost:27017/?replicaSet=rs0" --quiet --eval 'db.adminCommand({listDatabases:1,nameOnly:true}).databases.map(d => d.name).filter(n => /^fintrack_it_\d{8}_\d{6}_[0-9a-f]{16}$/.test(n) || /^fintrack_budget_\d{8}_\d{6}_[0-9a-f]{12}$/.test(n)).forEach(n => db.getSiblingDB(n).dropDatabase())'
 ```
+
+The replay timing (Release build, MongoDB running; a few minutes for the realistic size, about five for the large one):
+
+```
+dotnet build -c Release
+dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests -c Release --no-build --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed
+```
+
+Add `--filter-method "*RealisticSize*"` or `"*LargeSize*"` for one size; set `FINTRACK_REPLAY_SPEED_OUT` to a file path to get the tables appended there.
 
 The HTML report is in `StrykerOutput/<time>/reports/` (ignored by git). Recommended before closing a phase, next to the per-step mutations.

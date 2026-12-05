@@ -220,6 +220,20 @@ public class PauseAndWaiverStateTests
         pause.Covers(Month(2026, 2)).ShouldBeFalse();
     }
 
+    [Fact]
+    public void AChangeOfOneOfTwoPauses_LeavesTheOtherUnchanged()
+    {
+        var plan = journal.Create(journal.Cushion, 100m, Month(2026, 1), day: -70);
+        var early = journal.Pause(plan, Month(2026, 2), Month(2026, 2), PauseMode.Skip);
+        var late = journal.Pause(plan, Month(2026, 5), Month(2026, 6), PauseMode.Shift);
+
+        var changedLate = journal.Replay(plan, early, late, journal.ChangePause(late, Month(2026, 5), Month(2026, 7), PauseMode.Skip)).Plans.Single();
+        var changedEarly = journal.Replay(plan, early, late, journal.ChangePause(early, Month(2026, 2), null, PauseMode.Shift)).Plans.Single();
+
+        changedLate.Pauses.ShouldBe([new PlanPause(early.PauseId, Month(2026, 2), Month(2026, 2), PauseMode.Skip), new PlanPause(late.PauseId, Month(2026, 5), Month(2026, 7), PauseMode.Skip)]);
+        changedEarly.Pauses.ShouldBe([new PlanPause(early.PauseId, Month(2026, 2), null, PauseMode.Shift), new PlanPause(late.PauseId, Month(2026, 5), Month(2026, 6), PauseMode.Shift)]);
+    }
+
     private static BudgetState ReplayOn(DateOnly today, PlanJournal source, params JournalEntry[] entries) =>
         BudgetState.Replay([source.Cushion, source.Holiday], entries, today);
 }

@@ -83,6 +83,51 @@ public class AllocationValidatorTests
         Failures(Allocate([null!])).ShouldBe([("Lines[0]", "NotNullValidator")]);
     }
 
+    [Fact]
+    public void ASingleSource_BucketOrUnallocated_IsValid_ForAnAllocationAndAPreview()
+    {
+        Failures(Allocate([Line(bucket: Car)]) with { FromBucketId = Car }).ShouldBeEmpty();
+        Failures(Allocate([Line(bucket: Car)]) with { FromUnallocated = Currency.Pln }).ShouldBeEmpty();
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(10m), BucketId: Car)], Car, null)).ShouldBeEmpty();
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(10m), BucketId: Car)], null, Currency.Pln)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AnAllocation_MayHaveFiftyLines()
+    {
+        Failures(Allocate([.. Enumerable.Range(0, 50).Select(_ => Line(bucket: Car))])).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AMissingLine_AmongOthers_IsReportedAsMissing_NotAsACrash() =>
+        Failures(Allocate([null!, Line(bucket: Car)])).ShouldBe([("Lines[0]", "NotNullValidator")]);
+
+    [Fact]
+    public void ALineWithoutAnAmount_OrWithAnEmptyTargetId_IsInvalid()
+    {
+        Failures(Allocate([Line(bucket: Car) with { Amount = null! }])).ShouldBe([("Lines[0].Amount", "NotNullValidator")]);
+        Failures(Allocate([Line(plan: Guid.Empty)])).ShouldBe([("Lines[0].PlanId", "NotEqualValidator")]);
+        Failures(Allocate([Line(loan: Guid.Empty)])).ShouldBe([("Lines[0].LoanId", "NotEqualValidator")]);
+        Failures(Allocate([Line(bucket: Guid.Empty)])).ShouldBe([("Lines[0].BucketId", "NotEqualValidator")]);
+    }
+
+    [Fact]
+    public void APreviewLine_WithAnEmptyPlanOrLoanId_IsInvalid()
+    {
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), PlanId: Guid.Empty)])).ShouldBe([("Lines[0].PlanId", "NotEqualValidator")]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), LoanId: Guid.Empty)])).ShouldBe([("Lines[0].LoanId", "NotEqualValidator")]);
+    }
+
+    [Fact]
+    public void TwoRaises_ForDifferentBuckets_OrAfterALineWithoutARaise_AreValid()
+    {
+        var other = Guid.CreateVersion7();
+        RaiseLimit NewRaise() => new(Guid.CreateVersion7(), Pln(1m));
+
+        Failures(Allocate([Line(bucket: Car, raise: NewRaise()), Line(bucket: other, raise: NewRaise())])).ShouldBeEmpty();
+        Failures(Allocate([Line(bucket: Car), Line(bucket: Car, raise: NewRaise())])).ShouldBeEmpty();
+    }
+
     private static AllocatePayment Allocate(IReadOnlyList<AllocationLine> lines) =>
         new(Guid.CreateVersion7(), Pln(10m), Today, lines, null, null, null, []);
 

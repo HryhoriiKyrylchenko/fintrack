@@ -1,5 +1,6 @@
 using FinTrack.Budget.Domain.Loans;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 using static FinTrack.Budget.Domain.Tests.State.LoanJournal;
 
 namespace FinTrack.Budget.Domain.Tests.State;
@@ -169,5 +170,14 @@ public class RepaymentScheduleTests
 
         with.Balances.ShouldBe(without.Balances);
         with.FindLoan(borrow.LoanId)!.Outstanding.ShouldBe(Pln(1000m));
+    }
+
+    [Fact]
+    public void TheExpectedFigure_AtTheLastMonthOfTheRange_Stops()
+    {
+        var borrow = journal.Borrow(1000m, Today.AddDays(-50));
+        var state = journal.Replay(borrow, journal.Schedule(borrow, 100m, Month(9999, 11)));
+
+        RepaymentSchedule.ExpectedBy(state.FindLoan(borrow.LoanId)!, YearMonth.MaxValue).ShouldBe(Pln(200m));
     }
 }

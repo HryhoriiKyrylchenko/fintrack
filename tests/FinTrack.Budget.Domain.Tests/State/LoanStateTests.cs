@@ -182,6 +182,9 @@ public class LoanStateTests
         state.Loans.Select(loan => loan.LoanId).ShouldBe([earlier.LoanId, later.LoanId]);
     }
 
+    [Fact]
+    public void ALoanId_CannotBeEmpty() => Should.Throw<ArgumentException>(() => LoanId.From(Guid.Empty));
+
     private BudgetState Replay(params JournalEntry[] journal) => BudgetState.Replay([cushion, holiday], journal, Today);
 
     private Borrow Borrow(Bucket lender, decimal principal, Bucket? to, int day) =>

@@ -3,8 +3,10 @@ using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
+using FinTrack.Budget.Domain.Plans;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 
 namespace FinTrack.Budget.Application.Tests.Journal;
@@ -290,6 +292,77 @@ public class ReverseAndArchiveHandlerTests
         lookup.HasDependents(borrow, Snapshot(borrow, other, ofOther, repayment)).ShouldBeTrue();
         lookup.HasDependents(borrow, Snapshot(borrow, other, ofOther, repayment, reversal)).ShouldBeFalse();
         lookup.HasDependents(other, Snapshot(borrow, other, ofOther)).ShouldBeTrue();
+    }
+
+    // A plan has dependents only while an effective entry of its own refers to it: another plan's, or a reversed one, does not count.
+    [Theory]
+    [InlineData("amount")]
+    [InlineData("end")]
+    [InlineData("pause")]
+    [InlineData("waiver")]
+    [InlineData("deposit")]
+    [InlineData("transfer")]
+    public void APlan_HasDependents_OnlyWhileAnEffectiveEntryOfItsOwnRefersToIt(string kind)
+    {
+        var plan = NewPlan();
+        var other = NewPlan();
+        var own = PlanEntry(kind, plan);
+        var ofOther = PlanEntry(kind, other);
+        var reversal = Reversal.Create(JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, own.EntryId, Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value;
+        var lookup = new JournalEntryDependencies();
+
+        lookup.HasDependents(plan, Snapshot(plan, other, ofOther)).ShouldBeFalse();
+        lookup.HasDependents(plan, Snapshot(plan, other, ofOther, own)).ShouldBeTrue();
+        lookup.HasDependents(plan, Snapshot(plan, other, ofOther, own, reversal)).ShouldBeFalse();
+        lookup.HasDependents(other, Snapshot(plan, other, ofOther)).ShouldBeTrue();
+    }
+
+    // A pause has dependents only while an effective change of it exists: none at all, another pause's, or a reversed one does not count.
+    [Fact]
+    public void APause_HasDependents_OnlyWhileAnEffectiveChangeOfItExists()
+    {
+        var plan = NewPlan();
+        var pause = Pause(plan);
+        var other = Pause(plan);
+        var change = PauseChange(pause);
+        var second = PauseChange(pause);
+        var ofOther = PauseChange(other);
+        var reversal = Reversal.Create(JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, change.EntryId, Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value;
+        var lookup = new JournalEntryDependencies();
+
+        lookup.HasDependents(pause, Snapshot(plan, pause, other)).ShouldBeFalse();
+        lookup.HasDependents(pause, Snapshot(plan, pause, other, ofOther)).ShouldBeFalse();
+        lookup.HasDependents(pause, Snapshot(plan, pause, other, change)).ShouldBeTrue();
+        lookup.HasDependents(pause, Snapshot(plan, pause, other, change, reversal)).ShouldBeFalse();
+        lookup.HasDependents(pause, Snapshot(plan, pause, other, change, second, reversal)).ShouldBeTrue();
+    }
+
+    private static PlanCreated NewPlan() =>
+        PlanCreated.Create(JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, BucketId.From(Guid.CreateVersion7()), Money.From(100m, Currency.Pln),
+            new YearMonth(2026, 1), null, Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value;
+
+    private static PlanPaused Pause(PlanCreated plan) =>
+        PlanPaused.Create(JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, plan.PlanId, new YearMonth(2026, 2), null, PauseMode.Skip, Today, Today,
+            EntryInfo.None, FakeClock.DefaultStart).Value;
+
+    private static PlanPauseChanged PauseChange(PlanPaused pause) =>
+        PlanPauseChanged.Create(JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, pause.PauseId, new YearMonth(2026, 2), new YearMonth(2026, 3), PauseMode.Skip,
+            Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value;
+
+    private JournalEntry PlanEntry(string kind, PlanCreated plan)
+    {
+        var id = JournalEntryId.From(Guid.CreateVersion7());
+        var amount = Money.From(10m, Currency.Pln);
+        var now = FakeClock.DefaultStart;
+        return kind switch
+        {
+            "amount" => PlanAmountChanged.Create(id, FakeOwnerContext.Owner, plan.PlanId, amount, new YearMonth(2026, 3), Today, Today, EntryInfo.None, now).Value,
+            "end" => PlanEndChanged.Create(id, FakeOwnerContext.Owner, plan.PlanId, new YearMonth(2026, 6), Today, Today, EntryInfo.None, now).Value,
+            "pause" => PlanPaused.Create(id, FakeOwnerContext.Owner, plan.PlanId, new YearMonth(2026, 2), null, PauseMode.Skip, Today, Today, EntryInfo.None, now).Value,
+            "waiver" => ShortfallWaived.Create(id, FakeOwnerContext.Owner, plan.PlanId, amount, Today, Today, Reason, now).Value,
+            "deposit" => Domain.Journal.Deposit.Create(id, FakeOwnerContext.Owner, cushion.BucketId, amount, Today, Today, EntryInfo.None, now, plan.PlanId).Value,
+            _ => Transfer.Create(id, FakeOwnerContext.Owner, BucketId.From(Guid.CreateVersion7()), cushion.BucketId, amount, amount, null, Today, Today, EntryInfo.None, now, plan.PlanId).Value,
+        };
     }
 
     [Fact]

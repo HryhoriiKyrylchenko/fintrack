@@ -243,6 +243,50 @@ public class PreviewAllocationHandlerTests
         (await Preview(new(Pln(0m), [new(Pln(1m), BucketId: Guid.CreateVersion7())]))).ShouldFailWith(BudgetErrorCodes.SettingsNotFound, ErrorKind.NotFound);
     }
 
+    [Fact]
+    public async Task OneNonPositiveLine_AmongPositiveOnes_IsRefused()
+    {
+        var car = scenario.Savings("Car");
+        var trip = scenario.Savings("Trip");
+
+        (await Preview(new(Pln(10m), [new(Pln(5m), BucketId: car.Id), new(Pln(0m), BucketId: trip.Id)])))
+            .ShouldFailWith(ErrorCodes.MoneyAmountNotPositive, ErrorKind.Validation);
+    }
+
+    [Fact]
+    public async Task LinesForDifferentPlans_AndForDifferentLoans_AreNotDuplicates()
+    {
+        var car = scenario.Savings("Car");
+        var trip = scenario.Savings("Trip");
+        var cushion = scenario.Savings("Cushion");
+        var carPlan = scenario.Plan(car, 100m, December);
+        var tripPlan = scenario.Plan(trip, 100m, December);
+        scenario.Deposit(cushion, 1000m, daysAgo: 30);
+        var first = scenario.Borrow(cushion, 100m, daysAgo: 20);
+        var second = scenario.Borrow(cushion, 50m, daysAgo: 20);
+
+        var preview = (await Preview(new(Pln(40m),
+        [
+            new(Pln(10m), PlanId: carPlan.Id),
+            new(Pln(10m), PlanId: tripPlan.Id),
+            new(Pln(10m), LoanId: first.Id),
+            new(Pln(10m), LoanId: second.Id),
+        ]))).Value;
+
+        preview.Lines.Select(line => line.Proposed).ShouldBe([Pln(10m), Pln(10m), Pln(10m), Pln(10m)]);
+    }
+
+    [Fact]
+    public async Task ALoanLine_InAnotherCurrencyThanTheLoan_IsACurrencyMismatch()
+    {
+        var cushion = scenario.Savings("Cushion");
+        scenario.Deposit(cushion, 500m, daysAgo: 20);
+        var loan = scenario.Borrow(cushion, 300m, daysAgo: 10);
+        var euros = Money.From(10m, Currency.Eur);
+
+        (await Preview(new(euros, [new(euros, LoanId: loan.Id)]))).ShouldFailWith(BudgetErrorCodes.BucketCurrencyMismatch, ErrorKind.BusinessRule);
+    }
+
     private Task<Result<AllocationPreviewDto>> Preview(PreviewAllocation query) =>
         new PreviewAllocationHandler(scenario.Loader, scenario.Clock).Handle(query, Cancellation).AsTask();
 

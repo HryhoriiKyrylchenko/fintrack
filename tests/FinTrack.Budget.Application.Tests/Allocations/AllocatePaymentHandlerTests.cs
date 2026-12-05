@@ -208,6 +208,17 @@ public class AllocatePaymentHandlerTests
     }
 
     [Fact]
+    public async Task ALoanLine_InAnotherCurrencyThanTheLoan_IsACurrencyMismatch_AndWritesNothing()
+    {
+        var (_, _, loan) = PreparedScenario();
+        var euros = Money.From(10m, Currency.Eur);
+
+        (await Send(Allocate(euros, [Line(10m, loan: loan.Id) with { Amount = euros }]))).ShouldFailWith(BudgetErrorCodes.BucketCurrencyMismatch, ErrorKind.BusinessRule);
+
+        scenario.Ledger.Commits.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task ARepeat_WritesNothing_AndAnyChangeUnderItsIDsOrGroup_IsIdReused()
     {
         var (car, plan, loan) = PreparedScenario();
