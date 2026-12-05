@@ -2,6 +2,7 @@ using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
 using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 using static FinTrack.Budget.Domain.Tests.State.PlanJournal;
 
 namespace FinTrack.Budget.Domain.Tests.State;
@@ -271,6 +272,20 @@ public class PlanStateTests
         state.BalanceOf(journal.Cushion.BucketId).NetContributed.ShouldBe(Pln(80m));
         state.BalanceOf(journal.Cushion.BucketId).Deposited.ShouldBe(Pln(80m));
         state.FirstOverdraft.ShouldBeNull();
+    }
+
+    [Fact]
+    public void APlanId_CannotBeEmpty() => Should.Throw<ArgumentException>(() => PlanId.From(Guid.Empty));
+
+    [Fact]
+    public void TheStanding_AtTheLastMonthOfTheRange_Stops()
+    {
+        var plan = journal.Create(journal.Cushion, 100m, Month(9999, 11));
+
+        var standing = PlanSchedule.Standing(journal.Replay(plan).Plans.Single(), YearMonth.MaxValue);
+
+        standing.Periods.Select(period => period.Month).ShouldBe([Month(9999, 11), Month(9999, 12)]);
+        standing.Accrued.ShouldBe(Pln(200m));
     }
 
     private static BudgetState ReplayOn(DateOnly today, PlanJournal source, params JournalEntry[] entries) =>

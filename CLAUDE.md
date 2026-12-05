@@ -138,6 +138,9 @@ dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget
                                 # Infrastructure projects likewise, the latter with MongoDB: commands in docs/plans/test-audit.md);
                                 # report in StrykerOutput/ (ignored). Not for the Web project (Blazor). Afterwards
                                 # `dotnet build --no-incremental`: Stryker leaves its mutated build in bin/
+dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests -c Release --no-build --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed
+                                # replay timing on a generated journal (explicit; MongoDB; Release build first);
+                                # figures recorded in docs/plans/test-audit.md, "Replay speed"
 ```
 
 Local prerequisites: .NET SDK, Azure Functions Core Tools, MongoDB Community 8.0 or later running as a single-node replica set, Node.js and Azurite. Setup: `docs/LOCAL-SETUP.md`. Docker is optional, never required (`docker-compose.yml`).
@@ -155,7 +158,7 @@ Only what the sections above and below do not say; they stay the rules.
   - MongoDB fixtures create a unique database per test class: `MongoDatabaseFixture` (Shared.Infrastructure), `BudgetFixture` (Budget.Infrastructure), `ApiFixture` (Api, built from `ApiComposition`).
   - CsCheck properties run longer with the environment variable `CsCheck_Time=20` (seconds); run the model test that way once per step that changes Budget.
   - The guard tests must stay green: architecture and project references (`FinTrack.Shared.Tests/Architecture`), stable entry type names, contract enum copies, every validator registered, every error code with a text.
-  - The live Frankfurter test (`AgainstTheRealService`) is explicit, so it shows as skipped.
+  - The live Frankfurter test (`AgainstTheRealService`) and the two replay timing tests (`ReplaySpeedTests`, plan 1b step 19) are explicit, so they show as skipped. Stryker's runner runs explicit tests, so the Budget.Infrastructure run filters the timing tests out (`docs/plans/test-audit.md`).
 - **Done means** (stage plans, "Rules for every step"): tests first; 3 to 5 hand mutations of the new code, each compiling and each caught (Stryker for whole projects only in its own step); the end-to-end run above; UI checked at 360 and 1280 px in light and dark; edited files with LF and no invisible characters; the step ticked with a "Result" note (what was verified and what was not); ARCHITECTURE (with its decision log), this file and DESIGN updated when a decision changed.
 - **Pitfalls:** `dotnet test` needs `--project` for one project (MTP mode); after Stryker run `dotnet build --no-incremental`; a validator not registered in `AddBudget` silently does not run (step 1b-10); a `string` component parameter needs `@` before an expression; renaming a C# property never changes storage or JSON names, but a missing mapping case throws at run time, so the Api tests are the safety net.
 

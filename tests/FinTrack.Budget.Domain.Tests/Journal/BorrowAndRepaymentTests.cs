@@ -80,6 +80,11 @@ public class BorrowAndRepaymentTests
             .Errors.Cast<AppError>().Select(error => error.Code).ShouldBe([ErrorCodes.MoneyAmountNotPositive, BudgetErrorCodes.EntryDateInFuture]);
 
     [Fact]
+    public void Repayment_OfZero_Fails() =>
+        Repayment.Create(EntryId, Owner, Loan, Money.From(0m, Currency.Pln), null, Today, Today, EntryInfo.None, FakeClock.DefaultStart)
+            .Errors.Cast<AppError>().Select(error => error.Code).ShouldBe([ErrorCodes.MoneyAmountNotPositive]);
+
+    [Fact]
     public void Borrow_ContentIncludesEveryField()
     {
         var borrow = NewBorrow(Cushion, 10m, Holiday);

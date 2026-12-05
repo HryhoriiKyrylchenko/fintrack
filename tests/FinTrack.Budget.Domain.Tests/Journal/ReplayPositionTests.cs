@@ -1,4 +1,7 @@
+using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
+using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Monetary;
 
 namespace FinTrack.Budget.Domain.Tests.Journal;
 
@@ -53,4 +56,25 @@ public class ReplayPositionTests
 
     [Fact]
     public void JournalEntryId_CannotBeEmpty() => Should.Throw<ArgumentException>(() => JournalEntryId.From(Guid.Empty));
+
+    [Fact]
+    public void TheReplayOrder_ComparesTwoMissingEntriesAsEqual() => ReplayOrder.Instance.Compare(null, null).ShouldBe(0);
+
+    [Fact]
+    public void TheReplayOrder_RefusesOneMissingEntry_OnEitherSide()
+    {
+        Should.Throw<ArgumentNullException>(() => ReplayOrder.Instance.Compare(null, Entry()));
+        Should.Throw<ArgumentNullException>(() => ReplayOrder.Instance.Compare(Entry(), null));
+    }
+
+    private static Deposit Entry() =>
+        Deposit.Create(
+            JournalEntryId.From(Guid.CreateVersion7()),
+            OwnerId.From(Guid.CreateVersion7()),
+            BucketId.From(Guid.CreateVersion7()),
+            Money.From(10m, Currency.Pln),
+            Day,
+            Day,
+            EntryInfo.None,
+            Recorded).Value;
 }

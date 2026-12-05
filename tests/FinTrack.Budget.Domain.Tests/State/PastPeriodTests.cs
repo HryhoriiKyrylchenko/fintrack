@@ -118,6 +118,19 @@ public class PastPeriodTests
         before.FirstPastPeriodChange(after).ShouldBe(Month(2026, 1));
     }
 
+    [Fact]
+    public void TheEarliestChangedMonth_IsReported_WhenALaterPlanInReplayOrderChangesEarlier()
+    {
+        // The plan met first changes in February, the one met second in January: the scan of the second must not stop at February.
+        var first = journal.Create(journal.Holiday, 100m, Month(2025, 10), day: -150);
+        var second = journal.Create(journal.Cushion, 500m, Month(2025, 12), day: -100);
+        var before = journal.Replay(first, second);
+
+        var after = journal.Replay(first, second, journal.Change(first, 1m, Month(2026, 2)), journal.Change(second, 2m, Month(2026, 1)));
+
+        before.FirstPastPeriodChange(after).ShouldBe(Month(2026, 1));
+    }
+
     private YearMonth? FirstChange(JournalEntry[] existing, JournalEntry added) =>
         journal.Replay(existing).FirstPastPeriodChange(journal.Replay([.. existing, added]));
 }

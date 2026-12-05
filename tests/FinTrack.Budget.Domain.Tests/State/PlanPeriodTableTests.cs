@@ -152,6 +152,16 @@ public class PlanPeriodTableTests
         rows.Sum(row => row.Waived.Amount).ShouldBe(standing.Waived.Amount);
     }
 
+    [Fact]
+    public void ThePeriodTable_AtTheLastMonthOfTheRange_Stops()
+    {
+        var plan = journal.Create(journal.Cushion, 100m, Month(9999, 11));
+
+        var rows = PlanSchedule.Periods(journal.Replay(plan).Plans.Single(), YearMonth.MaxValue);
+
+        rows.Select(row => row.Month).ShouldBe([Month(9999, 11), Month(9999, 12)]);
+    }
+
     private static IReadOnlyList<PlanPeriodRow> Periods(BudgetState state, PlanId planId) =>
         PlanSchedule.Periods(state.FindPlan(planId)!, state.CurrentMonth);
 }
