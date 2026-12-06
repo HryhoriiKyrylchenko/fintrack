@@ -1,0 +1,648 @@
+# FinTrack Phase 2 (Budget extensions): implementation plan
+
+## Context
+
+Phase 1b is complete and merged (step 20: PR #64, `c685928`): plans with carry-over, pauses, limits, loans without interest, `Adjustment`, manual allocation, the overview extras and "needs attention". 3090 tests, 3 explicit and skipped; CI green on the pull request and on `main`. Step 19 measured replay: 23 ms for the overview and 32 ms for one command on five years of history (1,796 entries), 70 ms and 79 ms on 6,156 entries. No stored projection is needed (decision log).
+
+Phase 2 extends the Budget (ARCHITECTURE 8). The owner compares the app with a spreadsheet every month, so the plan delivers **reconciliation** and the **monthly report** first. Every step keeps the stored format readable: new fields are optional (`MapOptional`), new entry types and collections are additions, and nothing stored by 1a or 1b changes.
+
+Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. No new package. Tick a step's `[ ]` when its pull request is merged.
+
+## Phase 2 scope
+
+- **In, stage 2a (reconcile and report):**
+  - a backup script;
+  - accounts, recorded account balances and reconciliation per currency, with differences resolved by an `Adjustment`;
+  - month-end history in the state builder;
+  - historical FX rates;
+  - the monthly report (table and CSV);
+  - the Reports navigation;
+  - bulk pause and bulk resume;
+  - proportional repayment of a bucket's open loans;
+  - the `run-local.ps1` build race.
+- **In, stage 2b (charts, goals, automatic allocation):**
+  - net worth over time, bucket history, plan versus actual and allocation share, each as a chart with a table and CSV;
+  - category colours;
+  - goals with a date;
+  - `Priority` and `RemainderPolicy`, with automatic and semi-automatic allocation;
+  - database-side journal paging with a server-side type filter;
+  - a marker on a plan version superseded in the same month;
+  - mutation testing and replay timing, then verification.
+- **Not in phase 2:**
+  - stored projections and period snapshots (C9; rule 6: the step-19 figures need neither);
+  - per-bucket `RemainderPolicy` (C14);
+  - per-account entries (C3);
+  - negative account balances (C2);
+  - the full JSON export (C17).
+- **Later (unchanged):** loan interest, cross-currency loans, reversing a whole group in one action, notifications.
+- **Other phases:** Investments (accounts that hold assets, market value, portfolio charts), Integrations (imported balances as drafts), Cloud, and any AI or LLM code.
+
+## Decisions (C1 to C20)
+
+Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b). The ones that change the spec or DESIGN are marked **(changes the spec)** or **(changes DESIGN)**, and step 1 records them.
+
+**C1. Size and order: two stages in one plan, with a checkpoint.**
+- *Options:*
+  - (a) one stage of about 25 steps;
+  - (b) two plan files, 2b planned after 2a;
+  - (c) one plan with stages 2a and 2b, and a verification step at the end of 2a.
+- *Recommended: (c).* 2a gives the monthly routine first: reconcile the accounts, then read the month's report, which is what you compare with the spreadsheet. Bulk pause and proportional repayment are small and complete the plans and loans you already use. 2b holds what is new to the UI (charts) and the most complex rule work (automatic allocation), so it benefits from 2a's lessons.
+- *Why one file:* the design questions of 2b (colours, navigation, `Priority`) shape 2a's contracts and the Reports page, so they are decided now; only their steps wait. The 2a checkpoint (step 14) runs its part of the scenario and syncs the docs, so the app is usable and documented at that point.
+- *Rejected:* (a) gives no usable point in between. (b) would decide navigation and colours twice.
+- Branches are `stage-2/NN-short-name`, numbered through both stages.
+
+**C2. Accounts: a mutable document; balances are journal entries. (changes the spec)**
+- *The account:* `Account` is a mutable document in `budget_accounts`, like `Bucket`. It has `name`, `currency`, `kind` and `status`, and is committed under the ledger version.
+  - Name rules are as for buckets: unique among active accounts, compared without case (`account.name_taken`).
+  - Kinds in phase 2: `Bank`, `Cash`, `Other`, all money in one currency. `Exchange`, `Wallet` and `Broker` join with Investments as additive enum members, and so does "holds assets" (the extension point of 4.8 and 5.1).
+  - Archived, never deleted, and only when its latest recorded balance is zero or it has none (`account.not_empty`). Unarchiving works as for buckets.
+- *A recorded balance* is a journal entry `BalanceObserved`: the common fields, then `accountId` and `balance` (Money in the account's currency, zero or above). `OccurredOn` is the day the balance was read, never in the future.
+  - It moves no money and is not a definition entry, so invariant 6 does not apply. Reversible, with no dependents.
+  - An account's balance on a day is its latest effective observation dated on or before that day (the later in replay order on one day), derived by replay (invariant 10).
+- *Why an entry, not a field:*
+  - Rule 6 and invariant 10: the history of what the bank said is evidence, and a field would overwrite it.
+  - A mistake is corrected by a reversal, visible in the Journal.
+  - Imported balances in phase 5 become drafts of the same entry (`Source = Import:<name>`, `ExternalId`), and rule 13 holds because only a confirmed draft writes it.
+- *Why the account itself is a document:* its name and kind change no replayed figure (the reasoning of D8 for buckets).
+- *Command:* `RecordAccountBalances` writes one or more observations dated the same day, one client ID each and a `groupId` when there are several (B15). That is one sitting with the bank statements.
+- *Rejected:*
+  - a `balance` and `asOf` field on the account (loses history, cannot be reversed);
+  - accounts as journal entries (a name has no history worth replaying).
+
+**C3. Entries do not name an account.**
+- 4.8 compares sums per currency. An `accountId` on every money entry would turn Budget into a bank ledger (out of scope, section 9) and would add a field to every form.
+- The extension point stays: a later optional `accountId` (`MapOptional`) needs no upcaster.
+- *Rejected:* an optional account on deposits and spends now, which would mean a half-tracked mix that reconciliation cannot use.
+
+**C4. Reconciliation. (changes the spec)**
+- *Query:* `GetReconciliation(asOf?)` (default: today), one row per currency.
+- *Buckets side:* the sum of `Available` of the active savings buckets of that currency, `Unallocated` included, after every entry dated on or before `asOf`.
+  - `Available`, not `NetContributed`: a borrow into another bucket would otherwise count twice, and money lent to the outside is not in any account.
+  - Investment buckets are left out until phase 3. They hold net invested, not what the broker shows, so the difference would be market movement. The page says so.
+- *Accounts side:* the sum of each active account's balance on `asOf`, each with its own date.
+- *Difference:* accounts minus buckets.
+  - All or nothing, like the FX total (decision log): an active account without an observation leaves the difference out with the reason `reconciliation.balance_missing`, naming the account.
+  - When observations have different dates, the row says so. It is not refused.
+- *Resolving a difference:* a proposal, then a confirmed write.
+  - The answer proposes one `Adjustment`: `Unallocated` of the currency, the absolute difference, `Increase` when the accounts hold more. A decrease is proposed on `Unallocated` only when it holds enough; otherwise no bucket is preselected and the form asks for one (found in review of step 1).
+  - The owner may choose another bucket. The Web app opens the existing adjustment form prefilled, with the note "Reconciliation on <date>" (editable, required).
+  - Confirming sends the existing `AddAdjustment`. A decrease that would take the bucket below zero is refused as today (`bucket.insufficient_funds`).
+  - No new write command and no stored draft. The proposal is a read, as the allocation preview is (B16), and rule 13's drafts arrive with imports (phase 5).
+- *Rejected:*
+  - a `Reconcile` command that writes the observations and the adjustment together: the owner should see the difference before choosing a bucket;
+  - comparing per account: buckets are not per account (C3).
+
+**C5. Historical FX rates. (changes the spec)**
+- *Interface:* the kernel's `IFxRateProvider` gains `GetRatesOnAsync(dates, currencies)`, the rates in force on each date. The rate on a date is the stored set with the newest rate date on or before it.
+- *When a date counts as covered:* only when the stored sets are known to be complete up to it, so a set stored by a current-rate fetch never stands in for days published after it (found in review of step 1: a set of Friday 27 Mar would otherwise answer for 31 Mar). The 7-day window bounds only the gap accepted for days without publication (weekends, holidays, Easter's 4 days). Step 7 settles the exact rule with the developer, including whether fetched ranges must be recorded (that would add stored data).
+- *Fetching:* missing dates are fetched in **one** request of Frankfurter's time series (`/v1/{start}..{end}?base=EUR&symbols=...`, at most the existing 5 s time-out). Every returned day is stored as its own set in `ref_fx_rates`, keyed by (base, date) with the unique index it already has, so **the stored format does not change**. Phase 3's daily value history (5.7) reuses these sets.
+- *A historical set is final:* it is never fetched again. Today's rule ("fetched today", the newest-stored fallback) stays only for current totals.
+- *Never invent a value (13.4):* a historical date that is not covered and cannot be fetched (offline, time-out, a bad answer) is a gap with `fx.rate_unavailable`. It never falls back to a later or much older set. Each converted point carries its rate date.
+- *Rejected:*
+  - one request per month end: 60 requests for five years, each up to 5 s offline;
+  - a backfill at start-up or on a timer: the app is not always running, and a timer adds a job for something on-demand covers.
+
+**C6. Reports by replay: month-end checkpoints in the one state builder.**
+- *Checkpoints:* `BudgetState.ReplayMonthEnds(buckets, journal, today, from, to)` (Domain) runs the same `Apply` once in replay order and keeps the state after the last entry of every month. Replay order starts with `OccurredOn`, so a checkpoint equals replaying the entries dated up to that month's end; a property test pins that.
+  - Cost: one replay. 1.5 ms in memory at the realistic size; reading the journal stays the main cost.
+  - The current month's point is today's.
+- *Plans per month:* `PlanSchedule.StandingAt(plan, month)` gives what the month accrued, what was contributed in it (deposits and transfers linked to the plan, dated in the month) and the shortfall carried out of it. Accruals come from today's definitions: invariant 6 guarantees they are the same as they were at the time.
+- *"As known today":* reports include every correction. A backdated entry changes a past month's report, as section 3 says for projections. Each report says so in a caption.
+- *Where the code lives:* Domain (checkpoints, plan standing at a month); Application (report handlers, FX conversion); Contracts V1 `Reports` namespace (queries and DTOs, every field documented, since they are the future agent tools).
+- *Rejected:*
+  - replaying the journal once per month: 60 replays per request for no gain;
+  - stored month-end snapshots (C9).
+
+**C7. The monthly report.**
+- `GetMonthlyReport(month)` answers one section per currency with:
+  - **income** (`Deposit` only, invariant 5);
+  - opening balances (their own line, never income);
+  - spends;
+  - transfers in and out between buckets (by currency; never income);
+  - adjustments up and down, apart from everything else;
+  - loans opened, and repaid (principal);
+  - per plan: accrued in the month, contributed in the month, shortfall carried over at the month's end;
+  - waived;
+  - net worth at the start (end of the previous month) and at the end, and the change.
+- The reporting-currency summary converts each currency's start and end at that month end's rate (C5), with the rate dates. A missing rate leaves the converted summary out with the reason; the currency sections stay.
+- A month after the current one is `report.month_in_future` (422).
+
+**C8. Charts: MudBlazor 9.13, no new package. (changes DESIGN)**
+- *Checked in the installed package's documentation:*
+  - `ChartType.Line` and `Timeseries` with `ConnectNullPoints = false` draw a gap at a missing point;
+  - `Bar`, `StackedBar` and `Donut` exist;
+  - `ChartPalette` takes the category colours;
+  - `TooltipTitleFormat`, `TooltipSubtitleFormat` and `YAxisToStringFunc` format tooltips and the axis;
+  - `YAxisRequireZeroPoint` starts bars at zero.
+- *Not supported:* a dashed series. DESIGN 12's dashed line is net invested on the portfolio chart (phase 3), so Budget does not need it. In phase 3 it is a CSS `stroke-dasharray` on that series, which DESIGN 2 allows.
+- *Doubles for drawing only:* chart values are doubles, used only for drawing. Every figure a reader takes comes from the table ("show as table", DESIGN 10) and the tooltip, both formatted by `MoneyFormatter` from the DTO's decimals.
+- Step 16 starts with a spike: if tooltips cannot carry the currency code in the owner's format, the tooltip shows the month and the table gives the figure. Any chart library would still need your approval (DESIGN 2), and none is proposed.
+
+**C9. Period snapshots: not built; recorded as defined. (changes the spec)**
+- The spec names them in section 8 without defining them. The only reading that fits the architecture is a stored month-end state used as a replay starting point, which is a stored projection (rule 6, invariant 10).
+- C6's checkpoints give the same figures in memory, and step 19 shows no need, so they fall under the projection trigger: built only when measured replay requires it, with a test that snapshot equals replay. ARCHITECTURE 8 says so.
+- A related idea, a "closed month" that refuses backdated money entries after a reconciliation, would be a new rule. Recorded under "Later", not phase 2.
+
+**C10. Navigation: Reports, and a "More" item on phones. (changes DESIGN)**
+- *Desktop:* the drawer lists every item: Overview, Buckets, Plans, Loans, Reports, Journal, Settings. Accounts live under Buckets as a tab ("Buckets | Accounts"); Reconcile is a page reached from the Accounts tab and from the Overview.
+- *Phones:* a seventh item does not fit 360 px (DESIGN 8). The bottom navigation becomes five items: Overview, Plans, Journal, Reports and **More**. More opens a sheet with Buckets, Loans and Settings, and later Investments.
+- This settles DESIGN 8's open "seventh item" now instead of in phase 3.
+- *Rejected:*
+  - a scrolling bottom bar (hidden items);
+  - Reports only as a link from the Overview (no direct way back);
+  - dropping Loans from the bottom bar without a More.
+
+**C11. Category colours. (changes DESIGN)**
+- *Assignment:* the Web app assigns DESIGN 4's first seven colours to the **active user buckets in creation order** (UUIDv7 order, from `GetBuckets`). Every chart and the overview card marker use the same assignment.
+- *Grey:* `Unallocated` and "Other" (an eighth bucket onwards) are grey `#999999`.
+- *What can change it:* only archiving or unarchiving, which are rare, deliberate acts.
+- *Rejected:*
+  - a colour per bucket stored in the document: a new user setting and form for a display matter;
+  - counting archived buckets: slots would be used up by buckets never shown.
+
+**C12. Bulk pause and resume: one group, no `BatchId`. (changes the spec)**
+- *Pause:* `PausePlans` takes the scope chosen in the UI (a bucket's plans or every plan) as an explicit list of `{ planId, pauseId }` with `from`, `to?`, `mode`, `occurredOn` and a `groupId`. It writes one `PlanPaused` per plan in one commit.
+- *Group:* B15's `GroupId` already means "entries of one user action", so a separate `BatchId` would be a second name for the same thing. 4.5 is updated.
+- *All or nothing:* the command writes exactly the confirmed list, or nothing with the first plan's code. For example `plan.past_period_changed` or `plan.pause_overlaps`, with a `planId` parameter added.
+- *What the UI offers:* only plans that would accept the pause (active, not ended, no overlapping pause in the months), all ticked.
+- *Resume:* `ChangePlanPauses` resumes or changes several pauses in one group. Each pause can still be changed on its own (4.5).
+- *Rejected:* skipping refused plans silently (DESIGN 1.6: what is written is what was confirmed).
+
+**C13. Proportional repayment: an allocation line, not a new command.**
+- A preview line kind `LoansOfBucket { lenderBucketId, amount }` expands into one loan line per open loan of that lender. The command is the existing `AllocatePayment` with the confirmed per-loan lines, so B16 holds unchanged: what is written is what was confirmed.
+- *Weights:* each loan's outstanding principal, largest first.
+- *Rounding:* each share is cut toward zero at the currency's precision, then the remaining minor units go one at a time to the loans in that order, skipping a loan already at its outstanding principal.
+  - Plain `Money.Split` is not enough. Three loans of 1.00 with a payment of 2.99 split 0.99 each and put 0.02 on the first, which is 1.01 against 1.00 owed.
+  - The lines sum exactly to the payment and none exceeds its loan (property tests).
+- *Payment above the total outstanding:* the line is capped at the total (`LoanOutstanding`) and the remainder is chosen as in 1b.
+- *Entry points:* *Repay all loans of <bucket>* on the Loans screen, and a line kind in the allocation form.
+- *Rejected:* a separate `RepayLoansProportionally` command, a second write path for repayments.
+
+**C14. `Priority` and `RemainderPolicy`. (changes the spec)**
+- *`Priority`:* an optional bucket field (`MapOptional`, a whole number 1 to 99, 1 first), as 4.1 says, set with `SetBucketPriority`. It shapes only a proposal: never a balance, a past period or what is written. So it needs no history and is not an entry.
+- *`RemainderPolicy`:* one **owner setting**, `Ask` by default. `budget_settings` gains an optional field, and `PUT /v1/settings` an optional property with the default `Ask`, so it is additive.
+  - Values: `Ask`, `ExtraDeposit` (the bucket with the best priority and room left), `RepayLoan` (the oldest open loan), `Prepay` (the plan with the best priority).
+  - It only preselects where the rest goes in a preview.
+- *Per-bucket policy* is deferred: no meaning was found for a bucket's own remainder that the global choice does not cover.
+- *Rejected:* `Priority` as a journal entry like the limit. The limit changes what months accrue; a priority changes nothing replayed.
+
+**C15. Automatic and semi-automatic allocation: the engine still writes nothing.**
+- *Automatic:* the preview takes a payment and `mode = Automatic`.
+- *Semi-automatic:* fixed lines plus `mode = Automatic` for the rest.
+- *How lines are built:* a pure `AllocationPlanner` (Domain) builds the lines that the existing `AllocationEngine` then caps. Buckets with a priority, best first; at equal priority, debts first:
+  1. plan shortfalls, oldest first;
+  2. open loans lent by those buckets, oldest first;
+  3. then the current dues of their plans.
+- *Ties:* when two buckets of equal priority both still have something due at the same stage and the payment does not cover both, the preview answers an `ask` item listing the tied targets and proposes nothing for them. The owner orders them (semi-automatic) and previews again.
+- *Invariant 9:* asking is a deterministic outcome, never a random tie-break, so the same input gives the same proposal. Every proposal still goes through `AllocationEngine`, so lines and remainder sum exactly to the payment by the existing proof.
+- *The command is unchanged:* `AllocatePayment` writes only the confirmed lines (B16).
+- *Rejected:* an automatic write without a summary (DESIGN 1.6, rule 13).
+
+**C16. Goal with a date: a bucket field and a computed forecast. (changes the spec)**
+- *Target:* optional `targetMonth` on the bucket (`MapOptional`), set with `SetBucketGoal` (or cleared). It needs a limit in force today (`goal.limit_required`) and a month not before the current one (`goal.month_past`). The target amount is the limit, so a goal is "limit plus date" (4.6) without a second amount.
+- *Computed, never stored:*
+  - `requiredMonthly`: (limit minus `NetContributed`) divided by the months from the current one through the target, rounded up to the minor unit, never below zero;
+  - `forecastMonth`: the first month in which `NetContributed` + `DueNow` + the plans' future accruals (pauses and the limit cap included, from today's definitions) reach the limit, or `null` when the plans never get there.
+- *Invariant 6:* the goal date changes no accrual, so no past month can change, and it is not an `IDefinitionEntry`.
+- *Rejected:* a `GoalChanged` journal entry. A new type touches the mapping, `Apply`, dependencies, reversal and the Journal for a value that no replayed figure depends on.
+
+**C17. Backups and export.**
+- *Phase 2 gets:*
+  - `scripts/backup-local.ps1`: `mongodump` of the database into a dated folder outside the repository. It finds MongoDB Database Tools in their default folder or on PATH, keeps the last N backups, and has a `-Restore` mode with a confirmation.
+  - GETTING-STARTED: how to run it from Windows Task Scheduler (2.4's "scheduled mongodump").
+  - CSV export of every report (13).
+- *Placed early (step 2):* it is cheap and protects the data you already keep in the app.
+- *Deferred:* the full JSON export of an owner's data, to phase 6 with account deletion (2.5). Without an import it adds little to a dump, and the stored format is already documented and pinned.
+- *Rejected:* a backup inside the Function App (a long-running job, rule 1).
+
+**C18. CSV format.**
+- *Built in the Web app* from the report DTOs: a rendering, no arithmetic. RFC 4180, UTF-8 with a BOM, one header row from the resource texts.
+- *Amounts:*
+  - without grouping and without the code;
+  - a `currency` column beside each amount;
+  - the owner's decimal separator;
+  - fields separated by `;` when that separator is `,`, otherwise `,`. Excel in `pl-PL` then opens the file as columns.
+- *Dates and months:* ISO (`yyyy-MM-dd`, `yyyy-MM`).
+- *Rejected:* a server `?format=csv`, a second response format for the Api to pin.
+
+**C19. Database-side journal paging and a type filter.**
+- *Store:* `IBudgetStore` gains a paged read: filters, a cursor (the replay position already in `JournalCursor`, decision log) and a limit, as a range read on the `replay_order` index. The reversals of the page's entries come from a second read on `reversedEntryId` (a new index).
+- *Type filter:* `GetJournal` gains an optional `types` filter (additive), which replaces the client-side switch.
+- *Scope:* the journal page stops loading the whole journal. The state loader is unchanged.
+- *Contract:* the 1a cursor was designed for this, so nothing changes for clients.
+- *Agent:* `senior-implementer` (store contract and MongoDB query).
+- *Rejected:* keeping it in memory. It works today, but it was planned since 1a, the cost grows with every entry, and it is the natural place for the type filter.
+
+**C20. No new package.**
+- MudBlazor stays on 9.13.0; 9.14.0 exists, and an upgrade would be its own decision.
+- The Microsoft packages stay on the .NET 10 line.
+
+## Contradictions found, and how the plan resolves them
+
+| # | Issue | Resolution |
+|---|---|---|
+| 1 | 4.2 and D13: "every amount in an entry is strictly positive"; an observed account balance can be zero. | C2: `BalanceObserved` records a state, not a movement: zero or above. Negative balances (overdraft) are deferred (Later). 4.2 worded. |
+| 2 | 4.5: bulk pause with a shared `BatchId`; B15 already has `GroupId` for "entries of one user action". | C12: `GroupId` is the batch; no `BatchId` field. 4.5 updated. |
+| 3 | Section 8 names "period snapshots" without a definition; read as stored month-end states, they are a stored projection (rule 6). | C9: not built; checkpoints in memory (C6); "closed month" recorded under Later. Section 8 updated. |
+| 4 | 4.7: `RemainderPolicy` "per bucket or global". | C14: global only; per bucket deferred with its reason. |
+| 5 | 4.7: "the system asks" against invariant 9 ("allocation is deterministic"). | C15: asking is a deterministic preview outcome, never a random tie-break. |
+| 6 | Section 3: FX falls back to the newest stored rate when the source is down; for a past month end that would draw an invented value (13.4). | C5: historical lookups never use the newest-stored fallback; a date not known to be covered is fetched, otherwise a gap with `fx.rate_unavailable`. Section 3 worded. |
+| 7 | DESIGN 8: the seventh navigation item is "decided when Investments arrives"; Reports arrives first. | C10: decided now (five bottom items with More). |
+| 8 | 1a decision: bucket colours "wait for the charts" with no assignment rule; DESIGN 4 says "assigned in this order". | C11: active user buckets in creation order. |
+| 9 | 4.8: an account "has a currency (or holds assets)"; assets belong to Investments. | C2: money kinds only in phase 2; asset-holding kinds join in phase 3 as additive members. |
+| 10 | The overview total includes investment buckets at net invested; an account at a broker holds market value. | C4: reconciliation leaves investment buckets out until phase 3 and says so. |
+| 11 | B19: "the overview gives figures, not percentages"; the allocation chart needs shares. | Shares are report figures in `Reports` (a decimal fraction, step 15); the overview is unchanged. |
+| 12 | 13: every report exports to CSV; DESIGN 9: nothing is computed in the Web app. | C18: CSV renders the DTO's figures, no arithmetic. |
+| 13 | 2.4: scheduled `mongodump` plus a JSON or CSV export from the app. | C17: backup script and CSV now; JSON export in phase 6. |
+| 14 | 4.1: `Priority` "added in the phase that uses it"; 4.6: a goal is "limit + target date" with no shape. | C14 and C16: both optional bucket fields (`MapOptional`, no upcaster). |
+
+## Assumptions
+
+- Currencies stay PLN, EUR and USD; reconciliation and reports are per currency first, converted second (invariant 11).
+- Reports are "as known today" (C6): a backdated entry changes past months' figures, and each report says so.
+- A month end is the last day of the month in the owner's time zone; the current month's point is today.
+- Frankfurter's time-series endpoint answers a range of business days with EUR as base; step 7 pins its shape with a recorded answer (tests never call the network).
+- `Budget.Domain` stays pure; every new figure is a function of buckets, accounts, journal and today.
+- Every new write is an `ILedgerCommand` (`JournalWriter` for entries, the ledger version for documents), answers 204 and joins `BudgetModelTests`.
+- Every new error code gets a resource text and a `KnownCodes` entry in its step; parameters are dates, months, IDs, never amounts.
+
+## Packages
+
+Checked on NuGet on 6 Dec 2026 (`dotnet package search --exact-match`). Licences as recorded in `Directory.Packages.props`.
+
+| Package | In use | Newest | Licence | Note |
+|---|---|---|---|---|
+| FluentResults | 4.0.0 | 4.0.0 | MIT | unchanged |
+| Mediator.Abstractions / SourceGenerator | 3.0.2 | 3.0.2 | MIT | unchanged |
+| FluentValidation | 12.2.0 | 12.2.0 | Apache-2.0 | unchanged |
+| MongoDB.Driver | 3.14.0 | 3.14.1 | Apache-2.0 | patch exists; not needed, stays |
+| MudBlazor | 9.13.0 | 9.14.0 | MIT | stays (C20); its charts are enough (C8) |
+| Microsoft.Extensions.* | 10.0.15 | 10.0.15 on 10.x (11.0.0 exists) | MIT | stay on the .NET 10 line |
+| xunit.v3 | 4.0.3 | 4.0.4 | Apache-2.0 | stays |
+| Shouldly | 4.3.0 | 4.3.0 | BSD-3-Clause | unchanged |
+| CsCheck | 5.0.1 | 5.0.2 | Apache-2.0 | stays |
+| dotnet-stryker (tool) | 5.1.0 | 5.2.0 | Apache-2.0 | stays; an upgrade may be considered in step 24 |
+
+**No new package is proposed.**
+
+## API surface (target)
+
+| Function | Route | Notes |
+|---|---|---|
+| `CreateAccount`, `RenameAccount`, `ArchiveAccount`, `UnarchiveAccount` | `POST /v1/accounts`, `POST /v1/accounts/{id}/rename`, `/archive`, `/unarchive` | `id`, `name`, `currency`, `kind`; as buckets |
+| `GetAccounts` | `GET /v1/accounts?includeArchived=` | each with its latest balance and date |
+| `RecordAccountBalances` | `POST /v1/accounts/balances` | `groupId?`, `occurredOn`, `lines [{ id, accountId, balance }]`, note |
+| `GetReconciliation` | `GET /v1/reconciliation?asOf=` | per currency: buckets total, accounts, difference or reason, proposed adjustment (C4) |
+| `GetMonthlyReport` | `GET /v1/reports/monthly?month=` | C7 |
+| `GetNetWorthHistory` | `GET /v1/reports/net-worth?from=&to=` | month-end points per currency and converted (C5, C6) |
+| `GetBucketHistory` | `GET /v1/reports/buckets/{id}/history?from=&to=` | month-end balance and the month's movements |
+| `GetPlanVersusActual` | `GET /v1/reports/plan-versus-actual?from=&to=&bucketId=` | accrued and contributed per month, per bucket and per currency in total |
+| `GetAllocationShares` | `GET /v1/reports/allocation` | each bucket converted and its share today |
+| `PausePlans`, `ChangePlanPauses` | `POST /v1/plans/pauses`, `POST /v1/plans/pauses/changes` | C12 |
+| `SetBucketPriority`, `SetBucketGoal` | `POST /v1/buckets/{id}/priority`, `POST /v1/buckets/{id}/goal` | C14, C16 |
+| `PreviewAllocation` (changed) | as in 1b | line kind `LoansOfBucket` (C13); `mode` (`Manual` default, `Automatic`) and the `ask` item (C15) |
+| `SaveOwnerSettings` (changed) | `PUT /v1/settings` | optional `remainderPolicy`, default `Ask` |
+| `GetJournal` (changed) | as in 1a | optional `types`; database-side paging (C19) |
+| `GetBudgetOverview`, `GetBuckets`, `GetPlan` (changed) | as before | `priority`, `goal` (`targetMonth`, `requiredMonthly`, `forecastMonth`); `PlanVersionDto.supersededInSameMonth` |
+
+Every addition to V1 is additive: new properties go last, with a default or as `required` init properties (B18, step 13 convention). New enum members: `JournalEntryType.BalanceObserved`, `AllocationLineKind.LoansOfBucket`.
+
+New error codes (each with a resource text):
+
+| Code | Kind | Parameters |
+|---|---|---|
+| `account.not_found` | 404 | |
+| `account.id_reused` | 409 | |
+| `account.name_taken` | 422 | |
+| `account.archived` | 422 | |
+| `account.not_empty` | 422 | |
+| `account.currency_mismatch` | 422 | |
+| `reconciliation.balance_missing` | (reason in a 200 answer, not an error) | `accountId` |
+| `report.month_in_future` | 422 | |
+| `goal.limit_required` | 422 | |
+| `goal.month_past` | 422 | |
+
+Reused: `plan.past_period_changed` and `plan.pause_overlaps` (now with `planId` in bulk commands), `fx.rate_unavailable`, `bucket.insufficient_funds`, `entry.*`, `validation.failed`.
+
+## Rules for every step
+
+- Branch `stage-2/NN-short-name` from an up-to-date `main`; one conventional commit per step.
+- Show the step's plan in a few lines, with a recommendation wherever there is a trade-off, then do it. Wait for the developer only when a decision changes stored data, a contract's meaning or a visible design rule, or adds a package.
+- Tests first: domain test, domain code, handler, function, UI.
+  - Property tests for every new invariant or calculation.
+  - A new Budget command joins `BudgetModelTests` and its coverage check (accepted and rejected somewhere).
+  - A new entry type gets its stable name in `BudgetMongoMapping.JournalEntryTypes`, a case in `BudgetState.Apply`, `JournalEntryDependencies`, `ReverseEntry`'s list and the journal mapping and filter, and a raw-BSON test.
+  - Every new stored shape gets a raw-BSON test, and a test that 1a and 1b documents still read unchanged.
+  - Web logic in plain classes with tests in `FinTrack.Web.Tests`.
+- Then 3 to 5 hand mutations, each compiling and each caught; report equivalent mutants honestly. Afterwards `dotnet build --no-incremental`.
+- Build Debug and Release with 0 warnings; `dotnet test` (Release, as CI runs it); the model test once with `CsCheck_Time=20` in a step that changes Budget.
+- End to end with `pwsh scripts/run-local.ps1` against `Mongo__DatabaseName=fintrack_e2e_<step>`, offline rates where they do not matter (`FxRates__BaseAddress=http://127.0.0.1:9/`, `FxRates__Timeout=00:00:02`). Drop the database afterwards and never touch `fintrack`. Check ports 7071, 5180 and 10000 are free (Rider's Azurite on 10000 is reused, never stopped).
+- UI at 360 and 1280 px, light and dark (`node scripts/dev/screenshot.mjs`).
+- Edited files LF (`git ls-files --eol`), `git diff --check main` clean, no new characters above U+007F unless deliberate (compare with `git show main:<file>`).
+- Tick the step with a "Result" note: what was verified and what was not. Update ARCHITECTURE (with its decision log), CLAUDE.md and DESIGN when a decision changes.
+- **No commit or push before the developer's review.** Then commit, push, open the PR, wait for green CI, merge with a merge commit, delete the branch on GitHub and locally, pull `main`, confirm CI on `main`. Stop after each step.
+- After each step `code-reviewer`; CHANGES REQUIRED goes back to the same agent (follow-ups with `SendMessage`), with at most 2 rounds before asking the developer.
+
+## Steps
+
+Complexity: **C** complex, **M** moderate, **R** routine.
+
+### Stage 2a: reconcile and report
+
+### [ ] Step 1. Record the phase 2 decisions; fix the run script (R)
+- **Goal:** spec, rules and design guide match what will be built; `run-local.ps1` no longer races.
+- **What we do:**
+  - Commit this plan as approved.
+  - Append to stage-1b-plan.md step 20's "Not verified" line: "*Merged as PR #64 (`c685928`); CI green on the pull request and on `main` (3090 tests, 3 explicit skipped).*"
+  - ARCHITECTURE: section 3 (historical rates, C5), 4.1 (`Priority`, goal), 4.2 (`BalanceObserved`, contradiction 1), 4.5 (C12), 4.6 (C16), 4.7 (C13 to C15), 4.8 (C2 to C4), 8 (C1, C9; the current phase), 13 (C6, C7, C18), and decision-log rows for C1 to C20.
+  - DESIGN: 4 (C11), 8 (C10, Reports, Accounts tab, Reconcile), 12 (C8, CSV).
+  - CLAUDE.md: current phase and conventions (accounts, reports, the More navigation).
+  - Script: `run-local.ps1` builds the Api, then the Web app (not the whole solution, which would also compile every test project), then starts the Api and the Web app with `dotnet run --no-build`, so the two never compile the kernel at the same time (CS2012).
+- **Done when:**
+  - every contradiction row is reflected;
+  - the script starts both twice in a row without CS2012, and Ctrl+C frees the ports;
+  - build and tests unchanged.
+- **Depends on:** approval. **Risks:** `--no-build` with the Functions SDK's run target; if it misbehaves, keep `dotnet run` for the Api and build first. **Agent:** orchestrator (script edit reviewed by `code-reviewer`).
+- **Result:**
+  - **Docs:** this plan committed as approved (6 Dec 2026, every decision as written); step 20's merge note in stage-1b-plan.md. ARCHITECTURE: 2.2 (`budget_accounts`), 2.4 (C17), 2.6 (phase 2 read contracts), 3 (historical rates, C5), 4.1 (`priority`, `targetMonth`), 4.2 (`BalanceObserved`, the zero exception), 4.4 (C13), 4.5 (C12), 4.6 (C16), 4.7 (C14, C15), 4.8 (C2 to C4), 8 (phase 2 row, Later row), 13 (C6, C7, C18), decision-log rows C1 to C20. DESIGN: 4 (C11), 8 (C10), 12 (C8, CSV). CLAUDE.md: current phase, accounts and reports conventions, navigation and charts, the run command. Every contradiction row reflected.
+  - **Script:** `run-local.ps1` builds the Api, then the Web app (`dotnet build -v q`; a failed build exits 1, `finally` stops what was started), then starts both with `dotnet run --no-build`. Deviation from the text first written here: two project builds instead of the solution, which would also compile every test project.
+  - **Found in review** (approved with nits; all fixed here): the 7-day coverage rule as first worded could use an older stored rate when newer ones were published (C5 and section 3 reworded; the exact rule is settled with the developer in step 7); a decrease proposed on an empty `Unallocated` would be refused (C4 and 4.8: preselected only when it holds enough); negative account balances and the closed month listed under Later in section 8; the tie of C15 is "something due at the same stage", not room under the limit; the goal's required amount is never below zero; DESIGN 8's first navigation line points to the phase 2 bullet. Left for their steps: `PUT /v1/settings` "saves all three" (step 19 adds `remainderPolicy`).
+  - **Verified:** `run-local.ps1` end to end twice against `fintrack_e2e_2_step01` with offline rates: both times the Api health check 200 and the Web app 200, no CS2012, ports 7071 and 5180 free afterwards (Azurite was started and stopped by the script; port 10000 free); one more run was cut by a `^C` from the test harness while it built (the Api then built cleanly on its own); the throwaway database dropped, `fintrack` untouched. Release build 0 warnings; `dotnet test` (Release) 3090, 3087 passed, 3 explicit skipped. Edited files LF, `git diff --check` clean, no new characters above U+007F.
+  - **Not verified:** CI (runs on the pull request); the script on a machine without an earlier build (each run here rebuilt incrementally).
+
+### [ ] Step 2. Backup script (R)
+- **Goal:** the data you keep is protected now (C17).
+- **What we do:**
+  - `scripts/backup-local.ps1`: dump into `<folder>\yyyy-MM-dd_HHmm`; finds the Database Tools in `C:\Program Files\MongoDB\Tools\*\bin` or on PATH; keeps the newest N; `-Restore <folder>` with a confirmation naming the database. It refuses a folder inside the repository and is safe for any database name (default `fintrack`).
+  - GETTING-STARTED "Backups" rewritten, including scheduling with Task Scheduler; LOCAL-SETUP mentions the tools.
+  - A Pester-free check script is not added; verified by hand.
+- **Done when:** a dump and a restore of a throwaway database round-trip: document counts equal, and a `Decimal128` amount keeps its scale.
+- **Depends on:** 1. **Risks:** restoring over the real database by mistake; the script never defaults `-Restore` to `fintrack` without the confirmation. **Agent:** `implementer`.
+
+### [ ] Step 3. Slice: accounts and recorded balances, back end (C)
+- **Goal:** accounts exist and their balances are recorded and corrected like any entry (C2, C3).
+- **What we do (tests first):**
+  - Domain: `Account` (create, rename, archive with `account.not_empty`, unarchive; name rules as buckets); `BalanceObserved` (zero or above, the account's currency: `account.currency_mismatch`); `BudgetState` records observations per account, with `AccountBalanceOn(accountId, day)`.
+  - Storage: `budget_accounts` with its mapping, indexes and `AddLedgerDocuments`; the new type's stable name; raw-BSON tests of both shapes; 1b documents read unchanged; the snapshot gains accounts (`BudgetStateLoader`: version, settings, buckets, accounts, journal, version).
+  - Commands: `CreateAccount`, `RenameAccount`, `ArchiveAccount`, `UnarchiveAccount`, `RecordAccountBalances` (`JournalWriter`, group, repeats); `GetAccounts`.
+  - Journal: `BalanceObserved` rows with `accountId` (additive) and the balance in `amount`; `ReverseEntry` refuses an archived account (`account.archived`).
+  - Functions, and the model test (every new command, accepted and rejected).
+- **Done when:** a balance is recorded, reversed, recorded again; the latest by date wins; an account with a non-zero balance cannot be archived; owner isolation tested.
+- **Depends on:** 1. **Risks:** the state loader's consistency read must include the new collection (decision log, step 7 of 1a). **Agent:** `budget-ledger`.
+
+### [ ] Step 4. Reconciliation query (M)
+- **Goal:** the difference per currency, and the proposed adjustment (C4).
+- **What we do (tests first):**
+  - The state as of a day (journal entries dated on or before it, through `BudgetState.Replay`; Application helper on `BudgetSnapshot`).
+  - `GetReconciliation(asOf?)` with `ReconciliationDto` per currency: `bucketsAvailable`, `accounts [{ accountId, balance?, observedOn? }]`, `difference?`, `reason?`, `mixedDates`, `proposedAdjustment { unallocated, amount, direction }?`. Every field documented.
+  - Investment buckets left out; archived accounts left out.
+  - Function `GET /v1/reconciliation`.
+- **Done when:**
+  - figures equal a hand computation in tests with loans into buckets and to the outside (C4's reason for `Available`);
+  - a missing balance gives the reason and no difference;
+  - a property test: difference zero after the proposed adjustment is written.
+- **Depends on:** 3. **Agent:** `implementer`.
+
+### [ ] Step 5. Web: Accounts and Reconcile (C)
+- **Goal:** the monthly routine works in the browser.
+- **What we do:**
+  - Buckets page gains the Accounts tab (list, create, rename, archive, unarchive).
+  - *Record balances*: one form for the active accounts of a day, with a summary.
+  - `/reconcile` page: per currency the two sums, the accounts with their dates, the difference or why it is missing, and *Resolve with an adjustment*, which opens the adjustment form prefilled (bucket choosable, note "Reconciliation on <date>").
+  - The Journal shows `BalanceObserved` ("No money moved", account and balance).
+  - A *Reconcile* link on the Overview; resource texts; form, view and client tests.
+- **Done when:** the scenario rows 8 to 10 work through the UI; checked at 360 and 1280, light and dark.
+- **Depends on:** 4. **Agent:** `frontend-implementer`.
+
+### [ ] Step 6. Month-end history in the state builder (M)
+- **Goal:** one replay gives every month end (C6).
+- **What we do (tests first):**
+  - `BudgetState.ReplayMonthEnds`.
+  - `PlanSchedule.StandingAt(plan, month)`: accrued, contributed in the month, waived in the month, shortfall carried out.
+  - Property tests: a checkpoint equals `Replay` of the entries dated through that month end; the sum of each month's contributions per plan equals the plan's contributions; `StandingAt` of the current month agrees with `Standing`.
+- **Done when:** properties green with `CsCheck_Time=20`; replay of the realistic generated journal still near 1.5 ms (one explicit run of `ReplaySpeedTests`).
+- **Depends on:** 1. **Agent:** `budget-ledger`.
+
+### [ ] Step 7. Historical FX rates (M)
+- **Goal:** rates for any past date, without inventing one (C5).
+- **What we do (tests first):**
+  - Kernel `IFxRateProvider.GetRatesOnAsync`.
+  - Frankfurter: the time-series request, its strict answer reader (a recorded answer as a fixture), stored sets per day, a set never re-fetched.
+  - Coverage (C5): settle the exact rule with the developer first (a set from a current-rate fetch never stands in for later published days; at most 7 days without publication); a gap with `fx.rate_unavailable` on failure; logs name the failure kind and dates, never a rate.
+  - Integration tests against MongoDB with a fake HTTP handler: weekend month end, Easter, offline with and without stored sets, one request per call however many dates.
+  - ARCHITECTURE 3 wording checked against the code.
+- **Done when:** the current-rate behaviour is unchanged (existing tests); the live test (`AgainstTheRealService`, explicit) gains a time-series case and passes once by hand.
+- **Depends on:** 1. **Risks:** the endpoint's exact shape; an empty range answer. **Agent:** `senior-implementer`.
+
+### [ ] Step 8. Monthly report, back end (M)
+- **Goal:** the month in figures (C7).
+- **What we do (tests first):**
+  - `GetMonthlyReport(month)` in `Contracts/V1/Reports`, every field documented, from steps 6 and 7. Income is deposits only; opening balances, adjustments and transfers are their own lines; loans opened and repaid; plans; net worth at start, end and change, per currency and converted with rate dates.
+  - `report.month_in_future`; function `GET /v1/reports/monthly`; pinned JSON test.
+- **Done when:** scenario rows 4, 5 and 11 hold in a handler test built from the same entries; a plan-linked transfer is never income.
+- **Depends on:** 6, 7. **Agent:** `implementer`.
+
+### [ ] Step 9. Web: Reports page, monthly report, CSV, navigation (C)
+- **Goal:** read and export the month (C7, C10, C18).
+- **What we do:**
+  - Navigation: drawer gains Reports; bottom bar of five with More (sheet: Buckets, Loans, Settings).
+  - `/reports` with the monthly report as the first tab: month picker, currency sections, converted summary with rate dates or the reason, the "as known today" caption, *Export CSV*.
+  - `CsvWriter` (plain class, tests for separators, quoting, BOM, `pl-PL` and `en-US`).
+- **Done when:** report screens at both widths and themes; the CSV opens as columns in a spreadsheet in `pl-PL`; every existing page still reachable on phones.
+- **Depends on:** 8. **Agent:** `frontend-implementer`.
+
+### [ ] Step 10. Slice: bulk pause and resume, back end (M)
+- **Goal:** pause a bucket's plans or every plan at once (C12).
+- **What we do (tests first):**
+  - `PausePlans` and `ChangePlanPauses` through `JournalWriter`: one group, all or nothing, the first refused plan named (`planId` parameter).
+  - Functions; model test (both commands, accepted and rejected); repeat of a whole group, and a part of one (`entry.id_reused`).
+- **Done when:** properties: invariant 6 holds for every accepted bulk command; each pause can still be changed alone.
+- **Depends on:** 1. **Agent:** `budget-ledger`.
+
+### [ ] Step 11. Web: bulk pause and resume (M)
+- **Goal:** the actions on the Plans screen.
+- **What we do:**
+  - *Pause plans* on the Plans list (all, or a bucket's) with the eligible plans ticked, the months, the mode and a summary naming every plan.
+  - *Resume all* on a group of pauses.
+- **Done when:** scenario row 6; both widths and themes.
+- **Depends on:** 10. **Agent:** `frontend-implementer`.
+
+### [ ] Step 12. Proportional repayment, back end (M)
+- **Goal:** one payment across a bucket's open loans (C13).
+- **What we do (tests first):**
+  - The distribution function in Domain (largest outstanding first, unit by unit).
+  - Properties: the sum is exact, no line exceeds its loan, deterministic; the example of three loans of 1.00 and a payment of 2.99.
+  - The preview expands `LoansOfBucket`; the model test previews it.
+- **Done when:** `AllocatePayment` with the expanded lines writes one repayment per loan in one group.
+- **Depends on:** 1. **Agent:** `budget-ledger`.
+
+### [ ] Step 13. Web: proportional repayment (R)
+- **Goal:** *Repay all loans of <bucket>* on the Loans screen, and the line kind in the allocation form.
+- **What we do:** the action opens the allocation page with the line; the proposal shows one row per loan.
+- **Done when:** scenario row 7; both widths and themes.
+- **Depends on:** 12. **Agent:** `frontend-implementer`.
+
+### [ ] Step 14. Stage 2a verification and docs (R)
+- **Goal:** 2a is usable and documented.
+- **What we do:**
+  - Run scenario rows 1 to 11 and the offline row through the UI on an empty throwaway database.
+  - GETTING-STARTED (accounts, reconciling, the monthly report, bulk pause, proportional repayment, backups); README status.
+  - No Stryker yet (step 24).
+- **Done when:** every row as expected, with the journal's entry count per row.
+- **Depends on:** 2 to 13. **Agent:** orchestrator.
+
+### Stage 2b: charts, goals, automatic allocation
+
+### [ ] Step 15. Report queries over time (M)
+- **Goal:** the data behind every Budget chart (13.1).
+- **What we do (tests first):** each query with documented DTOs, from step 6 and step 7, and pinned JSON:
+  - `GetNetWorthHistory`: points per currency and converted, gaps with reason and rate date;
+  - `GetBucketHistory`: month-end available and net contributed, the month's deposits, spends, transfers in and out, borrowed and repaid;
+  - `GetPlanVersusActual`;
+  - `GetAllocationShares`: converted amount and share as a decimal fraction; all or nothing on rates.
+- **Done when:** scenario rows 12 to 15 hold in handler tests; offline gives gaps, never values.
+- **Depends on:** 14. **Agent:** `implementer`.
+
+### [ ] Step 16. Web: charts and category colours (C)
+- **Goal:** four charts that follow DESIGN 12 (C8, C11).
+- **What we do:**
+  - Spike first: a line with a null gap, a tooltip with the currency in `pl-PL`, palette, legend under the chart on phones. Findings in the Result note; if a requirement fails, stop and ask before any alternative.
+  - `CategoryColours` (plain class, tested).
+  - Report tabs: net worth (line, period selector), plan versus actual (bars, Y from zero), allocation (donut, at most eight slices with "Other"), bucket history (line, from the bucket's menu). Each has "show as table" and CSV.
+- **Done when:** every chart has a table with the same figures; gaps visible; both widths and themes.
+- **Depends on:** 15. **Agent:** `frontend-implementer`.
+
+### [ ] Step 17. Goals with a date, back end (M)
+- **Goal:** limit plus date gives a required monthly amount and a forecast (C16).
+- **What we do (tests first):**
+  - Bucket `targetMonth` (`MapOptional`, raw-BSON tests, 1b buckets unchanged); `SetBucketGoal`.
+  - The forecast and required amount in Domain, with properties: rounding up never leaves the goal short; the forecast agrees with a month-by-month projection through `PlanSchedule`.
+  - `goal` on the overview and buckets (additive); model test.
+- **Done when:** scenario row 16 in a handler test.
+- **Depends on:** 14. **Agent:** `budget-ledger`.
+
+### [ ] Step 18. Web: goals (M)
+- **Goal:** set a goal date in the limit dialog; the card shows "X a month to reach Y by <month>" and "On track for <month>" or "Not reached with the current plans".
+- **What we do:** the dialog field, the card line and resource texts, with form and view tests.
+- **Done when:** both widths and themes.
+- **Depends on:** 17. **Agent:** `frontend-implementer`.
+
+### [ ] Step 19. `Priority` and `RemainderPolicy`, back end (M)
+- **Goal:** the inputs of automatic allocation (C14).
+- **What we do (tests first):**
+  - Bucket `priority` and `SetBucketPriority`.
+  - The settings field and the additive `PUT` property.
+  - Raw-BSON and 1b-documents tests; model test.
+- **Done when:** saving unchanged settings still writes nothing; a missing field reads as `Ask`.
+- **Depends on:** 14. **Agent:** `budget-ledger`.
+
+### [ ] Step 20. Automatic and semi-automatic allocation, back end (C)
+- **Goal:** the preview proposes lines from priorities (C15).
+- **What we do (tests first):**
+  - `AllocationPlanner` (pure); the preview's `mode` and `ask` item; the remainder policy's preselection.
+  - Properties: invariant 9 (sum exact, deterministic); a better priority is never served after a worse one; debts before dues at equal priority; a tie the payment cannot cover always asks.
+  - Model test: every allocation previewed in both modes.
+- **Done when:** scenario rows 17 and 18 in handler tests; `AllocatePayment` unchanged.
+- **Depends on:** 12, 19. **Agent:** `budget-ledger`.
+
+### [ ] Step 21. Web: priorities and automatic allocation (C)
+- **Goal:** the owner can use C14 and C15 in the browser.
+- **What we do:**
+  - Priority in the bucket dialog; remainder policy in Settings.
+  - The allocation page gains *Propose for me*, a proposal built by priority, and the ask step (order the tied targets, preview again).
+- **Done when:** scenario rows 17 and 18 through the UI; both widths and themes.
+- **Depends on:** 20. **Agent:** `frontend-implementer`.
+
+### [ ] Step 22. Database-side journal paging and a type filter (M)
+- **Goal:** the Journal reads one page, not the whole journal (C19).
+- **What we do (tests first):**
+  - `IBudgetStore` paged read; MongoDB range query with every filter (bucket on all its fields, plan and loan with dependents, `types`); the reversal index.
+  - Tests: the paged answer equals the in-memory answer of 1b on generated journals (a property against the old handler kept in the test project), owner isolation, the cursor across pages with additions in between.
+  - Contract `types` additive.
+- **Done when:** the pinned journal JSON unchanged except the new optional filter.
+- **Depends on:** 14. **Agent:** `senior-implementer`.
+
+### [ ] Step 23. Small Web items (R)
+- **Goal:** the 1b leftovers.
+- **What we do:**
+  - `PlanVersionDto.supersededInSameMonth` (additive, handler test) and its label on the plan page.
+  - The Journal's switch uses the server's `types` filter (drops the client-side hiding).
+- **Done when:** both screens at both widths and themes.
+- **Depends on:** 22. **Agent:** `implementer` (DTO), then `frontend-implementer`.
+
+### [ ] Step 24. Mutation testing and replay timing (M)
+- **Goal:** the new rules are tested where it counts; replay and reports are fast enough.
+- **What we do:**
+  - Stryker on Budget.Domain, Budget.Application, Budget.Infrastructure and Shared.Infrastructure (the FX code), as in 1b step 19; survivors classified and closed.
+  - `ReplaySpeedTests` extended: monthly report, net-worth history over five and ten years (FX sets stored beforehand, no network), and one journal page.
+  - Threshold as in 1b: a stored projection or snapshot is proposed (not built) only if a warm median at the realistic size exceeds 200 ms.
+- **Done when:** recorded in `docs/plans/test-audit.md` ("Phase 2 round") and ARCHITECTURE's rule-6 paragraph.
+- **Depends on:** 23. **Agent:** orchestrator (Stryker runs), `test-writer`.
+
+### [ ] Step 25. Phase 2 verification and docs sync (R)
+- **Goal:** phase 2 is closed.
+- **What we do:**
+  - Walk the checklist with evidence; run the whole scenario through the UI on an empty throwaway database.
+  - Docs: README, GETTING-STARTED (charts, goals, automatic allocation, what is still missing), ARCHITECTURE 8 (phase 2 complete), CLAUDE.md "Current phase: 3", not planned yet.
+- **Done when:** every item ticked with its evidence.
+- **Depends on:** all. **Agent:** orchestrator.
+
+## Phase 2 is complete when...
+
+- [ ] Accounts can be created, archived only when empty, and their balances recorded and reversed; reconciliation per currency gives the difference or why it is missing, and an adjustment resolves it after a summary (C2 to C4).
+- [ ] The monthly report shows income (deposits only), opening balances, spends, transfers, adjustments apart, loans opened and repaid, plan shortfalls carried over and the change in net worth, per currency and converted with rate dates; CSV export works (C7, C18).
+- [ ] Historical rates are fetched once per range, stored by date and never invented: a missing one is a gap with its reason (C5).
+- [ ] Bulk pause and resume write one group, all or nothing; invariant 6 holds (C12).
+- [ ] Proportional repayment sums exactly and never exceeds a loan (C13).
+- [ ] Net worth over time, plan versus actual, allocation and bucket history are charts with tables, gaps and category colours (C6, C8, C11).
+- [ ] Goals show the required monthly amount and a forecast, never stored (C16).
+- [ ] Automatic and semi-automatic allocation propose by priority, ask on a tie, and write only what is confirmed; invariant 9 (C14, C15).
+- [ ] The Journal pages in the database with a type filter (C19).
+- [ ] The model test covers every new command; every new stored shape has a raw-BSON test; 1a and 1b documents read unchanged.
+- [ ] Mutation testing and timing recorded; no projection unless the timing requires it.
+- [ ] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0).
+- [ ] ARCHITECTURE, CLAUDE.md, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built.
+
+## Deliberately deferred
+
+- **Later:**
+  - loan interest, cross-currency loans, reversing a whole group in one action, notifications;
+  - a "closed month" (C9);
+  - per-bucket `RemainderPolicy` (C14);
+  - an `accountId` on entries (C3);
+  - negative account balances.
+- **Phase 3:** asset-holding accounts and their kinds, investment buckets in reconciliation, the dashed net-invested line.
+- **Phase 5:** imported balances as drafts of `BalanceObserved`.
+- **Phase 6:** the full JSON export with account deletion.
+- **When measured:** stored projections and period snapshots (rule 6).
+
+## Verification of the whole phase
+
+1. Clean clone, then `pwsh scripts/check-prereqs.ps1`, `dotnet build -c Release`, `dotnet test`.
+2. `pwsh scripts/run-local.ps1` on an empty throwaway database, then the scenario below through the UI only. M is the month of the run, M-1 and M-2 the two before it. Locale `pl-PL`, time zone `Europe/Warsaw`, reporting currency PLN. All amounts are invented. Rows 1 to 11 are stage 2a's (step 14).
+
+| # | Action in the UI | Expected |
+|---|---|---|
+| 1 | Buckets Cushion (PLN), Car (PLN), Holiday (EUR), savings; accounts Main (Bank, PLN), Cash (Cash, PLN), Euro (Bank, EUR), Spare (Bank, PLN) | three buckets, four accounts |
+| 2 | Opening balances on the 1st of M-2: Cushion 10 000,00 PLN, Car 2 000,00 PLN, Holiday 500,00 EUR | saved |
+| 3 | M-2: deposit 3 000,00 to Cushion (10th), spend 1 200,00 from Cushion (20th); plans Car 500,00 PLN and Holiday 100,00 EUR from M-2; deposit 500,00 to Car with its plan (15th); M-1: deposit 300,00 to Car with its plan (15th) | Car due 700,00 (shortfall 200,00) |
+| 4 | Monthly report M-2 | PLN: income 3 500,00, opening balances 12 000,00, spends 1 200,00; Car accrued 500,00, contributed 500,00, carried 0,00; net worth 0,00 to 14 300,00. EUR: opening 500,00, Holiday accrued 100,00, carried 100,00 |
+| 5 | Borrow 1 500,00 PLN from Cushion to outside on the 10th of M-1; monthly report M-1 | PLN: income 300,00, loans opened 1 500,00, Car carried 200,00, net worth 14 300,00 to 13 100,00 (change -1 200,00); EUR Holiday carried 200,00 |
+| 6 | *Pause plans*, all, from M-1, Skip | refused: `plan.past_period_changed` naming M-1 and the plan; nothing written. From M to M, Skip: two entries in one group; Car and Holiday "Skipped" in M |
+| 7 | Borrow 500,00 from Cushion to outside in M; *Repay all loans of Cushion* 1 000,00 from outside | proposal 750,00 and 250,00; confirmed: outstanding 750,00 and 250,00, Cushion available 10 800,00 |
+| 8 | Record balances today: Main 12 580,00, Cash 1 000,00, Euro 505,00 (Spare none) | PLN reconciliation: no difference, "Spare has no balance"; EUR: buckets 500,00, accounts 505,00, difference +5,00 |
+| 9 | Archive Spare; reconcile again | PLN: buckets 13 600,00, accounts 13 580,00, difference -20,00, proposed decrease of Unallocated |
+| 10 | Resolve PLN with a decrease of Cushion 20,00 (note prefilled); resolve EUR with the proposed increase of Unallocated (EUR) 5,00 | both differences 0,00; Unallocated (EUR) created with 5,00 |
+| 11 | Monthly report M; export CSV | PLN: income 0,00, adjustments down 20,00 (apart), loans opened 500,00, repaid 1 000,00, Car accrued 0,00 (skipped), carried 200,00, net worth 13 100,00 to 13 580,00 (+480,00); EUR adjustment up 5,00. The CSV opens as columns with the same figures |
+| 12 | Net worth over time, M-2 to M | PLN 14 300,00, 13 100,00, 13 580,00; EUR 500,00, 500,00, 505,00; converted points = PLN + EUR at each month end's rate, rate date shown (on or before the month end); the table has the same figures |
+| 13 | Plan versus actual, Car | M-2 500,00 / 500,00; M-1 500,00 / 300,00; M 0,00 / 0,00 |
+| 14 | Bucket history, Car | 2 500,00, 2 800,00, 2 800,00 |
+| 15 | Allocation | Cushion 10 780,00 PLN, Car 2 800,00 PLN, Holiday and Unallocated (EUR) converted; shares sum to 100 % (rounded display), colours as on every chart, Unallocated grey |
+| 16 | Car limit 5 000,00 (today), goal M+10 | required 200,00 a month; forecast M+4 (2 800,00 + due 200,00 + 4 x 500,00) |
+| 17 | Priorities Car 1, Cushion 2; *Propose for me* 1 000,00 PLN from outside | Car plan 200,00 (shortfall), loan of M-1 750,00, loan of M 50,00; remainder 0,00; confirmed: three entries in one group |
+| 18 | Cushion's priority set to 1; *Propose for me* 100,00 PLN from outside | Cushion's loan 100,00 (a debt goes before dues at equal priority); not written (cancelled). The "ask" case is covered by the property tests of step 20 |
+| - | Overview | Cushion available 11 580,00 (net contributed 11 780,00, lent out 200,00 in 1 loan); Car 3 000,00, due 0,00, goal line; Unallocated (EUR) 5,00; PLN total 14 580,00 |
+| - | Journal | every accepted action, nothing from refused rows; the type filter hides definition entries and balances on the server |
+
+3. Offline: with the Api stopped, delete the stored rate sets of M-1's end from the throwaway database, then restart with `FxRates__BaseAddress=http://127.0.0.1:9/`. Net worth shows M-1's converted point as a gap with "rate unavailable" while the per-currency points stay; the monthly report of M-1 shows the currency sections and the converted summary's reason; the current total uses the newest stored rate with its date.
+4. Push a branch: GitHub Actions green.
