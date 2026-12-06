@@ -1,4 +1,5 @@
 using FinTrack.Budget.Domain;
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.State;
@@ -15,6 +16,7 @@ namespace FinTrack.Budget.Application.Journal;
 /// if it never happened, at its original date. Fails with <see cref="BudgetErrorCodes.EntryNotFound"/> (404),
 /// <see cref="BudgetErrorCodes.EntryNotReversible"/> (a reversal), <see cref="BudgetErrorCodes.EntryAlreadyReversed"/>,
 /// <see cref="BudgetErrorCodes.EntryHasDependents"/> (effective entries refer to it, plan 1b B5),
+/// <see cref="BudgetErrorCodes.AccountArchived"/> (an observation of an archived account, plan 2 step 3),
 /// <see cref="BudgetErrorCodes.BucketArchived"/> (it touches an archived bucket) or
 /// <see cref="BudgetErrorCodes.BucketInsufficientFunds"/> (the journal without it would be below zero on
 /// some day; 422 each). Repeats as for <see cref="AddDeposit"/>.
@@ -40,7 +42,7 @@ public sealed class ReverseEntryValidator : AbstractValidator<ReverseEntry>
 }
 
 /// <summary>
-/// Finds the entry, checks that it may be reversed (in this order: not a reversal, not reversed yet, no dependents,
+/// Finds the entry, checks that it may be reversed (in this order: not a reversal, not reversed yet, no dependents, no archived account,
 /// no archived bucket), and writes the reversal through <see cref="JournalWriter"/>.
 /// </summary>
 public sealed class ReverseEntryHandler(JournalWriter writer, IEntryDependencies dependencies) : ICommandHandler<ReverseEntry, Result>
@@ -86,6 +88,12 @@ public sealed class ReverseEntryHandler(JournalWriter writer, IEntryDependencies
             return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.EntryHasDependents));
         }
 
+        // An archived account keeps the balance it was archived with (zero or none, plan 2 step 3); reversing an observation could change it.
+        if (target is BalanceObserved observed && state.FindAccount(observed.AccountId.Value) is { Status: AccountStatus.Archived })
+        {
+            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.AccountArchived));
+        }
+
         // An archived bucket accepts no change to its balance, and a reversal changes it.
         return BucketsOf(target, state).Any(bucketId => state.FindBucket(bucketId.Value) is { Status: BucketStatus.Archived })
             ? Result.Fail(AppError.BusinessRule(BudgetErrorCodes.BucketArchived))
@@ -111,6 +119,7 @@ public sealed class ReverseEntryHandler(JournalWriter writer, IEntryDependencies
         ShortfallWaived waived => Optional((state.FindEntry(waived.PlanId.Value) as PlanCreated)?.BucketId),
         LimitChanged changed => [changed.BucketId],
         RepaymentPlanChanged changed => Optional((state.FindEntry(changed.LoanId.Value) as Borrow)?.LenderBucketId),
+        BalanceObserved => [],
         _ => throw new InvalidOperationException($"The reversal does not know the buckets of entry type {entry.GetType().Name}."),
     };
 

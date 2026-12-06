@@ -1,3 +1,4 @@
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -18,6 +19,7 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
 {
     private readonly List<JournalEntry> journal = [];
     private readonly List<Bucket> buckets = [];
+    private readonly List<Account> accounts = [];
     private OwnerSettings? settings;
 
     public long Version { get; private set; }
@@ -26,6 +28,8 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
 
     public IReadOnlyList<Bucket> Buckets => buckets;
 
+    public IReadOnlyList<Account> Accounts => accounts;
+
     public Task<long> GetVersionAsync(LedgerName ledger, CancellationToken cancellationToken) => Task.FromResult(Version);
 
     public Task<Result<LedgerCommitted>> CommitAsync(LedgerCommit commit, CancellationToken cancellationToken)
@@ -33,7 +37,7 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
         ArgumentNullException.ThrowIfNull(commit);
 
         var reusedId = commit.Appends.Any(entry => journal.Exists(stored => stored.Id == entry.Id))
-            || commit.Saves.Any(document => document.Version == 0 && (buckets.Exists(bucket => bucket.Id == document.Id) || settings?.Id == document.Id));
+            || commit.Saves.Any(document => document.Version == 0 && (buckets.Exists(bucket => bucket.Id == document.Id) || accounts.Exists(account => account.Id == document.Id) || settings?.Id == document.Id));
         var staleReplace = commit.Saves.Any(document => document.Version > 0
             && StoredVersion(document.Id) != document.Version);
         if (commit.ExpectedVersion != Version || reusedId || staleReplace)
@@ -59,6 +63,19 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
                     }
 
                     break;
+                case Account account:
+                    var accountPosition = accounts.FindIndex(stored => stored.Id == account.Id);
+                    var stampedAccount = NextVersion(account);
+                    if (accountPosition < 0)
+                    {
+                        accounts.Add(stampedAccount);
+                    }
+                    else
+                    {
+                        accounts[accountPosition] = stampedAccount;
+                    }
+
+                    break;
                 case OwnerSettings saved:
                     settings = NextVersion(saved);
                     break;
@@ -72,7 +89,7 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
     }
 
     private long? StoredVersion(Guid id) =>
-        buckets.Find(bucket => bucket.Id == id)?.Version ?? (settings?.Id == id ? settings.Version : null);
+        buckets.Find(bucket => bucket.Id == id)?.Version ?? accounts.Find(account => account.Id == id)?.Version ?? (settings?.Id == id ? settings.Version : null);
 
     // The real store writes version + 1 and the read returns it; the domain objects themselves never change,
     // so the copy is made through the private constructor, as the database mapping does.
@@ -91,6 +108,8 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
     public Task<OwnerSettings?> GetSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(settings);
 
     public Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Bucket>>([.. buckets]);
+
+    public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Account>>([.. accounts]);
 
     public Task<IReadOnlyList<JournalEntry>> GetJournalAsync(CancellationToken cancellationToken) => Task.FromResult(ReplayOrder.Sort(journal));
 }

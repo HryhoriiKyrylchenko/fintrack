@@ -21,7 +21,8 @@ public interface IEntryDependencies
 /// The dependency rule of the entry types that exist. A <c>Borrow</c> has dependents while an effective <c>Repayment</c> or
 /// <c>RepaymentPlanChanged</c> of its loan exists (plan 1b steps 5 and 12); a <c>PlanCreated</c> while an effective change of its plan or a deposit or transfer
 /// linked to it exists (step 9), or a pause or waiver of it (step 10); a <c>PlanPaused</c> while an effective change of its pause
-/// exists (step 10). No type of phase 1a, no <c>Adjustment</c> (step 4), no <c>LimitChanged</c> (step 11), no <c>RepaymentPlanChanged</c> (step 12) and no <c>Repayment</c> is
+/// exists (step 10). No type of phase 1a, no <c>Adjustment</c> (step 4), no <c>LimitChanged</c> (step 11), no <c>RepaymentPlanChanged</c> (step 12),
+/// no <c>BalanceObserved</c> (plan 2 step 3) and no <c>Repayment</c> is
 /// referred to by another entry except through a reversal (which is not effective), so none has dependents; the types that do get their case in the
 /// step that adds them (loans step 5, plans step 9, pauses step 10, repayment plans step 12). An unknown type is a bug: every new type must
 /// decide here.
@@ -41,7 +42,7 @@ public sealed class JournalEntryDependencies : IEntryDependencies
             PlanCreated created => HasEffectivePlanEntry(created, state),
             PlanPaused paused => HasEffectivePauseChange(paused, state),
             OpeningBalance or Deposit or Spend or Transfer or Reversal or Adjustment or Repayment or PlanAmountChanged or PlanEndChanged
-                or PlanPauseChanged or ShortfallWaived or LimitChanged or RepaymentPlanChanged => false,
+                or PlanPauseChanged or ShortfallWaived or LimitChanged or RepaymentPlanChanged or BalanceObserved => false,
             _ => throw new InvalidOperationException($"The dependency rule does not know the entry type {entry.GetType().Name}."),
         };
     }

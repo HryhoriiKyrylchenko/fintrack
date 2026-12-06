@@ -1,0 +1,45 @@
+using FinTrack.Budget.Contracts.V1.Accounts;
+using FinTrack.Budget.Domain.State;
+using Model = FinTrack.Budget.Domain.Accounts;
+
+namespace FinTrack.Budget.Application.Accounts;
+
+/// <summary>
+/// Converts between the V1 contract's account types and the domain's. Written out member by member: the two sets of enums are separate
+/// on purpose (Contracts may not reference Domain), and a new member must be mapped deliberately (an unmapped one throws, a bug).
+/// </summary>
+internal static class AccountContractMapping
+{
+    public static Model.AccountKind ToDomain(AccountKind kind) => kind switch
+    {
+        AccountKind.Bank => Model.AccountKind.Bank,
+        AccountKind.Cash => Model.AccountKind.Cash,
+        AccountKind.Other => Model.AccountKind.Other,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown account kind."),
+    };
+
+    public static AccountKind ToContract(Model.AccountKind kind) => kind switch
+    {
+        Model.AccountKind.Bank => AccountKind.Bank,
+        Model.AccountKind.Cash => AccountKind.Cash,
+        Model.AccountKind.Other => AccountKind.Other,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown account kind."),
+    };
+
+    public static AccountStatus ToContract(Model.AccountStatus status) => status switch
+    {
+        Model.AccountStatus.Active => AccountStatus.Active,
+        Model.AccountStatus.Archived => AccountStatus.Archived,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown account status."),
+    };
+
+    /// <summary>The account with its latest balance as of the state's day, or none.</summary>
+    public static AccountDto ToDto(Model.Account account, ObservedBalance? latest) => new(
+        account.Id,
+        account.Name,
+        account.Currency,
+        ToContract(account.Kind),
+        ToContract(account.Status),
+        latest?.Balance,
+        latest?.ObservedOn);
+}

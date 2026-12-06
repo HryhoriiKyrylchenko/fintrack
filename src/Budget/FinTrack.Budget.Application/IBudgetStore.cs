@@ -1,3 +1,4 @@
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -16,6 +17,9 @@ public interface IBudgetStore
 
     /// <summary>All of the owner's buckets, archived ones included, in no particular order.</summary>
     Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken);
+
+    /// <summary>All of the owner's accounts, archived ones included, in no particular order (plan 2 C2).</summary>
+    Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken);
 
     /// <summary>The owner's whole journal, in replay order (<see cref="ReplayOrder"/>).</summary>
     Task<IReadOnlyList<JournalEntry>> GetJournalAsync(CancellationToken cancellationToken);

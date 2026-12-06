@@ -98,7 +98,7 @@ public sealed class RepaymentPlanFunctionTests(ApiFixture fixture)
                 "{\"id\":\"" + id + "\",\"type\":\"RepaymentPlanChanged\",\"occurredOn\":\"" + Iso(Today) + "\",\"note\":\"Monthly\",\"tags\":[\"car\"],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
                 + "\"bucketId\":\"" + cushion + "\",\"amount\":{\"amount\":\"25.00\",\"currency\":\"PLN\"},\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null,"
                 + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":\"" + loan + "\",\"planId\":null,\"fromMonth\":\"" + Current.Next()
-                + "\",\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+                + "\",\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         }
     }
 

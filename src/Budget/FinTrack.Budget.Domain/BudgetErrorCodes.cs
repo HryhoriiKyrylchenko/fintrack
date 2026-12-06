@@ -165,4 +165,25 @@ public static class BudgetErrorCodes
     /// bucket are two targets. From the request, reading only which bucket an ID names (400). No parameters.
     /// </summary>
     public const string AllocationDuplicateLine = "allocation.duplicate_line";
+
+    /// <summary>No account with this ID exists for the owner (plan 2 C2). No parameters.</summary>
+    public const string AccountNotFound = "account.not_found";
+
+    /// <summary>An account with this ID exists with a different definition (repeated create, invariant 13). No parameters.</summary>
+    public const string AccountIdReused = "account.id_reused";
+
+    /// <summary>An active account of the owner already has this name (compared without regard to case, plan 2 C2). No parameters.</summary>
+    public const string AccountNameTaken = "account.name_taken";
+
+    /// <summary>
+    /// The account is archived: it cannot be renamed, takes no new balance, and an observation of it cannot be reversed (plan 2 step 3).
+    /// No parameters.
+    /// </summary>
+    public const string AccountArchived = "account.archived";
+
+    /// <summary>The account's balance today is not zero, so it cannot be archived (ARCHITECTURE 4.8, plan 2 C2). No parameters.</summary>
+    public const string AccountNotEmpty = "account.not_empty";
+
+    /// <summary>A recorded balance is not in the account's currency (plan 2 C2). No parameters.</summary>
+    public const string AccountCurrencyMismatch = "account.currency_mismatch";
 }

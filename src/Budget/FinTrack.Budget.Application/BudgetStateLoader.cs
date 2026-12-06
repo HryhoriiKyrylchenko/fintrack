@@ -1,3 +1,4 @@
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -14,8 +15,8 @@ namespace FinTrack.Budget.Application;
 /// so a write that lands after the read makes the commit fail instead of passing on stale data.
 /// </summary>
 /// <remarks>
-/// Settings, buckets and journal are separate reads, so a commit can land between them: the journal
-/// could then hold an entry for a bucket the bucket list did not have yet. To return one consistent
+/// Settings, buckets, accounts and journal are separate reads, so a commit can land between them: the journal
+/// could then hold an entry for a bucket or an account the lists did not have yet. To return one consistent
 /// state, the loader reads the version again after the documents. Every commit raises the version in
 /// the same transaction as its documents, so an unchanged version means no commit landed in between.
 /// When it changed, the loader reads again, at most <see cref="MaxAttempts"/> times, and then fails with
@@ -34,11 +35,12 @@ public sealed class BudgetStateLoader(ILedger ledger, IBudgetStore store)
             var version = await ledger.GetVersionAsync(BudgetLedger.Name, cancellationToken).ConfigureAwait(false);
             var settings = await store.GetSettingsAsync(cancellationToken).ConfigureAwait(false);
             var buckets = await store.GetBucketsAsync(cancellationToken).ConfigureAwait(false);
+            var accounts = await store.GetAccountsAsync(cancellationToken).ConfigureAwait(false);
             var journal = await store.GetJournalAsync(cancellationToken).ConfigureAwait(false);
 
             if (await ledger.GetVersionAsync(BudgetLedger.Name, cancellationToken).ConfigureAwait(false) == version)
             {
-                return Result.Ok(new BudgetSnapshot(version, settings, buckets, journal));
+                return Result.Ok(new BudgetSnapshot(version, settings, buckets, accounts, journal));
             }
         }
 
@@ -50,8 +52,9 @@ public sealed class BudgetStateLoader(ILedger ledger, IBudgetStore store)
 /// <param name="Version">The ledger version the documents belong to; the expected version of a commit.</param>
 /// <param name="Settings">The owner's settings, or <c>null</c> before the first save.</param>
 /// <param name="Buckets">All of the owner's buckets, archived ones included.</param>
+/// <param name="Accounts">All of the owner's accounts, archived ones included (plan 2 C2).</param>
 /// <param name="Journal">The owner's journal, in replay order.</param>
-public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IReadOnlyList<Bucket> Buckets, IReadOnlyList<JournalEntry> Journal)
+public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IReadOnlyList<Bucket> Buckets, IReadOnlyList<Account> Accounts, IReadOnlyList<JournalEntry> Journal)
 {
     private BudgetState? state;
 
@@ -71,6 +74,9 @@ public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IRead
 
     /// <summary>The owner's bucket with <paramref name="id"/>, or <c>null</c>.</summary>
     public Bucket? FindBucket(Guid id) => Buckets.FirstOrDefault(bucket => bucket.Id == id);
+
+    /// <summary>The owner's account with <paramref name="id"/>, or <c>null</c>.</summary>
+    public Account? FindAccount(Guid id) => Accounts.FirstOrDefault(account => account.Id == id);
 
     /// <summary>The owner's <c>Unallocated</c> bucket of <paramref name="currency"/>, or <c>null</c> before its first use.</summary>
     public Bucket? FindUnallocated(Shared.Kernel.Monetary.Currency currency) =>

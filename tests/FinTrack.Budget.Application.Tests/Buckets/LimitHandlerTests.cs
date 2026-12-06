@@ -52,7 +52,7 @@ public class LimitHandlerTests
 
         (await Send(new SetBucketLimit(id, cushion.Id, Pln(5000m), Today.AddDays(-1), "House", ["goal"]))).IsSuccess.ShouldBeTrue();
 
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "commit"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "commit"]);
         var changed = ledger.Commits[^1].Appends.ShouldHaveSingleItem().ShouldBeOfType<LimitChanged>();
         (changed.Id, changed.BucketId, changed.Limit, changed.OccurredOn, changed.Note, changed.GroupId).ShouldBe((id, cushion.BucketId, Pln(5000m), Today.AddDays(-1), "House", (Guid?)null));
         changed.Tags.ShouldBe(["goal"]);

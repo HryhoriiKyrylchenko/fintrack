@@ -172,6 +172,8 @@ public sealed class AddDepositTests(BudgetFixture fixture)
 
         public Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot.Buckets);
 
+        public Task<IReadOnlyList<Domain.Accounts.Account>> GetAccountsAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot.Accounts);
+
         public Task<IReadOnlyList<Domain.Journal.JournalEntry>> GetJournalAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot.Journal);
     }
 }

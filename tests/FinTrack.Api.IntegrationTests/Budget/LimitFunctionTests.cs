@@ -166,16 +166,16 @@ public sealed class LimitFunctionTests(ApiFixture fixture)
         var byId = page.Entries.ToDictionary(entry => entry.Id);
         Json(byId[removed]).ShouldBe(
             "{\"id\":\"" + removed + "\",\"type\":\"LimitChanged\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
-            + "\"bucketId\":\"" + cushion + "\",\"amount\":null," + Empty + "\"limit\":null}");
+            + "\"bucketId\":\"" + cushion + "\",\"amount\":null," + Empty + "\"limit\":null,\"accountId\":null}");
         Json(byId[raise]).ShouldBe(
             "{\"id\":\"" + raise + "\",\"type\":\"LimitChanged\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":\"" + group + "\",\"source\":\"Manual\",\"externalId\":null,"
-            + "\"bucketId\":\"" + cushion + "\",\"amount\":null," + Empty + "\"limit\":{\"amount\":\"150.50\",\"currency\":\"PLN\"}}");
+            + "\"bucketId\":\"" + cushion + "\",\"amount\":null," + Empty + "\"limit\":{\"amount\":\"150.50\",\"currency\":\"PLN\"},\"accountId\":null}");
         Json(byId[deposit]).ShouldBe(
             "{\"id\":\"" + deposit + "\",\"type\":\"Deposit\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":\"" + group + "\",\"source\":\"Manual\",\"externalId\":null,"
-            + "\"bucketId\":\"" + cushion + "\",\"amount\":{\"amount\":\"150.00\",\"currency\":\"PLN\"}," + Empty + "\"limit\":null}");
+            + "\"bucketId\":\"" + cushion + "\",\"amount\":{\"amount\":\"150.00\",\"currency\":\"PLN\"}," + Empty + "\"limit\":null,\"accountId\":null}");
         Json(byId[set]).ShouldBe(
             "{\"id\":\"" + set + "\",\"type\":\"LimitChanged\",\"occurredOn\":\"" + Day(-1) + "\",\"note\":\"Goal\",\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
-            + "\"bucketId\":\"" + cushion + "\",\"amount\":null," + Empty + "\"limit\":{\"amount\":\"100.00\",\"currency\":\"PLN\"}}");
+            + "\"bucketId\":\"" + cushion + "\",\"amount\":null," + Empty + "\"limit\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"accountId\":null}");
     }
 
     private static string Day(int offset) => DateOnly.FromDateTime(DateTime.UtcNow.AddDays(offset)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

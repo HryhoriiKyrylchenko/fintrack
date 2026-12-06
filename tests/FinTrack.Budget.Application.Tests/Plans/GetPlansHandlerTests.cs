@@ -196,7 +196,7 @@ public class GetPlansHandlerTests
 
         (await Plans(new GetPlans())).IsSuccess.ShouldBeTrue();
 
-        scenario.Log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version"]);
+        scenario.Log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version"]);
         scenario.Ledger.Commits.ShouldBeEmpty();
     }
 

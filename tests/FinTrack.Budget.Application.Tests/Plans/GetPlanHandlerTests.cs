@@ -227,7 +227,7 @@ public class GetPlanHandlerTests
 
         (await Plan(plan.Id)).IsSuccess.ShouldBeTrue();
 
-        scenario.Log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version"]);
+        scenario.Log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version"]);
         scenario.Ledger.Commits.ShouldBeEmpty();
     }
 

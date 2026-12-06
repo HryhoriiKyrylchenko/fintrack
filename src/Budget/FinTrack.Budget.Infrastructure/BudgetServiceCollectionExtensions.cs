@@ -1,4 +1,5 @@
 using FinTrack.Budget.Application;
+using FinTrack.Budget.Application.Accounts;
 using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
@@ -7,6 +8,7 @@ using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Contracts.V1.Allocations;
 using FinTrack.Budget.Contracts.V1.Journal;
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -40,6 +42,7 @@ public static class BudgetServiceCollectionExtensions
         services.AddLedgerDocuments(new LedgerDocuments(BudgetLedger.Name)
             .Mutable<OwnerSettings>(BudgetCollections.Settings)
             .Mutable<Bucket>(BudgetCollections.Buckets)
+            .Mutable<Account>(BudgetCollections.Accounts)
             .AppendOnly<JournalEntry>(BudgetCollections.Journal));
         services.AddMongoIndexInitializer<BudgetIndexInitializer>();
 
@@ -71,6 +74,9 @@ public static class BudgetServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<GetJournal>, GetJournalValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<PreviewAllocation>, PreviewAllocationValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<AllocatePayment>, AllocatePaymentValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateAccount>, CreateAccountValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RenameAccount>, RenameAccountValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RecordAccountBalances>, RecordAccountBalancesValidator>());
 
         return services;
     }

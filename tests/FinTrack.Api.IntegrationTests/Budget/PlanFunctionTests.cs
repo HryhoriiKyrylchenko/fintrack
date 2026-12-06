@@ -181,19 +181,19 @@ public sealed class PlanFunctionTests(ApiFixture fixture)
             "{\"id\":\"" + transfer + "\",\"type\":\"Transfer\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":null,\"amount\":null,\"fromBucketId\":\"" + cushion + "\",\"toBucketId\":\"" + holiday + "\",\"fromAmount\":{\"amount\":\"250.00\",\"currency\":\"PLN\"},"
             + "\"toAmount\":{\"amount\":\"250.00\",\"currency\":\"PLN\"},\"fee\":null,\"rate\":\"1\",\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,"
-            + "\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         Json(page.Entries[1]).ShouldBe(
             "{\"id\":\"" + ended + "\",\"type\":\"PlanEndChanged\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":\"" + holiday + "\",\"amount\":null,\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null,"
-            + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         Json(page.Entries[2]).ShouldBe(
             "{\"id\":\"" + change + "\",\"type\":\"PlanAmountChanged\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":\"" + holiday + "\",\"amount\":{\"amount\":\"600.00\",\"currency\":\"PLN\"},\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null,"
-            + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current.Next() + "\",\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current.Next() + "\",\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         Json(page.Entries[3]).ShouldBe(
             "{\"id\":\"" + plan + "\",\"type\":\"PlanCreated\",\"occurredOn\":\"" + day + "\",\"note\":\"Holiday fund\",\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":\"" + holiday + "\",\"amount\":{\"amount\":\"500.00\",\"currency\":\"PLN\"},\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null,"
-            + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current + "\",\"toMonth\":\"" + end + "\",\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current + "\",\"toMonth\":\"" + end + "\",\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
     }
 
     [Fact]
@@ -282,15 +282,15 @@ public sealed class PlanFunctionTests(ApiFixture fixture)
         Json(page.Entries[0]).ShouldBe(
             "{\"id\":\"" + waiver + "\",\"type\":\"ShortfallWaived\",\"occurredOn\":\"" + day + "\",\"note\":\"Agreed\",\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":\"" + holiday + "\",\"amount\":{\"amount\":\"40.00\",\"currency\":\"PLN\"}," + Empty
-            + "\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         Json(page.Entries[1]).ShouldBe(
             "{\"id\":\"" + change + "\",\"type\":\"PlanPauseChanged\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":\"" + holiday + "\",\"amount\":null," + Empty
-            + "\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current.Next() + "\",\"toMonth\":\"" + Current.AddMonths(2) + "\",\"pauseId\":\"" + pause + "\",\"pauseMode\":\"Skip\",\"limit\":null}");
+            + "\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current.Next() + "\",\"toMonth\":\"" + Current.AddMonths(2) + "\",\"pauseId\":\"" + pause + "\",\"pauseMode\":\"Skip\",\"limit\":null,\"accountId\":null}");
         Json(page.Entries[2]).ShouldBe(
             "{\"id\":\"" + pause + "\",\"type\":\"PlanPaused\",\"occurredOn\":\"" + day + "\",\"note\":null,\"tags\":[],\"groupId\":null,\"source\":\"Manual\",\"externalId\":null,"
             + "\"bucketId\":\"" + holiday + "\",\"amount\":null," + Empty
-            + "\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current.Next() + "\",\"toMonth\":null,\"pauseId\":\"" + pause + "\",\"pauseMode\":\"Shift\",\"limit\":null}");
+            + "\"planId\":\"" + plan + "\",\"fromMonth\":\"" + Current.Next() + "\",\"toMonth\":null,\"pauseId\":\"" + pause + "\",\"pauseMode\":\"Shift\",\"limit\":null,\"accountId\":null}");
     }
 
     private async Task<IActionResult> PauseAsync(Guid plan, string json)

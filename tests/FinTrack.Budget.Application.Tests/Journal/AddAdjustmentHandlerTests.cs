@@ -49,7 +49,7 @@ public class AddAdjustmentHandlerTests
         var result = await Send(new AddAdjustment(id, Money.From(12.34m, Currency.Pln), sent, Today.AddDays(-1), cushion.Id, null, "Counted the cash box", ["cash"]));
 
         result.IsSuccess.ShouldBeTrue();
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "commit"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "commit"]);
         var commit = ledger.Commits.ShouldHaveSingleItem();
         commit.ExpectedVersion.ShouldBe(3);
         commit.Saves.ShouldBeEmpty();

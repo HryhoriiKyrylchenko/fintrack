@@ -1,4 +1,5 @@
 using System.Reflection;
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -65,6 +66,14 @@ internal sealed class FakeBudgetStore(CallLog log) : IBudgetStore
     {
         log.Calls.Add("buckets");
         return Task.FromResult<IReadOnlyList<Bucket>>([.. Buckets]);
+    }
+
+    public List<Account> Accounts { get; } = [];
+
+    public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken)
+    {
+        log.Calls.Add("accounts");
+        return Task.FromResult<IReadOnlyList<Account>>([.. Accounts]);
     }
 
     public List<JournalEntry> Journal { get; } = [];
@@ -160,5 +169,16 @@ internal sealed class FakeFxRateProvider : IFxRateProvider
         return Task.FromResult(rates.TryGetValue((from, to), out var rate)
             ? Result.Ok(rate)
             : Result.Fail<FxRate>(AppError.Unavailable(ErrorCodes.FxRateUnavailable)));
+    }
+}
+
+/// <summary>Builds accounts as the database returns them (through the private constructor, as the mapping does).</summary>
+internal static class StoredAccounts
+{
+    public static Account Of(Guid id, string name, Currency currency, AccountKind kind = AccountKind.Bank, AccountStatus status = AccountStatus.Active, long version = 1)
+    {
+        var constructor = typeof(Account).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        return (Account)constructor.Invoke(
+            [id, FakeOwnerContext.Owner, Account.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, name, currency, kind, status]);
     }
 }
