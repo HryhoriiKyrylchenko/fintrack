@@ -7,9 +7,11 @@
     1. Runs scripts/check-prereqs.ps1 and stops if anything required is missing.
     2. Creates src/Api/FinTrack.Api/local.settings.json from local.settings.example.json if it is missing.
     3. Starts Azurite (unless it already runs) with its data outside the repository.
-    4. Starts the Api and the Web app with `dotnet run` and waits until both answer: the Api at
-       http://localhost:7071 (the Functions SDK builds it and starts the Core Tools host, as Core
-       Tools recommends for .NET isolated apps), the Web app at http://localhost:5180.
+    4. Builds the Api and then the Web app (one after the other: two builds at once can fail on a
+       locked file of the shared projects, CS2012), then starts both with `dotnet run --no-build` and
+       waits until both answer: the Api at http://localhost:7071 (the Functions SDK starts the Core
+       Tools host, as Core Tools recommends for .NET isolated apps), the Web app at
+       http://localhost:5180.
     5. Runs until Ctrl+C, or until one of them stops; then it stops everything it started,
        including child processes.
 
@@ -135,16 +137,27 @@ try {
         $started.Add([pscustomobject] @{ Name = 'Azurite'; Process = $azurite })
     }
 
+    # Build the Api and the Web app one after the other, then start both without building: two builds
+    # running at once compile the shared projects at the same time and can fail on a locked file (CS2012).
+    foreach ($project in $apiDirectory, $webDirectory) {
+        Write-Step "Building $(Split-Path -Leaf $project)"
+        & (Find-Tool 'dotnet') build $project -v q -nologo
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "The build of $(Split-Path -Leaf $project) failed; see the output above." -ForegroundColor Red
+            exit 1
+        }
+    }
+
     # Core Tools' default port is 7071, which the Web app's appsettings.json expects.
     Write-Step "Starting the Api (dotnet run, Functions host on port $ApiPort)"
-    $api = Start-Process (Find-Tool 'dotnet') -ArgumentList @('run') -WorkingDirectory $apiDirectory -NoNewWindow -PassThru
+    $api = Start-Process (Find-Tool 'dotnet') -ArgumentList @('run', '--no-build') -WorkingDirectory $apiDirectory -NoNewWindow -PassThru
     $started.Add([pscustomobject] @{ Name = 'Api'; Process = $api })
 
     Write-Step "Starting the Web app (dotnet run, port $WebPort)"
-    $web = Start-Process (Find-Tool 'dotnet') -ArgumentList @('run', '--launch-profile', 'http') -WorkingDirectory $webDirectory -NoNewWindow -PassThru
+    $web = Start-Process (Find-Tool 'dotnet') -ArgumentList @('run', '--no-build', '--launch-profile', 'http') -WorkingDirectory $webDirectory -NoNewWindow -PassThru
     $started.Add([pscustomobject] @{ Name = 'Web'; Process = $web })
 
-    # 5. Wait until both answer (the first run also builds both projects).
+    # 5. Wait until both answer.
     $deadline = [DateTime]::UtcNow + $StartupTimeout
     $apiReady = $false
     $webReady = $false
