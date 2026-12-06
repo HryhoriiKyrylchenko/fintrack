@@ -30,6 +30,21 @@ function Get-CandidateDirectories {
                     Sort-Object { $v = $null; if ([version]::TryParse($_.Name, [ref] $v)) { $v } else { [version] '0.0' } } -Descending |
                     ForEach-Object { Join-Path $_.FullName 'bin' }
             }
+            { $_ -in 'mongodump', 'mongorestore' } {
+                # MongoDB Database Tools: one folder per installed version, named by a whole number
+                # ("100"), so [version] cannot parse it; newest first.
+                return $programFiles | ForEach-Object { Join-Path $_ 'MongoDB\Tools' } |
+                    Where-Object { Test-Path $_ } |
+                    ForEach-Object { Get-ChildItem $_ -Directory } |
+                    Sort-Object {
+                        $number = 0
+                        $v = $null
+                        if ([int]::TryParse($_.Name, [ref] $number)) { [double] $number }
+                        elseif ([version]::TryParse($_.Name, [ref] $v)) { [double] $v.Major + [double] $v.Minor / 1000 }
+                        else { [double] 0 }
+                    } -Descending |
+                    ForEach-Object { Join-Path $_.FullName 'bin' }
+            }
             'mongosh' {
                 return @((Join-Path $env:LOCALAPPDATA 'Programs\mongosh')) +
                     ($programFiles | ForEach-Object { Join-Path $_ 'mongosh'; Join-Path $_ 'MongoDB\mongosh\bin' }) +
@@ -76,4 +91,10 @@ function Find-Tool {
     return $null
 }
 
-Export-ModuleMember -Function Find-Tool
+# Hides a password in a connection string before it is printed.
+function Get-SafeUri {
+    param([string] $Uri)
+    return $Uri -replace '//[^/@]*@', '//***@'
+}
+
+Export-ModuleMember -Function Find-Tool, Get-SafeUri

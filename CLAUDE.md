@@ -54,7 +54,7 @@ scripts/                                  PowerShell 7 scripts (prerequisite che
 docs/ARCHITECTURE.md                      specification (source of truth)
 docs/DESIGN.md                            UI rules, colours, typography
 docs/LOCAL-SETUP.md                       prerequisites and running locally
-docs/GETTING-STARTED.md                   how to start using the app; where data lives; backups by hand
+docs/GETTING-STARTED.md                   how to start using the app; where data lives; backups (script, schedule, restore)
 docs/plans/                               step-by-step plans per stage
 infra/                                    Bicep (cloud phase)
 ```
@@ -124,6 +124,11 @@ Fill in exact scripts as they are created; keep this section current.
 ```
 pwsh scripts/check-prereqs.ps1  # local prerequisites and MongoDB replica-set state (docs/LOCAL-SETUP.md)
 pwsh scripts/run-local.ps1      # Azurite + Api (func, :7071) + Web (:5180); builds Api then Web, then starts both with --no-build (no CS2012 race); creates local.settings.json if missing; Ctrl+C stops all
+pwsh scripts/backup-local.ps1 -Destination <folder> [-Database fintrack] [-Keep 10]
+                                # mongodump into <folder>\yyyy-MM-dd_HHmm (needs MongoDB Database Tools; folder outside the repo,
+                                # or FINTRACK_BACKUP_DIR); repeats while a ledger head changes; keeps the newest N of its own folders
+pwsh scripts/backup-local.ps1 -Restore <backup folder> [-TargetDatabase <name>]
+                                # default: into a new <db>_restored_<time>; an existing target only after typing its name, Api stopped
 dotnet build
 dotnet test                     # Microsoft.Testing.Platform runner (set in global.json)
 dotnet test --project <path>    # one test project; MTP mode needs --project, not a bare path

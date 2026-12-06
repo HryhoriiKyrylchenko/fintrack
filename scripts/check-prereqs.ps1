@@ -11,7 +11,8 @@
     Required: .NET SDK (matching global.json), MongoDB server 8.0 or later, mongosh,
     Azure Functions Core Tools v4, Node.js and Azurite (which runs on Node.js), and a reachable
     MongoDB replica-set primary.
-    Information only: whether Azurite is running, Docker.
+    Information only: whether Azurite is running, Docker, the MongoDB Database Tools (mongodump and
+    mongorestore, needed only by scripts/backup-local.ps1).
 
     The script only reads; it never changes configuration or starts anything.
 
@@ -77,11 +78,11 @@ function Get-VersionFromText {
 
 # Checks a tool that must exist with at least a minimum version.
 function Test-VersionedTool {
-    param([string] $Item, [string] $Tool, [string[]] $VersionArguments, [version] $Minimum, [switch] $Optional)
+    param([string] $Item, [string] $Tool, [string[]] $VersionArguments, [version] $Minimum, [switch] $Optional, [string] $NotInstalledText = 'not installed (optional)')
 
     $path = Find-Tool $Tool
     if (-not $path) {
-        if ($Optional) { Add-Result $Item 'INFO' 'not installed (optional)' }
+        if ($Optional) { Add-Result $Item 'INFO' $NotInstalledText }
         else { Add-Result $Item 'MISSING' "not found on PATH or in the default install locations; see docs/LOCAL-SETUP.md" }
         return $null
     }
@@ -136,12 +137,6 @@ function Test-FunctionsCoreTools {
     if (-not $version) { Add-Result 'Functions Core Tools' 'FAIL' "found at $path, but its version could not be read" }
     elseif ($version.Major -ne $RequiredFuncMajor) { Add-Result 'Functions Core Tools' 'FAIL' "$version at $path; version $RequiredFuncMajor.x is required" }
     else { Add-Result 'Functions Core Tools' 'OK' "$version at $path" }
-}
-
-# Hides a password in a connection string before it is printed.
-function Get-SafeUri {
-    param([string] $Uri)
-    return $Uri -replace '//[^/@]*@', '//***@'
 }
 
 # Adds a query option to a connection string.
@@ -249,6 +244,7 @@ $null = Test-VersionedTool -Item 'Node.js' -Tool 'node' -VersionArguments @('--v
 Test-Azurite
 Test-AzuriteRunning
 $null = Test-VersionedTool -Item 'Docker' -Tool 'docker' -VersionArguments @('--version') -Optional
+$null = Test-VersionedTool -Item 'MongoDB Database Tools' -Tool 'mongodump' -VersionArguments @('--version') -Optional -NotInstalledText 'not installed (optional; scripts/backup-local.ps1 needs mongodump and mongorestore)'
 
 $colours = @{ OK = 'Green'; MISSING = 'Red'; FAIL = 'Red'; INFO = 'DarkGray' }
 $width = ($results | ForEach-Object { $_.Item.Length } | Measure-Object -Maximum).Maximum
