@@ -92,6 +92,11 @@ internal static class JournalContractMapping
             LoanId = changed.LoanId.Value,
             FromMonth = changed.From,
         },
+        BalanceObserved observed => Common(observed, JournalEntryType.BalanceObserved, reversedBy) with
+        {
+            Amount = observed.Balance,
+            AccountId = observed.AccountId.Value,
+        },
         OpeningBalance opening => Single(opening, JournalEntryType.OpeningBalance, reversedBy),
         Deposit deposit => Single(deposit, JournalEntryType.Deposit, reversedBy) with
         {

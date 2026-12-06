@@ -73,15 +73,15 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
         Json(byId[toPlan]).ShouldBe(
             "{\"id\":\"" + toPlan + "\",\"type\":\"Deposit\"," + head + "\"bucketId\":\"" + car + "\",\"amount\":{\"amount\":\"700.00\",\"currency\":\"PLN\"},"
             + "\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null," + Rest
-            + "\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"loanId\":null,\"planId\":\"" + plan + "\",\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         Json(byId[toLoan]).ShouldBe(
             "{\"id\":\"" + toLoan + "\",\"type\":\"Repayment\"," + head + "\"bucketId\":null,\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},"
             + "\"fromBucketId\":null,\"toBucketId\":\"" + cushion + "\",\"fromAmount\":null,\"toAmount\":null," + Rest
-            + "\"loanId\":\"" + loan + "\",\"planId\":null,\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"loanId\":\"" + loan + "\",\"planId\":null,\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
         Json(byId[rest]).ShouldBe(
             "{\"id\":\"" + rest + "\",\"type\":\"Deposit\"," + head + "\"bucketId\":\"" + unallocated + "\",\"amount\":{\"amount\":\"300.00\",\"currency\":\"PLN\"},"
             + "\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null," + Rest
-            + "\"loanId\":null,\"planId\":null,\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null}");
+            + "\"loanId\":null,\"planId\":null,\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using System.Reflection;
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -59,6 +60,7 @@ public static class BudgetMongoMapping
         [typeof(ShortfallWaived)] = "ShortfallWaived",
         [typeof(LimitChanged)] = "LimitChanged",
         [typeof(RepaymentPlanChanged)] = "RepaymentPlanChanged",
+        [typeof(BalanceObserved)] = "BalanceObserved",
         [typeof(Reversal)] = "Reversal",
     };
 
@@ -75,6 +77,7 @@ public static class BudgetMongoMapping
             MongoSerialization.Register();
             BsonClassMap.RegisterClassMap<OwnerSettings>(MapOwnerSettings);
             BsonClassMap.RegisterClassMap<Bucket>(MapBucket);
+            BsonClassMap.RegisterClassMap<Account>(MapAccount);
 
             BsonSerializer.RegisterSerializer(new EntrySourceSerializer());
             BsonSerializer.RegisterDiscriminatorConvention(typeof(JournalEntry), new ScalarDiscriminatorConvention(TypeElement));
@@ -95,6 +98,7 @@ public static class BudgetMongoMapping
             BsonClassMap.RegisterClassMap<ShortfallWaived>(MapShortfallWaived);
             BsonClassMap.RegisterClassMap<LimitChanged>(MapLimitChanged);
             BsonClassMap.RegisterClassMap<RepaymentPlanChanged>(MapRepaymentPlanChanged);
+            BsonClassMap.RegisterClassMap<BalanceObserved>(MapBalanceObserved);
             BsonClassMap.RegisterClassMap<Reversal>(MapReversal);
 
             registered = true;
@@ -130,6 +134,23 @@ public static class BudgetMongoMapping
         MapOptional(map, bucket => bucket.Profile, "profile");
         Map(map, bucket => bucket.Status, "status");
         Map(map, bucket => bucket.SystemRole, "systemRole");
+        map.SetIgnoreExtraElements(false);
+        MapPrivateConstructor(map);
+    }
+
+    // The owner's accounts (plan 2 C2): like a bucket, but every element is required (an account always has a name).
+    private static void MapAccount(BsonClassMap<Account> map)
+    {
+        map.MapIdMember(account => account.Id);
+        Map(map, account => account.OwnerId, "ownerId");
+        Map(map, account => account.SchemaVersion, "schemaVersion");
+        Map(map, account => account.Version, "version");
+        Map(map, account => account.CreatedAt, "createdAt");
+        Map(map, account => account.UpdatedAt, "updatedAt");
+        Map(map, account => account.Name, "name");
+        Map(map, account => account.Currency, "currency");
+        Map(map, account => account.Kind, "kind");
+        Map(map, account => account.Status, "status");
         map.SetIgnoreExtraElements(false);
         MapPrivateConstructor(map);
     }
@@ -270,6 +291,14 @@ public static class BudgetMongoMapping
     private static void MapAdjustment(BsonClassMap<Adjustment> map)
     {
         Map(map, adjustment => adjustment.Direction, "direction");
+        MapEntryType(map);
+    }
+
+    // The account and its balance on the entry's day (plan 2 C3); moves no money and names no bucket.
+    private static void MapBalanceObserved(BsonClassMap<BalanceObserved> map)
+    {
+        Map(map, observed => observed.AccountId, "accountId");
+        Map(map, observed => observed.Balance, "balance");
         MapEntryType(map);
     }
 

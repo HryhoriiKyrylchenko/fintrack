@@ -31,7 +31,7 @@ public class BudgetStateLoaderTests
         var snapshot = (await new BudgetStateLoader(ledger, store).LoadAsync(Cancellation)).Value;
 
         snapshot.Version.ShouldBe(4);
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version"]);
     }
 
     [Fact]
@@ -62,6 +62,32 @@ public class BudgetStateLoaderTests
         snapshot.Buckets.ShouldContain(bucket);
         snapshot.StateAsOf(new DateOnly(2026, 1, 15)).BalanceOf(bucket.BucketId).Available.ShouldBe(Money.From(2m, Currency.Pln));
         log.Calls.Count(call => call == "journal").ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task AnAccountCommittedBetweenTheReads_IsDetected_AndTheStateIsReadAgain()
+    {
+        var account = StoredAccounts.Of(Guid.CreateVersion7(), "Main bank", Currency.Pln);
+
+        // The first time, another request commits an account after the accounts were read.
+        var landed = false;
+        store.AfterJournalRead = () =>
+        {
+            if (!landed)
+            {
+                landed = true;
+                store.Accounts.Add(account);
+                ledger.Version++;
+            }
+        };
+
+        var snapshot = (await new BudgetStateLoader(ledger, store).LoadAsync(Cancellation)).Value;
+
+        snapshot.Version.ShouldBe(5);
+        snapshot.Accounts.ShouldBe([account]);
+        snapshot.FindAccount(account.Id).ShouldBeSameAs(account);
+        snapshot.FindAccount(Guid.CreateVersion7()).ShouldBeNull();
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "version", "settings", "buckets", "accounts", "journal", "version"]);
     }
 
     [Fact]

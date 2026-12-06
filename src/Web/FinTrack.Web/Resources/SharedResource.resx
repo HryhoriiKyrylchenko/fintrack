@@ -295,6 +295,24 @@
   <data name="Error.plan.waiver_exceeds_shortfall" xml:space="preserve">
     <value>This is more than the plan's shortfall at that date. Only months that have already passed can be written off.</value>
   </data>
+  <data name="Error.account.not_found" xml:space="preserve">
+    <value>This account no longer exists. Reload the list and try again.</value>
+  </data>
+  <data name="Error.account.id_reused" xml:space="preserve">
+    <value>This account was already created with other values. Reload the list to see it.</value>
+  </data>
+  <data name="Error.account.name_taken" xml:space="preserve">
+    <value>Another account already has this name. Choose a different name.</value>
+  </data>
+  <data name="Error.account.archived" xml:space="preserve">
+    <value>This account is archived and cannot be changed.</value>
+  </data>
+  <data name="Error.account.not_empty" xml:space="preserve">
+    <value>Only an account whose latest balance is zero can be archived. Record a balance of zero first.</value>
+  </data>
+  <data name="Error.account.currency_mismatch" xml:space="preserve">
+    <value>The balance must be in the account's currency.</value>
+  </data>
   <data name="Error.fx.rate_unavailable" xml:space="preserve">
     <value>No exchange rate is available yet, so the total in your reporting currency cannot be shown. It appears once the app can reach the rate service.</value>
   </data>
@@ -805,6 +823,9 @@
   <data name="Journal.Type.RepaymentPlanChanged" xml:space="preserve">
     <value>Repayment plan changed</value>
   </data>
+  <data name="Journal.Type.BalanceObserved" xml:space="preserve">
+    <value>Balance recorded</value>
+  </data>
   <data name="Journal.TheType.OpeningBalance" xml:space="preserve">
     <value>the opening balance</value>
   </data>
@@ -852,6 +873,9 @@
   </data>
   <data name="Journal.TheType.RepaymentPlanChanged" xml:space="preserve">
     <value>the repayment plan change</value>
+  </data>
+  <data name="Journal.TheType.BalanceObserved" xml:space="preserve">
+    <value>the recorded balance</value>
   </data>
   <data name="Journal.TransferLine" xml:space="preserve">
     <value>{0} → {1}</value>

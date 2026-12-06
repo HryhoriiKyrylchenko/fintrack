@@ -21,7 +21,7 @@ namespace FinTrack.Budget.Contracts.V1.Journal;
 /// (404) for a bucket the owner does not have; <c>loan.not_found</c> (404) for a loan no borrow of the owner opened; <c>plan.not_found</c> (404) for a plan no <c>PlanCreated</c> of the owner created.
 /// </para>
 /// </remarks>
-/// <param name="BucketId">Only entries that touch this bucket: its own entries, either side of a transfer, and reversals of such entries. Archived buckets may be named.</param>
+/// <param name="BucketId">Only entries that touch this bucket: its own entries, either side of a transfer, and reversals of such entries. A recorded account balance (<c>BalanceObserved</c>) never touches a bucket (plan 2 C3). Archived buckets may be named.</param>
 /// <param name="From">Only entries with a business date on or after this day.</param>
 /// <param name="To">Only entries with a business date on or before this day; not before <paramref name="From"/>.</param>
 /// <param name="Limit">The most entries on one page, 1 to <see cref="MaxLimit"/>; <see cref="DefaultLimit"/> when not given.</param>

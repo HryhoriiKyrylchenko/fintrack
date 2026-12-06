@@ -53,7 +53,7 @@ public class PlanHandlerTests
         var result = await Send(new CreatePlan(id, cushion.Id, Pln(500.5m), November, new YearMonth(2026, 12), Today.AddDays(-1), "Cushion fund", ["save"]));
 
         result.IsSuccess.ShouldBeTrue();
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "commit"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "commit"]);
         var commit = ledger.Commits.ShouldHaveSingleItem();
         commit.ExpectedVersion.ShouldBe(4);
         commit.Saves.ShouldBeEmpty();

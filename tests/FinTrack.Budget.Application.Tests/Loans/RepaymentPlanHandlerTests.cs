@@ -54,7 +54,7 @@ public class RepaymentPlanHandlerTests
         var result = await Send(new SetRepaymentPlan(id, loan.Id, Pln(250.5m), January, Today.AddDays(-1), "Back by summer", ["car"]));
 
         result.IsSuccess.ShouldBeTrue();
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "commit"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "commit"]);
         var commit = ledger.Commits.ShouldHaveSingleItem();
         commit.ExpectedVersion.ShouldBe(7);
         commit.Saves.ShouldBeEmpty();

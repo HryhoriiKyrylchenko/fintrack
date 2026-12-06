@@ -15,6 +15,8 @@ namespace FinTrack.Budget.Infrastructure;
 /// </list>
 /// Bucket names have no index: they are unique without regard to case and only among active buckets,
 /// which the domain checks against the owner's buckets read under the ledger version.
+/// <c>budget_accounts</c> has no index (plan 2 step 3): an owner has few accounts, read whole with the ledger version, and account
+/// names, like bucket names, are unique without regard to case among active accounts only, which the domain checks the same way.
 /// </summary>
 /// <remarks>Element names are the stored ones; the integration tests check them.</remarks>
 internal sealed class BudgetIndexInitializer : IMongoIndexInitializer

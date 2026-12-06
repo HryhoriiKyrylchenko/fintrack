@@ -11,8 +11,9 @@ public sealed record JournalPageDto(IReadOnlyList<JournalEntryDto> Entries, stri
 
 /// <summary>
 /// One journal entry (ARCHITECTURE 4.2) as stored, version 1 of the contract. One shape for every type: the
-/// fields of other types are <c>null</c>. Amounts are always above zero; <see cref="Type"/> gives the direction, and for an
-/// <c>Adjustment</c> <see cref="Direction"/> does. Within V1 the shape grows only by new properties at the end (plan 1b B18).
+/// fields of other types are <c>null</c>. Amounts are always above zero, except the balance of a <c>BalanceObserved</c>, which may be
+/// zero (it records a state, not a movement); <see cref="Type"/> gives the direction, and for an <c>Adjustment</c> <see cref="Direction"/>
+/// does. Within V1 the shape grows only by new properties at the end (plan 1b B18).
 /// </summary>
 /// <param name="Id">The entry's ID (a GUID string in JSON).</param>
 /// <param name="Type">What the entry does; decides which of the fields below are set.</param>
@@ -33,6 +34,7 @@ public sealed record JournalPageDto(IReadOnlyList<JournalEntryDto> Entries, stri
 /// <c>Borrow</c> and the amount of a <c>Repayment</c>, in the lender's currency; the monthly amount of a <c>PlanCreated</c> or
 /// <c>PlanAmountChanged</c> (an amount the plan asks for, not money moved); what a <c>ShortfallWaived</c> writes off (not money moved either);
 /// the monthly amount of a <c>RepaymentPlanChanged</c>, in the lender's currency (how fast the owner means to repay, not money moved);
+/// the balance a <c>BalanceObserved</c> recorded, zero or above, in its account's currency (no money moved);
 /// <c>null</c> for other types, a <c>LimitChanged</c> included (its value is <paramref name="Limit"/>).
 /// </param>
 /// <param name="FromBucketId">
@@ -77,6 +79,7 @@ public sealed record JournalPageDto(IReadOnlyList<JournalEntryDto> Entries, stri
 /// The new limit of a <c>LimitChanged</c>, in its bucket's currency (compared with the bucket's <c>NetContributed</c>), or <c>null</c> when
 /// it removed the limit; <c>null</c> for other types (plan 1b B12, B18).
 /// </param>
+/// <param name="AccountId">The account of a <c>BalanceObserved</c>; <c>null</c> for other types (plan 2 C2; entries never name an account otherwise, C3).</param>
 public sealed record JournalEntryDto(
     Guid Id,
     JournalEntryType Type,
@@ -104,7 +107,8 @@ public sealed record JournalEntryDto(
     YearMonth? ToMonth = null,
     Guid? PauseId = null,
     PauseMode? PauseMode = null,
-    Money? Limit = null);
+    Money? Limit = null,
+    Guid? AccountId = null);
 
 /// <summary>The type of a journal entry (ARCHITECTURE 4.2). JSON: the member's name, which is also the stored type name.</summary>
 public enum JournalEntryType
@@ -156,4 +160,7 @@ public enum JournalEntryType
 
     /// <summary>A loan's monthly repayment amount from a month on (a new version of its repayment plan); moves no money.</summary>
     RepaymentPlanChanged,
+
+    /// <summary>The balance an account held on a day, as read from the bank or counted (phase 2); moves no money.</summary>
+    BalanceObserved,
 }

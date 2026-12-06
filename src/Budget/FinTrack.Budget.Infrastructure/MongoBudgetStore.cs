@@ -1,4 +1,5 @@
 using FinTrack.Budget.Application;
+using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -31,6 +32,12 @@ internal sealed class MongoBudgetStore(IMongoDatabase database, IOwnerContext ow
     {
         var buckets = new MutableCollection<Bucket>(database, BudgetCollections.Buckets, owner, clock);
         return await buckets.FindAsync(FilterDefinition<Bucket>.Empty, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken)
+    {
+        var accounts = new MutableCollection<Account>(database, BudgetCollections.Accounts, owner, clock);
+        return await accounts.FindAsync(FilterDefinition<Account>.Empty, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<JournalEntry>> GetJournalAsync(CancellationToken cancellationToken)

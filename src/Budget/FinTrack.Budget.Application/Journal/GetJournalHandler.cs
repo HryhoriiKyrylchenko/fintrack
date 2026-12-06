@@ -129,7 +129,8 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
     };
 
     // Whether an entry moves money of the bucket, or defines one of its plans or its limit, or the repayment plan of a loan it lent; a
-    // reversal touches what the entry it cancels touches.
+    // reversal touches what the entry it cancels touches. An account's recorded balance touches no bucket (entries never name an
+    // account and observations never name a bucket, plan 2 C3).
     private static bool Touches(JournalEntry entry, BucketId bucketId, IReadOnlyDictionary<Guid, JournalEntry> byId) => entry switch
     {
         SingleBucketEntry single => single.BucketId == bucketId,
@@ -144,6 +145,7 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
         ShortfallWaived waived => JournalContractMapping.BucketOf(waived.PlanId, byId) == bucketId,
         LimitChanged changed => changed.BucketId == bucketId,
         RepaymentPlanChanged changed => JournalContractMapping.LenderOf(changed.LoanId, byId) == bucketId,
+        BalanceObserved => false,
         Reversal reversal => byId.TryGetValue(reversal.ReversedEntryId.Value, out var reversed) && Touches(reversed, bucketId, byId),
         _ => throw new ArgumentOutOfRangeException(nameof(entry), entry?.GetType().Name, "Unknown journal entry type."),
     };

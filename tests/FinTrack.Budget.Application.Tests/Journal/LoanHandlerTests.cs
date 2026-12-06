@@ -50,7 +50,7 @@ public class LoanHandlerTests
         var result = await Send(new AddBorrow(id, cushion.Id, Pln(250.5m), Today.AddDays(-2), holiday.Id, null, "Car repair", ["car"]));
 
         result.IsSuccess.ShouldBeTrue();
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "commit"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "commit"]);
         var commit = ledger.Commits.ShouldHaveSingleItem();
         commit.ExpectedVersion.ShouldBe(3);
         commit.Saves.ShouldBeEmpty();

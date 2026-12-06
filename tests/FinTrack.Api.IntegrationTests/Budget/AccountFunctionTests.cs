@@ -1,0 +1,389 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FinTrack.Api.Budget;
+using FinTrack.Api.Http;
+using FinTrack.Budget.Contracts.V1.Accounts;
+using FinTrack.Budget.Contracts.V1.Journal;
+using FinTrack.Shared.Infrastructure.Mongo;
+using FinTrack.Shared.Infrastructure.Owners;
+using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Json;
+using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Results;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace FinTrack.Api.IntegrationTests.Budget;
+
+/// <summary>
+/// The account functions of plan 2 step 3 (<c>GET</c> and <c>POST /api/v1/accounts</c>, <c>/{id}/rename</c>, <c>/{id}/archive</c>,
+/// <c>/{id}/unarchive</c>, <c>POST /api/v1/accounts/balances</c>) through the Api's own container: status codes and error codes, the
+/// bodies, routes and queries the Api cannot take, the account list's JSON and the journal's JSON for <c>BalanceObserved</c>. Each test is
+/// a new owner; the owner's time zone is UTC.
+/// </summary>
+public sealed class AccountFunctionTests(ApiFixture fixture)
+{
+    private readonly OwnerId owner = OwnerId.From(Guid.NewGuid());
+
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Create_Is204_AndTheAccountIsListed_AsJson()
+    {
+        var id = Guid.CreateVersion7();
+
+        (await CreateAsync(Body(id, "Main bank", "PLN", "Bank"))).ShouldBeOfType<NoContentResult>();
+
+        var accounts = Accounts(await ListAsync());
+        accounts.ShouldBe([new AccountDto(id, "Main bank", Currency.Pln, AccountKind.Bank, AccountStatus.Active, null, null)]);
+        JsonSerializer.Serialize(accounts, FinTrackJson.Options).ShouldBe(
+            "[{\"id\":\"" + id + "\",\"name\":\"Main bank\",\"currency\":\"PLN\",\"kind\":\"Bank\",\"status\":\"Active\",\"latestBalance\":null,\"latestBalanceOn\":null}]");
+    }
+
+    [Fact]
+    public async Task RepeatedCreate_Is204_AndOtherValuesAre409IdReused()
+    {
+        var id = Guid.CreateVersion7();
+        await CreateAsync(Body(id, "Wallet", "EUR", "Cash"));
+
+        (await CreateAsync(Body(id, "Wallet", "EUR", "Cash"))).ShouldBeOfType<NoContentResult>();
+        Code(await CreateAsync(Body(id, "Wallet", "EUR", "Other")), 409).ShouldBe("account.id_reused");
+    }
+
+    [Fact]
+    public async Task Create_WithAnIdThatIsNotVersion7_Is400IdInvalid() =>
+        Code(await CreateAsync(Body(Guid.NewGuid(), "Wallet", "PLN", "Cash")), 400).ShouldBe(ErrorCodes.IdInvalid);
+
+    [Fact]
+    public async Task Create_WithATakenName_Is422NameTaken()
+    {
+        await CreateAsync(Body(Guid.CreateVersion7(), "Wallet", "PLN", "Cash"));
+
+        Code(await CreateAsync(Body(Guid.CreateVersion7(), "WALLET", "EUR", "Cash")), 422).ShouldBe("account.name_taken");
+    }
+
+    [Theory]
+    [InlineData("""{"id":"ID","name":" Wallet","currency":"PLN","kind":"Cash"}""", "name", "NoSurroundingWhiteSpace")]
+    [InlineData("""{"id":"ID","name":"","currency":"PLN","kind":"Cash"}""", "name", "NotEmptyValidator")]
+    [InlineData("""{"id":"ID","name":"Wallet","currency":"PLN","kind":"Brokerage"}""", "kind", RequestBody.UnreadableRule)]
+    [InlineData("""{"id":"ID","name":"Wallet","currency":"PLN","kind":0}""", "kind", RequestBody.UnreadableRule)]
+    [InlineData("""{"id":"ID","name":"Wallet","currency":"XYZ","kind":"Cash"}""", "currency", RequestBody.UnreadableRule)]
+    [InlineData("""{"id":"ID","name":"Wallet","currency":"PLN","kind":"Cash","colour":"red"}""", "colour", RequestBody.UnreadableRule)]
+    public async Task Create_WithInvalidInput_Is400ValidationFailed_AtTheField(string template, string field, string rule)
+    {
+        var parameters = Parameters(await CreateAsync(template.Replace("ID", Guid.CreateVersion7().ToString(), StringComparison.Ordinal)), 400);
+
+        parameters["field"].ShouldBe(field);
+        parameters["rule"].ShouldBe(rule);
+    }
+
+    [Fact]
+    public async Task Rename_Is204_AndTheNewNameIsListed()
+    {
+        var id = Guid.CreateVersion7();
+        await CreateAsync(Body(id, "Wallet", "PLN", "Cash"));
+
+        (await RenameAsync(id.ToString(), """{"name":"Purse"}""")).ShouldBeOfType<NoContentResult>();
+
+        Accounts(await ListAsync()).ShouldHaveSingleItem().Name.ShouldBe("Purse");
+    }
+
+    [Fact]
+    public async Task Rename_OfAnUnknownAccount_Is404_AndWithABadName_Is400()
+    {
+        Code(await RenameAsync(Guid.CreateVersion7().ToString(), """{"name":"Purse"}"""), 404).ShouldBe("account.not_found");
+
+        var parameters = Parameters(await RenameAsync(Guid.CreateVersion7().ToString(), """{"name":"Purse "}"""), 400);
+        parameters["field"].ShouldBe("name");
+    }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("0190a1b2c3d47e5f8a6b7c8d9e0f1a2b")]
+    [InlineData("")]
+    public async Task AMalformedId_Is400RouteFormat_ForEveryAccountRoute(string id)
+    {
+        foreach (var result in new[] { await RenameAsync(id, """{"name":"Purse"}"""), await ArchiveAsync(id), await UnarchiveAsync(id) })
+        {
+            var parameters = Parameters(result, 400);
+            parameters["field"].ShouldBe("id");
+            parameters["rule"].ShouldBe(RequestValues.RouteFormatRule);
+        }
+    }
+
+    [Fact]
+    public async Task Balances_Are204_AndTheLatestIsListed_WithItsDay_AmountsAsStrings()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var wallet = await CreateAccountAsync("Wallet", "EUR", "Cash");
+
+        (await BalancesAsync(Balances(Day(-3), (Guid.CreateVersion7(), bank, "1200", "PLN"), (Guid.CreateVersion7(), wallet, "40.5", "EUR"))))
+            .ShouldBeOfType<NoContentResult>();
+        (await BalancesAsync(Balances(Day(-1), (Guid.CreateVersion7(), bank, "980.25", "PLN")))).ShouldBeOfType<NoContentResult>();
+
+        var accounts = Accounts(await ListAsync());
+        accounts.Select(account => (account.Id, account.LatestBalance, account.LatestBalanceOn))
+            .ShouldBe([(bank, (Money?)Money.From(980.25m, Currency.Pln), (DateOnly?)DateOnly.Parse(Day(-1), CultureInfo.InvariantCulture)),
+                (wallet, Money.From(40.5m, Currency.Eur), DateOnly.Parse(Day(-3), CultureInfo.InvariantCulture))], ignoreOrder: true);
+        var json = JsonSerializer.Serialize(accounts.Single(account => account.Id == wallet), FinTrackJson.Options);
+        json.ShouldContain("\"latestBalance\":{\"amount\":\"40.50\",\"currency\":\"EUR\"},\"latestBalanceOn\":\"" + Day(-3) + "\"");
+    }
+
+    [Fact]
+    public async Task Balances_RepeatedWithTheSameContent_Are204_AndWithOther_409IdReused()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var line = Guid.CreateVersion7();
+
+        (await BalancesAsync(Balances(Day(0), (line, bank, "10", "PLN")))).ShouldBeOfType<NoContentResult>();
+        (await BalancesAsync(Balances(Day(0), (line, bank, "10.00", "PLN")))).ShouldBeOfType<NoContentResult>();
+        Code(await BalancesAsync(Balances(Day(0), (line, bank, "11", "PLN"))), 409).ShouldBe("entry.id_reused");
+    }
+
+    [Fact]
+    public async Task Balances_Refusals_HaveTheirStatusAndCode()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var closed = await CreateAccountAsync("Old bank", "PLN", "Bank");
+        (await ArchiveAsync(closed.ToString())).ShouldBeOfType<NoContentResult>();
+
+        Code(await BalancesAsync(Balances(Day(0), (Guid.CreateVersion7(), Guid.CreateVersion7(), "1", "PLN"))), 404).ShouldBe("account.not_found");
+        Code(await BalancesAsync(Balances(Day(0), (Guid.CreateVersion7(), closed, "0", "PLN"))), 422).ShouldBe("account.archived");
+        Code(await BalancesAsync(Balances(Day(0), (Guid.CreateVersion7(), bank, "1", "EUR"))), 422).ShouldBe("account.currency_mismatch");
+        Code(await BalancesAsync(Balances(Day(2), (Guid.CreateVersion7(), bank, "1", "PLN"))), 422).ShouldBe("entry.date_in_future");
+    }
+
+    [Fact]
+    public async Task Balances_BeforeTheFirstRun_Are404SettingsNotFound()
+    {
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+
+        Code(await BalancesAsync(Balances(Day(0), (Guid.CreateVersion7(), bank, "1", "PLN"))), 404).ShouldBe("settings.not_found");
+    }
+
+    [Theory]
+    [InlineData("""{"occurredOn":"DAY","lines":[]}""", "lines", "NotEmptyValidator")]
+    [InlineData("""{"occurredOn":"DAY","lines":[{"id":"L1","accountId":"A1","balance":{"amount":"-1","currency":"PLN"}}]}""", "lines[0].balance", "NotNegative")]
+    [InlineData("""{"occurredOn":"DAY","lines":[{"id":"L1","accountId":"A1","balance":{"amount":"1","currency":"PLN"}},{"id":"L2","accountId":"A2","balance":{"amount":"1","currency":"PLN"}}]}""", "groupId", "NotNullValidator")]
+    [InlineData("""{"groupId":"G","occurredOn":"DAY","lines":[{"id":"L1","accountId":"A1","balance":{"amount":"1","currency":"PLN"}},{"id":"L2","accountId":"A1","balance":{"amount":"1","currency":"PLN"}}]}""", "lines", "DistinctAccounts")]
+    [InlineData("""{"groupId":"G","occurredOn":"DAY","lines":[{"id":"L1","accountId":"A1","balance":{"amount":"1","currency":"PLN"}},{"id":"L1","accountId":"A2","balance":{"amount":"1","currency":"PLN"}}]}""", "lines", "DistinctIds")]
+    [InlineData("""{"occurredOn":"DAY","lines":[{"id":"L1","accountId":"A1","balance":{"amount":1,"currency":"PLN"}}]}""", "lines[0].balance", RequestBody.UnreadableRule)]
+    [InlineData("""{"occurredOn":"DAY","lines":[{"id":"L1","accountId":"A1","balance":{"amount":"1.001","currency":"PLN"}}]}""", "lines[0].balance", RequestBody.UnreadableRule)]
+    [InlineData("""{"occurredOn":"DAY","lines":[null]}""", "lines[0]", "NotNullValidator")]
+    [InlineData("""{"occurredOn":"DAY","note":" Month end","lines":[{"id":"L1","accountId":"A1","balance":{"amount":"1","currency":"PLN"}}]}""", "note", "NoSurroundingWhiteSpace")]
+    public async Task Balances_WithInvalidInput_Are400ValidationFailed_AtTheField(string template, string field, string rule)
+    {
+        var json = template
+            .Replace("DAY", Day(0), StringComparison.Ordinal)
+            .Replace("\"G\"", "\"" + Guid.CreateVersion7() + "\"", StringComparison.Ordinal)
+            .Replace("L1", Guid.CreateVersion7().ToString(), StringComparison.Ordinal)
+            .Replace("L2", Guid.CreateVersion7().ToString(), StringComparison.Ordinal)
+            .Replace("A1", Guid.CreateVersion7().ToString(), StringComparison.Ordinal)
+            .Replace("A2", Guid.CreateVersion7().ToString(), StringComparison.Ordinal);
+
+        var parameters = Parameters(await BalancesAsync(json), 400);
+
+        parameters["field"].ShouldBe(field);
+        parameters["rule"].ShouldBe(rule);
+    }
+
+    [Fact]
+    public async Task Archive_IsRefusedWhileTheBalanceIsNotZero_And204AfterAZero_ThenUnarchive204()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        await BalancesAsync(Balances(Day(-2), (Guid.CreateVersion7(), bank, "50", "PLN")));
+
+        Code(await ArchiveAsync(bank.ToString()), 422).ShouldBe("account.not_empty");
+
+        (await BalancesAsync(Balances(Day(0), (Guid.CreateVersion7(), bank, "0", "PLN")))).ShouldBeOfType<NoContentResult>();
+        (await ArchiveAsync(bank.ToString())).ShouldBeOfType<NoContentResult>();
+        (await ArchiveAsync(bank.ToString())).ShouldBeOfType<NoContentResult>();
+        Accounts(await ListAsync()).ShouldBeEmpty();
+        Accounts(await ListAsync("?includeArchived=true")).ShouldHaveSingleItem().Status.ShouldBe(AccountStatus.Archived);
+        Code(await RenameAsync(bank.ToString(), """{"name":"Closed bank"}"""), 422).ShouldBe("account.archived");
+
+        (await UnarchiveAsync(bank.ToString())).ShouldBeOfType<NoContentResult>();
+        Accounts(await ListAsync()).ShouldHaveSingleItem().Status.ShouldBe(AccountStatus.Active);
+    }
+
+    [Fact]
+    public async Task ArchiveAndUnarchive_OfAnUnknownAccount_Are404()
+    {
+        await SaveSettingsAsync();
+
+        Code(await ArchiveAsync(Guid.CreateVersion7().ToString()), 404).ShouldBe("account.not_found");
+        Code(await UnarchiveAsync(Guid.CreateVersion7().ToString()), 404).ShouldBe("account.not_found");
+    }
+
+    [Fact]
+    public async Task Archive_BeforeTheFirstRun_Is404SettingsNotFound()
+    {
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+
+        Code(await ArchiveAsync(bank.ToString()), 404).ShouldBe("settings.not_found");
+    }
+
+    [Fact]
+    public async Task Unarchive_WhileTheNameIsTaken_Is422NameTaken()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        await ArchiveAsync(bank.ToString());
+        await CreateAccountAsync("MAIN BANK", "PLN", "Bank");
+
+        Code(await UnarchiveAsync(bank.ToString()), 422).ShouldBe("account.name_taken");
+    }
+
+    [Theory]
+    [InlineData("?includeArchived=yes")]
+    [InlineData("?includeArchived=True")]
+    public async Task List_WithAMalformedFlag_Is400QueryFormat(string query)
+    {
+        var parameters = Parameters(await ListAsync(query), 400);
+
+        parameters["field"].ShouldBe("includeArchived");
+        parameters["rule"].ShouldBe(RequestValues.QueryFormatRule);
+    }
+
+    [Fact]
+    public async Task TheJournal_ShowsABalance_WithItsAccount_AndAZeroAsAString()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var line = Guid.CreateVersion7();
+        var group = Guid.CreateVersion7();
+        (await BalancesAsync($$$"""{"groupId":"{{{group}}}","occurredOn":"{{{Day(0)}}}","note":"Month end","tags":["review"],"lines":[{"id":"{{{line}}}","accountId":"{{{bank}}}","balance":{"amount":"0","currency":"PLN"}}]}"""))
+            .ShouldBeOfType<NoContentResult>();
+
+        var page = (await JournalAsync()).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<JournalPageDto>();
+
+        Json(page.Entries.ShouldHaveSingleItem()).ShouldBe(
+            "{\"id\":\"" + line + "\",\"type\":\"BalanceObserved\",\"occurredOn\":\"" + Day(0) + "\",\"note\":\"Month end\",\"tags\":[\"review\"],\"groupId\":\"" + group
+            + "\",\"source\":\"Manual\",\"externalId\":null,\"bucketId\":null,\"amount\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"fromBucketId\":null,\"toBucketId\":null,"
+            + "\"fromAmount\":null,\"toAmount\":null,\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":null,"
+            + "\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":\"" + bank + "\"}");
+    }
+
+    private static string Day(int offset) => DateOnly.FromDateTime(DateTime.UtcNow.AddDays(offset)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Body(Guid id, string name, string currency, string kind) =>
+        $$"""{"id":"{{id}}","name":"{{name}}","currency":"{{currency}}","kind":"{{kind}}"}""";
+
+    private static string Balances(string day, params (Guid Id, Guid Account, string Amount, string Currency)[] lines)
+    {
+        var body = string.Join(",", lines.Select(line =>
+            $$$"""{"id":"{{{line.Id}}}","accountId":"{{{line.Account}}}","balance":{"amount":"{{{line.Amount}}}","currency":"{{{line.Currency}}}"}}"""));
+        var group = lines.Length > 1 ? $"\"groupId\":\"{Guid.CreateVersion7()}\"," : string.Empty;
+        return "{" + group + "\"occurredOn\":\"" + day + "\",\"lines\":[" + body + "]}";
+    }
+
+    // The entry as JSON, without the instant it was recorded (set by the clock).
+    private static string Json(JournalEntryDto entry)
+    {
+        var node = JsonNode.Parse(JsonSerializer.Serialize(entry, FinTrackJson.Options))!.AsObject();
+        node.Remove("recordedAt");
+        return node.ToJsonString();
+    }
+
+    private async Task<Guid> CreateAccountAsync(string name, string currency, string kind)
+    {
+        var id = Guid.CreateVersion7();
+        (await CreateAsync(Body(id, name, currency, kind))).ShouldBeOfType<NoContentResult>();
+        return id;
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        await using var scope = await ScopeAsync();
+        var request = JsonRequest("""{"reportingCurrency":"PLN","timeZone":"Etc/UTC","locale":"pl-PL"}""");
+        (await ActivatorUtilities.CreateInstance<SaveOwnerSettingsFunction>(scope.ServiceProvider).Run(request, Cancellation)).ShouldBeOfType<NoContentResult>();
+    }
+
+    private async Task<IActionResult> CreateAsync(string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<CreateAccountFunction>(scope.ServiceProvider).Run(JsonRequest(json), Cancellation);
+    }
+
+    private async Task<IActionResult> RenameAsync(string id, string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<RenameAccountFunction>(scope.ServiceProvider).Run(JsonRequest(json), id, Cancellation);
+    }
+
+    private async Task<IActionResult> ArchiveAsync(string id)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<ArchiveAccountFunction>(scope.ServiceProvider).Run(new DefaultHttpContext().Request, id, Cancellation);
+    }
+
+    private async Task<IActionResult> UnarchiveAsync(string id)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<UnarchiveAccountFunction>(scope.ServiceProvider).Run(new DefaultHttpContext().Request, id, Cancellation);
+    }
+
+    private async Task<IActionResult> BalancesAsync(string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<RecordAccountBalancesFunction>(scope.ServiceProvider).Run(JsonRequest(json), Cancellation);
+    }
+
+    private async Task<IActionResult> ListAsync(string query = "")
+    {
+        await using var scope = await ScopeAsync();
+        var request = new DefaultHttpContext().Request;
+        request.QueryString = new QueryString(query.Length == 0 ? null : query);
+        return await ActivatorUtilities.CreateInstance<GetAccountsFunction>(scope.ServiceProvider).Run(request, Cancellation);
+    }
+
+    private async Task<IActionResult> JournalAsync()
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<GetJournalFunction>(scope.ServiceProvider).Run(new DefaultHttpContext().Request, Cancellation);
+    }
+
+    // What the worker middleware does per request: indexes once, then the owner.
+    private async Task<AsyncServiceScope> ScopeAsync()
+    {
+        await fixture.Services.GetRequiredService<MongoIndexRunner>().EnsureCreatedAsync(Cancellation);
+        var scope = fixture.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ScopedOwnerContext>().Set(owner);
+        return scope;
+    }
+
+    private static HttpRequest JsonRequest(string json)
+    {
+        var request = new DefaultHttpContext().Request;
+        request.ContentType = "application/json";
+        request.Body = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        return request;
+    }
+
+    private static IReadOnlyList<AccountDto> Accounts(IActionResult result) =>
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeAssignableTo<IReadOnlyList<AccountDto>>()!;
+
+    private static string Code(IActionResult result, int status) =>
+        (string)Problem(result, status).Extensions["code"]!;
+
+    private static IReadOnlyDictionary<string, object> Parameters(IActionResult result, int status)
+    {
+        var problem = Problem(result, status);
+        problem.Extensions["code"].ShouldBe(ErrorCodes.ValidationFailed);
+        return problem.Extensions["params"].ShouldBeAssignableTo<IReadOnlyDictionary<string, object>>()!;
+    }
+
+    private static ProblemDetails Problem(IActionResult result, int status)
+    {
+        var objectResult = result.ShouldBeOfType<ObjectResult>();
+        objectResult.StatusCode.ShouldBe(status);
+        return objectResult.Value.ShouldBeOfType<ProblemDetails>();
+    }
+}
