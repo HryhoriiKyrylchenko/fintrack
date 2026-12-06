@@ -72,6 +72,15 @@ public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IRead
         return state;
     }
 
+    /// <summary>
+    /// The state on <paramref name="asOf"/>, as known today (plan 2 C6): the journal entries dated on or before that day, and every reversal
+    /// whatever its own date, replayed by the one state builder. A reversal dated after <paramref name="asOf"/> of an entry dated on or
+    /// before it therefore applies: the entry counts as if it never happened (ARCHITECTURE 4.2). Not kept: the caller reads it once.
+    /// <see cref="BudgetState.Today"/> of the result is <paramref name="asOf"/>.
+    /// </summary>
+    public BudgetState StateOn(DateOnly asOf) =>
+        BudgetState.Replay(Buckets, Journal.Where(entry => entry is Reversal || entry.OccurredOn <= asOf), asOf);
+
     /// <summary>The owner's bucket with <paramref name="id"/>, or <c>null</c>.</summary>
     public Bucket? FindBucket(Guid id) => Buckets.FirstOrDefault(bucket => bucket.Id == id);
 

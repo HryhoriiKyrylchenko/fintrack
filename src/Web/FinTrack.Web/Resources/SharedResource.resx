@@ -313,6 +313,12 @@
   <data name="Error.account.currency_mismatch" xml:space="preserve">
     <value>The balance must be in the account's currency.</value>
   </data>
+  <data name="Error.reconciliation.balance_missing" xml:space="preserve">
+    <value>An account has no balance recorded on or before this day.</value>
+  </data>
+  <data name="Error.reconciliation.no_accounts" xml:space="preserve">
+    <value>There is no account in this currency.</value>
+  </data>
   <data name="Error.fx.rate_unavailable" xml:space="preserve">
     <value>No exchange rate is available yet, so the total in your reporting currency cannot be shown. It appears once the app can reach the rate service.</value>
   </data>
