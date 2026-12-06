@@ -14,13 +14,14 @@ It looks for each tool on PATH and in the default install locations, reads the M
 
 | Tool | Version | Why |
 |---|---|---|
-| PowerShell | 7 or later | The scripts in `scripts/` (Windows, Linux, macOS). |
+| PowerShell | 7.2 or later | The scripts in `scripts/` (Windows, Linux, macOS). |
 | .NET SDK | as in `global.json` (10.0.404 or a later 10.0 patch or feature band) | Builds and tests everything. |
 | MongoDB Community Server | 8.0 or later, running as a **single-node replica set** | The only database. |
 | mongosh | 2.x | MongoDB shell; used to set up the replica set and by the check script. |
 | Azure Functions Core Tools | 4.x (`func`) | Runs the back end (`FinTrack.Api`) locally. |
 | Node.js | current LTS | Azurite is an npm package and runs on Node.js. |
 | Azurite | 3.x | Local emulator of Azure Storage. |
+| MongoDB Database Tools | 100.x (`mongodump`, `mongorestore`) | Optional: backups with `scripts/backup-local.ps1` ([GETTING-STARTED.md](GETTING-STARTED.md#backups)). The app runs without them. |
 | Docker | any | Optional, see [Docker instead](#docker-instead-optional). |
 
 Why each piece matters:
@@ -39,7 +40,8 @@ Why each piece matters:
 5. **Node.js**: install the LTS version from https://nodejs.org.
 6. **Azurite**: `npm install -g azurite` (installs into `%APPDATA%\npm`).
 7. **Functions Core Tools**: install the v4 MSI (see https://learn.microsoft.com/azure/azure-functions/functions-run-local). It lands in `C:\Program Files\Microsoft\Azure Functions Core Tools`.
-8. Run `pwsh scripts/check-prereqs.ps1`.
+8. **MongoDB Database Tools** (optional, for backups): install the MSI from https://www.mongodb.com/try/download/database-tools. It lands in `C:\Program Files\MongoDB\Tools\<version>\bin` and is not added to PATH; the backup script looks there.
+9. Run `pwsh scripts/check-prereqs.ps1`.
 
 ## Linux and macOS
 
@@ -76,7 +78,7 @@ Skip this when the check script already reports the replica set as `OK`.
 - Integration tests create one uniquely named database per run and drop it afterwards; they never touch other databases.
 - When a new major MongoDB version is installed, the installer creates a new folder; the data stays where `dbPath` points. Read MongoDB's upgrade notes first: a server cannot open data files written by a newer major version.
 - The app's database is `fintrack` (`Mongo__DatabaseName` in `local.settings.json`); all local data belongs to the owner `FinTrack__LocalOwnerId` there, which must never change. Running the Api against another database for a test: set the environment variable `Mongo__DatabaseName` before `run-local.ps1`.
-- There is no backup feature yet (scheduled `mongodump` and app exports are planned, ARCHITECTURE 2.4). How to back up and restore by hand with MongoDB Database Tools: [GETTING-STARTED.md](GETTING-STARTED.md#backups). Keep backups outside the repository as well.
+- Backups: `pwsh scripts/backup-local.ps1 -Destination <folder>` dumps a database into a dated folder and restores one (`-Restore`); it needs MongoDB Database Tools and refuses a folder inside the repository. How to use it and schedule it: [GETTING-STARTED.md](GETTING-STARTED.md#backups).
 
 ## Run everything
 

@@ -92,22 +92,51 @@ Totals across currencies use daily central-bank reference rates from the free Fr
 
 ## Backups
 
-FinTrack has no backup feature yet (planned). Until then, back up by hand with MongoDB's own tools, which are a separate download: **MongoDB Database Tools** (https://www.mongodb.com/try/download/database-tools; they provide `mongodump` and `mongorestore`). The Windows installer puts them in `C:\Program Files\MongoDB\Tools\<version>\bin` and does not add that folder to PATH: add it, or call the tools by their full path (`& "C:\Program Files\MongoDB\Tools\100\bin\mongodump.exe" ...` in PowerShell).
-
-Back up into a folder outside the repository, for example once a week and before upgrading MongoDB or FinTrack:
-
-```
-mongodump --uri "mongodb://localhost:27017/?replicaSet=rs0" --db fintrack --out "D:\Backups\FinTrack\2026-11-19"
-```
-
-Restore a backup (this **replaces** the current `fintrack` database with the backup's content):
-
-```
-mongorestore --uri "mongodb://localhost:27017/?replicaSet=rs0" --nsInclude "fintrack.*" --drop "D:\Backups\FinTrack\2026-11-19"
-```
+`scripts/backup-local.ps1` backs up the database and restores a backup. It uses MongoDB's own tools, which are a separate download: **MongoDB Database Tools** (https://www.mongodb.com/try/download/database-tools; they provide `mongodump` and `mongorestore`). The script finds them on PATH or in `C:\Program Files\MongoDB\Tools\<version>\bin`, where the Windows installer puts them; `-ToolsDirectory` points it to another folder. `pwsh scripts/check-prereqs.ps1` shows whether they are installed.
 
 A backup keeps every document exactly, decimal amounts with their scale, and the indexes. Keep backups on another disk or in your own cloud storage; a backup on the same disk does not survive the disk.
 
+### Back up
+
+Choose a folder outside the repository and create it once, then:
+
+```
+pwsh scripts/backup-local.ps1 -Destination "D:\Backups\FinTrack"
+```
+
+- Each run writes a new folder named by the local time, for example `D:\Backups\FinTrack\2026-12-06_2130`, and keeps the newest 10 backups of that database (`-Keep 20` keeps 20). Older ones are deleted, but only folders the script made itself (a name like the one above and its `fintrack-backup.json` inside); nothing else in the folder is touched.
+- Instead of `-Destination` you can set the environment variable `FINTRACK_BACKUP_DIR` once. Without either, the script stops: it never picks a folder for you. It also refuses a folder that does not exist (a mistyped name or a disconnected drive) and a folder inside the repository.
+- The app may be running. The script reads the version every change raises before and after copying, and repeats the copy (at most three times) if anything was saved in between, so a backup never holds half of a change.
+- `-Database` backs up another database (default `fintrack`); `-Uri` connects to another server (default `mongodb://localhost:27017/?replicaSet=rs0`).
+- Each backup run adds one line to `backup-local.log` in that folder, unless it stopped before reaching the folder (none given, missing, or inside the repository). The exit code is 0 when the backup was made and the old ones removed as asked, and 1 otherwise. If a run was interrupted, the next one names the unfinished `.partial` folder it left, on screen and in its log line; delete that by hand.
+
+### Back up on a schedule
+
+Windows Task Scheduler runs the script for you. In PowerShell (as yourself, not as administrator), with the paths of your machine:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument '-NoProfile -NonInteractive -File "C:\Path\To\FinTrack\scripts\backup-local.ps1" -Destination "D:\Backups\FinTrack"'
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 20:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName 'FinTrack backup' -Action $action -Trigger $trigger -Settings $settings
+```
+
+- The task runs while you are signed in; `-StartWhenAvailable` runs a missed backup when the computer is next on, and the two battery options let a laptop back up on battery instead of skipping the run or stopping it halfway. `Start-ScheduledTask 'FinTrack backup'` runs it once now.
+- Task Scheduler shows the result of the last run (0 is success); `backup-local.log` in the backup folder has one line per run.
+- The same in the Task Scheduler window: *Create Task*, trigger *Weekly*; action *Start a program* `pwsh.exe` with the arguments above; on *Settings*, *Run task as soon as possible after a scheduled start is missed*; on *Conditions*, clear *Start the task only if the computer is on AC power*.
+- If you move the repository, change the task's path. `Unregister-ScheduledTask 'FinTrack backup'` removes it.
+- Never put a password into the task's arguments: Windows keeps them as plain text. The local server needs none.
+
+### Restore
+
+```
+pwsh scripts/backup-local.ps1 -Restore "D:\Backups\FinTrack\2026-12-06_2130"
+```
+
+- By default the backup is restored **next to** your data, into a new database named after it (here `fintrack_restored_2026-12-06_2130`); your `fintrack` database is not touched and the app can keep running. Look at the old data there (`mongosh`), and correct the live data in the app with ordinary entries (a reversal or an adjustment), or switch the app to the restored database by setting `Mongo__DatabaseName` and restarting it.
+- To **replace** a database with the backup, name it: `-TargetDatabase fintrack`. Stop the app first (the script refuses while the Api runs); the script then asks you to type the database name, in a console (it never accepts the name from a pipe or a scheduled task). The database is dropped completely and replaced by the backup's content, so anything saved after the backup is gone.
+- Older backups made by hand with `mongodump --db fintrack --out <folder>` restore the same way.
+
 ## Not there yet
 
-Everything above is built (phases 1a and 1b). Not yet: accounts and reconciliation with your bank balances, automatic splitting of a payment, pausing all plans at once, goals with a date, reports and charts (phase 2); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.
+Everything above is built (phases 1a and 1b, and the backup script of phase 2). Not yet: accounts and reconciliation with your bank balances, automatic splitting of a payment, pausing all plans at once, goals with a date, reports and charts (phase 2); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.

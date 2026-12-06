@@ -47,14 +47,14 @@ Prerequisites:
 
 Setup instructions are in [docs/LOCAL-SETUP.md](docs/LOCAL-SETUP.md). Docker is optional (`docker-compose.yml`).
 
-Then, from the repository folder (PowerShell 7):
+Then, from the repository folder (PowerShell 7.2 or later):
 
 ```
 pwsh scripts/check-prereqs.ps1   # is this machine ready?
 pwsh scripts/run-local.ps1       # starts Azurite, the Api and the Web app; Ctrl+C stops all
 ```
 
-Open http://localhost:5180. The first run asks for your reporting currency, time zone and number format; [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) explains how to start, where the data lives and how to back it up (there is no backup feature yet). **Settings → System status** shows whether the Api and the database answer.
+Open http://localhost:5180. The first run asks for your reporting currency, time zone and number format; [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) explains how to start, where the data lives and how to back it up with `scripts/backup-local.ps1`. **Settings → System status** shows whether the Api and the database answer.
 
 Keep your database and backups outside the repository folder.
 
