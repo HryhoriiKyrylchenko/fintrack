@@ -4,20 +4,27 @@ A personal finance tracker for planning savings and tracking investments. Money 
 
 FinTrack runs entirely on your own machine. The cloud deployment is optional.
 
-> **Status:** phase 1a, the first usable version, is complete: buckets in several currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal, an overview with totals in your reporting currency, and the journal. It is meant to be used next to your existing spreadsheet for now; plans, limits and loans follow in phase 1b. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
+> **Status:** phase 1b, the Budget core, is complete. Built so far: buckets in several currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal and adjustment; monthly contribution plans with carry-over of shortfalls, pauses and waivers; bucket limits; loans from your own savings with repayment plans; splitting one payment across plans, loans and buckets; an overview with totals in your reporting currency and what needs attention; and the journal. It is meant to be used next to your existing spreadsheet for now. Phase 2 (accounts and reconciliation, reports and charts, and more) is next; it is not planned in detail yet. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 
 ## Principles
 
-- **Your data stays yours.** Everything is stored in your own database. The app only calls the internet for exchange rates and asset prices.
+- **Your data stays yours.** Everything is stored in your own database. The app only calls the internet for exchange rates (and, from phase 3, asset prices).
 - **History is never lost.** Every operation is written to an append-only journal; mistakes are fixed by reversal entries, not by editing.
 - **Manual first.** You enter your data yourself. Read-only imports from exchanges and brokers are planned.
 - **Free to run.** Local use costs nothing; the cloud version is designed to stay within free tiers.
 
-## Planned features
+## Features
+
+Built:
 
 - Buckets in any currency, totals in a reporting currency of your choice
 - Monthly contribution plans with carry-over of shortfalls, pauses and limits
 - Self-loans between buckets with repayment plans
+- Splitting one payment across plans, loans and buckets, with a proposal you confirm
+
+Planned:
+
+- Accounts and reconciliation with your bank balances; automatic allocation; goals with a date
 - Crypto portfolio: sections (core, active, reserve), positions, average price, profit and loss, target levels
 - Stocks and ETFs
 - Charts and reports: net worth over time, plan versus actual, portfolio value versus amount invested
