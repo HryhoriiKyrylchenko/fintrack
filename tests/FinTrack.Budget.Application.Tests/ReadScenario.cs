@@ -44,6 +44,40 @@ internal sealed class ReadScenario
         return bucket;
     }
 
+    public Bucket Investment(string name, Currency? currency = null)
+    {
+        var bucket = StoredBuckets.Of(Guid.CreateVersion7(), name, currency ?? Currency.Usd, FakeClock.DefaultStart, BucketStatus.Active, BucketKind.Investment, InvestmentProfile.Crypto, BucketSystemRole.None);
+        Store.Buckets.Add(bucket);
+        return bucket;
+    }
+
+    public Bucket Unallocated(Currency currency)
+    {
+        var bucket = StoredBuckets.Of(Guid.CreateVersion7(), null, currency, FakeClock.DefaultStart, BucketStatus.Active, BucketKind.Savings, null, BucketSystemRole.Unallocated);
+        Store.Buckets.Add(bucket);
+        return bucket;
+    }
+
+    public Domain.Accounts.Account Account(string name, Currency? currency = null, Domain.Accounts.AccountStatus status = Domain.Accounts.AccountStatus.Active)
+    {
+        var account = StoredAccounts.Of(Guid.CreateVersion7(), name, currency ?? Currency.Pln, status: status);
+        Store.Accounts.Add(account);
+        return account;
+    }
+
+    public BalanceObserved Observe(Domain.Accounts.Account account, decimal balance, int daysAgo = 0) =>
+        Add(BalanceObserved.Create(NewId(), FakeOwnerContext.Owner, account, Money.From(balance, account.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
+
+    public OpeningBalance Opening(Bucket bucket, decimal amount, int daysAgo = 30) =>
+        Add(OpeningBalance.Create(NewId(), FakeOwnerContext.Owner, bucket.BucketId, Money.From(amount, bucket.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
+
+    public Spend Spend(Bucket bucket, decimal amount, int daysAgo = 1) =>
+        Add(Domain.Journal.Spend.Create(NewId(), FakeOwnerContext.Owner, bucket.BucketId, Money.From(amount, bucket.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
+
+    public Adjustment Adjust(Bucket bucket, decimal amount, AdjustmentDirection direction, int daysAgo = 1) =>
+        Add(Domain.Journal.Adjustment.Create(NewId(), FakeOwnerContext.Owner, bucket.BucketId, Money.From(amount, bucket.Currency), direction, Today.AddDays(-daysAgo), Today,
+            new EntryInfo("Recount", [], EntrySource.Manual), NextRecordedAt()).Value);
+
     public Deposit Deposit(Bucket bucket, decimal amount, int daysAgo = 1, PlanId? plan = null) =>
         Add(Domain.Journal.Deposit.Create(NewId(), FakeOwnerContext.Owner, bucket.BucketId, Money.From(amount, bucket.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt(), plan).Value);
 
@@ -72,11 +106,11 @@ internal sealed class ReadScenario
     public LimitChanged Limit(Bucket bucket, decimal? limit, int daysAgo = 85) =>
         Add(LimitChanged.Create(NewId(), FakeOwnerContext.Owner, bucket.BucketId, limit is { } value ? Money.From(value, bucket.Currency) : null, Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
 
-    public Borrow Borrow(Bucket lender, decimal principal, int daysAgo = 90) =>
-        Add(Domain.Journal.Borrow.Create(NewId(), FakeOwnerContext.Owner, lender.BucketId, Money.From(principal, lender.Currency), null, Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
+    public Borrow Borrow(Bucket lender, decimal principal, int daysAgo = 90, Bucket? destination = null) =>
+        Add(Domain.Journal.Borrow.Create(NewId(), FakeOwnerContext.Owner, lender.BucketId, Money.From(principal, lender.Currency), destination?.BucketId, Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
 
-    public Repayment Repay(Borrow borrow, decimal amount, int daysAgo = 1) =>
-        Add(Domain.Journal.Repayment.Create(NewId(), FakeOwnerContext.Owner, borrow.LoanId, Money.From(amount, borrow.Principal.Currency), null, Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
+    public Repayment Repay(Borrow borrow, decimal amount, int daysAgo = 1, Bucket? payer = null) =>
+        Add(Domain.Journal.Repayment.Create(NewId(), FakeOwnerContext.Owner, borrow.LoanId, Money.From(amount, borrow.Principal.Currency), payer?.BucketId, Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
 
     public RepaymentPlanChanged Schedule(Borrow borrow, decimal amount, YearMonth from, int daysAgo = 80) =>
         Add(RepaymentPlanChanged.Create(NewId(), FakeOwnerContext.Owner, borrow.LoanId, Money.From(amount, borrow.Principal.Currency), from, Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);

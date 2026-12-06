@@ -186,4 +186,16 @@ public static class BudgetErrorCodes
 
     /// <summary>A recorded balance is not in the account's currency (plan 2 C2). No parameters.</summary>
     public const string AccountCurrencyMismatch = "account.currency_mismatch";
+
+    /// <summary>
+    /// A reconciliation row has no difference because an active account has no balance on or before the day (plan 2 C4). A reason in a
+    /// successful answer, not an error; the accounts concerned are the rows without a balance. No parameters.
+    /// </summary>
+    public const string ReconciliationBalanceMissing = "reconciliation.balance_missing";
+
+    /// <summary>
+    /// A reconciliation row has no difference because no account of its currency counts (plan 2 step 4). A reason in a successful answer,
+    /// not an error. No parameters.
+    /// </summary>
+    public const string ReconciliationNoAccounts = "reconciliation.no_accounts";
 }
