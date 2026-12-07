@@ -33,7 +33,7 @@ The rules `CLAUDE.md` points to, by area. Both files are binding; `CLAUDE.md` ho
 
 ## Tests and verification
 
-- **Versions** (central in `Directory.Packages.props`, each with its licence comment; projects reference packages without a version): .NET SDK 10.0.404 (`global.json`, roll forward within the feature band), Functions Worker 2.52 / Worker.Sdk 2.1, MongoDB.Driver 3.14, Mediator 3.0.2, FluentResults 4.0, FluentValidation 12.2, MudBlazor 9.13, Microsoft.Extensions 10.0.x, xunit.v3 4.0.3 on Microsoft.Testing.Platform, Shouldly 4.3, CsCheck 5.0.1; Stryker.NET as a local tool (`dotnet-tools.json`).
+- **Versions**: `Directory.Packages.props` is the only list (central versions, each with its licence comment; projects reference packages without a version). The SDK is in `global.json` (roll forward within the feature band), Stryker.NET in `dotnet-tools.json`. The Microsoft packages stay on the .NET 10 line; tests run on xunit.v3 with Microsoft.Testing.Platform. Dependabot (`.github/dependabot.yml`) proposes patch and minor updates weekly; merge one only with CI green and its licence still permissive, and after the UI check for a MudBlazor update. A new package or a major version is a decision of its own (ARCHITECTURE decision log).
 - **End-to-end runs** use a throwaway database and never `fintrack`: `Mongo__DatabaseName=fintrack_e2e_<step>`; offline rates where they do not matter with `FxRates__BaseAddress=http://127.0.0.1:9/` and `FxRates__Timeout=00:00:02`. Drop the database afterwards and check that ports 7071, 5180 and 10000 are free after Ctrl+C.
 - **Tests:**
   - Names are prose (`AnOverlappingPause_IsRefused_AndAnAdjacentOneIsNot`), one behaviour each, assertions with Shouldly; invented amounts only.
