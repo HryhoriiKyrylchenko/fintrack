@@ -1,0 +1,47 @@
+# Dependency update pull requests. Security updates for vulnerable packages are
+# switched on in the repository settings and come in addition to these.
+#
+# Every update is a normal pull request: CI must be green, and a new package version
+# must still have a permissive licence (CLAUDE.md, "Licences") before it is merged.
+version: 2
+
+updates:
+  # NuGet: central versions in Directory.Packages.props.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Patch and minor updates in one pull request; major updates one by one.
+      nuget-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions used by the workflows in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Images in docker-compose.yml (MongoDB, Azurite).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # mongo:8.0 is the oldest supported server version (ARCHITECTURE 2.2), kept equal to CI.
+      - dependency-name: mongo
+    commit-message:
+      prefix: chore
+      include: scope
