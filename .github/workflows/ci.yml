@@ -1,4 +1,4 @@
-# Build, test and publish on every pull request and on every push to main.
+# Build, test, publish and check licences on every pull request and on every push to main.
 # The job name "Build and test" is the required status check on main.
 # Slower checks (mutation testing, explicit tests, newest MongoDB) run weekly: scheduled.yml.
 name: CI
@@ -32,19 +32,18 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # 8.0 (the default of the action) is the oldest supported server version (ARCHITECTURE 2.2).
       - name: Start MongoDB
         uses: ./.github/actions/start-mongo
 
       - name: Set up .NET (version from global.json)
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj') }}
@@ -74,7 +73,7 @@ jobs:
 
       - name: Upload diagnostics
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ci-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ github.workspace }}/TestResults/
@@ -92,15 +91,14 @@ jobs:
 
     steps:
       - name: Check out
-        uses: actions/checkout@v7
-
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up .NET (version from global.json)
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj') }}
@@ -123,7 +121,7 @@ jobs:
 
       - name: Upload Api
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fintrack-api-${{ github.sha }}
           path: publish/api/
@@ -131,8 +129,45 @@ jobs:
 
       - name: Upload Web
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fintrack-web-${{ github.sha }}
           path: publish/web/wwwroot/
           retention-days: 14
+
+  # Every package, transitive ones included, must have a licence from .github/allowed-licences.json:
+  # permissive licences only (CLAUDE.md, "Licences"). A package whose licence is given only as a URL
+  # or a file fails too and is checked by hand. Runs on every pull request, so a Dependabot update
+  # that changes a licence cannot be merged unnoticed.
+  licences:
+    name: Licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore FinTrack.sln
+
+      - name: Restore local tools (nuget-license)
+        run: dotnet tool restore
+
+      - name: Check licences
+        run: >-
+          dotnet nuget-license --input FinTrack.sln --include-transitive
+          --allowed-license-types .github/allowed-licences.json
+          --error-only --output Table
