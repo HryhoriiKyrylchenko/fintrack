@@ -1,5 +1,6 @@
-# Build and test on every pull request and on every push to main.
+# Build, test and publish on every pull request and on every push to main.
 # The job name "Build and test" is the required status check on main.
+# Slower checks (mutation testing, explicit tests, newest MongoDB) run weekly: scheduled.yml.
 name: CI
 
 on:
@@ -33,26 +34,9 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
 
-      # 8.0 is the oldest supported server version (ARCHITECTURE 2.2). Transactions need a
-      # replica set; GitHub service containers cannot pass --replSet, so it is started here.
-      - name: Start MongoDB 8.0 (single-node replica set)
-        run: |
-          docker run --detach --name mongo --publish 27017:27017 mongo:8.0 --replSet rs0 --bind_ip_all
-          for attempt in $(seq 1 60); do
-            docker exec mongo mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" > /dev/null 2>&1 && break
-            sleep 1
-          done
-          docker exec mongo mongosh --quiet --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
-          for attempt in $(seq 1 60); do
-            if [ "$(docker exec mongo mongosh --quiet --eval 'db.hello().isWritablePrimary')" = "true" ]; then
-              docker exec mongo mongosh --quiet --eval "print('MongoDB', db.version(), 'is primary of rs0')"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "MongoDB did not become primary in time."
-          docker logs mongo
-          exit 1
+      # 8.0 (the default of the action) is the oldest supported server version (ARCHITECTURE 2.2).
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
 
       - name: Set up .NET (version from global.json)
         uses: actions/setup-dotnet@v6
@@ -96,3 +80,59 @@ jobs:
           path: ${{ github.workspace }}/TestResults/
           retention-days: 7
           if-no-files-found: ignore
+
+  # Publishes the two deployable apps as the cloud deployment (phase 6) will: the Functions app and
+  # the Blazor WebAssembly app. Publishing trims the WebAssembly app, which a build does not, so a
+  # trimming problem shows here first. Runs next to "Build and test", without MongoDB. The output is
+  # kept as artifacts for pushes to main only; on a pull request this job only proves it publishes.
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Publish Api (Azure Functions)
+        run: dotnet publish src/Api/FinTrack.Api/FinTrack.Api.csproj --configuration Release --output publish/api
+
+      - name: Publish Web (Blazor WebAssembly)
+        run: dotnet publish src/Web/FinTrack.Web/FinTrack.Web.csproj --configuration Release --output publish/web
+
+      # local.settings.json is never part of the output (git-ignored, and the Functions SDK does not
+      # publish it); this fails the job if that ever changes.
+      - name: Check that no local settings are published
+        run: |
+          if find publish -iname 'local.settings*.json' | grep .; then
+            echo "Local settings found in the publish output."
+            exit 1
+          fi
+
+      - name: Upload Api
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fintrack-api-${{ github.sha }}
+          path: publish/api/
+          retention-days: 14
+
+      - name: Upload Web
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fintrack-web-${{ github.sha }}
+          path: publish/web/wwwroot/
+          retention-days: 14

@@ -109,7 +109,8 @@ node scripts/dev/screenshot.mjs --url <url> --out <png> [--width 360] [--theme d
                                 # headless Edge/Chrome screenshot for UI checks (options at the top of the script)
 ```
 
-- **As CI runs it** (`.github/workflows/ci.yml`, MongoDB 8.0 single-node replica set): `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`. A step builds Debug and Release with 0 warnings before it is reported done.
+- **As CI runs it** (`.github/workflows/ci.yml`, MongoDB 8.0 single-node replica set): `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`; a parallel `Publish` job publishes the Api and the Web app (artifacts on `main`). A step builds Debug and Release with 0 warnings before it is reported done.
+- **Weekly** (`.github/workflows/scheduled.yml`, Mondays and on demand; never blocks a merge): vulnerable packages, the suite on the newest MongoDB, the explicit tests (live Frankfurter, replay timing in the run summary), Stryker per project (reports as artifacts). MongoDB start for both workflows: `.github/actions/start-mongo`. Dependabot: `.github/dependabot.yml` (check the licence of every update).
 
 Backups, `dotnet run` per project, mutation testing and replay timing: `docs/CONVENTIONS.md` "Tests and verification".
 
