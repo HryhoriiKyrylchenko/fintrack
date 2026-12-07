@@ -1,10 +1,13 @@
 @page "/journal"
+@using FinTrack.Budget.Contracts.V1.Accounts
 @using FinTrack.Budget.Contracts.V1.Buckets
 @using FinTrack.Budget.Contracts.V1.Journal
+@using FinTrack.Web.Accounts
 @using FinTrack.Web.Buckets
 @using FinTrack.Web.Formatting
 @inject JournalClient Journal
 @inject BucketsClient Buckets
+@inject AccountsClient Accounts
 @inject PlansClient Plans
 @inject LoansClient Loans
 @inject NavigationManager Navigation
@@ -186,6 +189,7 @@ else
     private static readonly DialogOptions Options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
 
     private IReadOnlyDictionary<Guid, BucketDto>? buckets;
+    private IReadOnlyDictionary<Guid, AccountDto>? accounts;
     private readonly List<JournalEntryDto> entries = [];
     private List<JournalRow>? rows;
     private JournalFilter filter = JournalFilter.None;
@@ -241,6 +245,19 @@ else
             }
 
             buckets = all.ToDictionary(bucket => bucket.Id);
+        }
+
+        // Accounts too, archived ones included: a recorded balance names its account.
+        if (accounts is null)
+        {
+            var listed = await Accounts.ListAsync(includeArchived: true, CancellationToken.None);
+            if (listed.Value is not { } allAccounts)
+            {
+                loadError = ErrorInfo.From(listed);
+                return;
+            }
+
+            accounts = allAccounts.ToDictionary(account => account.Id);
         }
 
         // A bucket in the address that the owner does not have is dropped (the select could not show it; the Api would answer bucket.not_found).
@@ -304,7 +321,7 @@ else
         entries.AddRange(loaded.Entries);
         nextCursor = loaded.NextCursor;
         var byId = entries.ToDictionary(entry => entry.Id);
-        rows = [.. entries.Select(entry => new JournalRow(entry, buckets!, byId))];
+        rows = [.. entries.Select(entry => new JournalRow(entry, buckets!, byId, accounts!))];
     }
 
     private async Task LoadMoreAsync()

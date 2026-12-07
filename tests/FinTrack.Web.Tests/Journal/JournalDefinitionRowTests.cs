@@ -1,3 +1,4 @@
+using FinTrack.Budget.Contracts.V1.Accounts;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Loans;
@@ -32,7 +33,7 @@ public sealed class JournalDefinitionRowTests
             bucket ?? Holiday.Id, amount, null, null, null, null, null, null, null, null);
 
     private static JournalRow JRow(JournalEntryDto entry, params JournalEntryDto[] others) =>
-        new(entry, Buckets, new[] { entry }.Concat(others).DistinctBy(item => item.Id).ToDictionary(item => item.Id));
+        new(entry, Buckets, new[] { entry }.Concat(others).DistinctBy(item => item.Id).ToDictionary(item => item.Id), new Dictionary<Guid, AccountDto>());
 
     private static JournalEntryDto Created(YearMonth? to) =>
         Entry(JournalEntryType.PlanCreated, amount: Pln(500m)) with { PlanId = Guid.CreateVersion7(), FromMonth = M(2026, 11), ToMonth = to };
@@ -229,7 +230,7 @@ public sealed class JournalDefinitionRowTests
         var all = new[] { limit, deposit, ofLimit, ofDeposit, ofUnknown };
         var rows = all.Select(entry => JRow(entry, all)).ToList();
 
-        rows[2].CancelsLoadedDefinition.ShouldBeTrue();
+        rows[2].CancelsLoadedNoMoneyEntry.ShouldBeTrue();
         JournalRow.Visible(rows, showDefinitions: false).ShouldBe([rows[1], rows[3], rows[4]]);
         JournalRow.Visible(rows, showDefinitions: true).Count.ShouldBe(5);
     }
@@ -249,7 +250,7 @@ public sealed class JournalDefinitionRowTests
     public void DefinitionEntries_CanBeReversed_UnlessTheirBucketIsArchived()
     {
         var archived = Bucket("Old", Currency.Pln) with { Status = BucketStatus.Archived };
-        var row = new JournalRow(Limit(10m) with { BucketId = archived.Id }, new Dictionary<Guid, BucketDto> { [archived.Id] = archived }, new Dictionary<Guid, JournalEntryDto>());
+        var row = new JournalRow(Limit(10m) with { BucketId = archived.Id }, new Dictionary<Guid, BucketDto> { [archived.Id] = archived }, new Dictionary<Guid, JournalEntryDto>(), new Dictionary<Guid, AccountDto>());
 
         JRow(Limit(10m)).CanReverse.ShouldBeTrue();
         row.CanReverse.ShouldBeFalse();

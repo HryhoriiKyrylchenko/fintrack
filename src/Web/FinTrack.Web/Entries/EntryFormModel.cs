@@ -193,6 +193,8 @@ public sealed class EntryFormModel
     private readonly List<string> tags = [];
     private IReadOnlyList<PlanDto> plans;
     private EntryKind kind;
+    private AdjustmentDirection direction;
+    private DateOnly occurredOn;
     private string? targetKey;
     private string? toKey;
 
@@ -206,7 +208,7 @@ public sealed class EntryFormModel
         OpenLoans = openLoans;
         this.plans = plans;
         Today = today;
-        OccurredOn = today;
+        occurredOn = today;
         this.culture = culture;
     }
 
@@ -225,7 +227,7 @@ public sealed class EntryFormModel
     /// <summary>What the entry does; a plan chosen for another kind of entry or bucket is dropped.</summary>
     public EntryKind Kind
     {
-        get => kind;
+        get => Reconciliation is null ? kind : EntryKind.Adjust;
         set
         {
             kind = value;
@@ -243,8 +245,18 @@ public sealed class EntryFormModel
     public IReadOnlyList<LoanDto> OpenLoans { get; private set; }
 
     /// <summary>The buckets the chosen kind may name: a spend never comes from an investment bucket (plan 1a D11).</summary>
-    public IReadOnlyList<EntryTarget> Targets =>
-        Kind == EntryKind.Spend ? [.. TransferTargets.Where(target => target.Kind != BucketKind.Investment)] : TransferTargets;
+    public IReadOnlyList<EntryTarget> Targets
+    {
+        get
+        {
+            if (Reconciliation is { } reconciliation)
+            {
+                return [.. TransferTargets.Where(target => target.Currency == reconciliation.Currency && target.Kind == BucketKind.Savings)];
+            }
+
+            return Kind == EntryKind.Spend ? [.. TransferTargets.Where(target => target.Kind != BucketKind.Investment)] : TransferTargets;
+        }
+    }
 
     /// <summary>The <see cref="EntryTarget.Key"/> of the bucket of an opening balance, deposit or spend.</summary>
     public string? TargetKey
@@ -312,13 +324,28 @@ public sealed class EntryFormModel
     public string? SourceKey { get; set; }
 
     /// <summary>Whether an adjustment raises or lowers its bucket.</summary>
-    public AdjustmentDirection Direction { get; set; }
+    public AdjustmentDirection Direction
+    {
+        get => Reconciliation?.Direction ?? direction;
+        set => direction = value;
+    }
 
     /// <summary>The business date.</summary>
-    public DateOnly OccurredOn { get; set; }
+    public DateOnly OccurredOn
+    {
+        get => Reconciliation?.AsOf ?? occurredOn;
+        set => occurredOn = value;
+    }
 
     /// <summary>The note as typed; empty is no note.</summary>
     public string? Note { get; set; }
+
+    /// <summary>
+    /// The adjustment the Api proposed to settle a reconciliation (plan 2 step 5), or <c>null</c> for the ordinary form. While it is set the
+    /// kind is an adjustment, and its amount, direction and date are the proposal's whatever is assigned to them; the buckets offered are
+    /// the savings buckets of its currency and its <c>Unallocated</c>.
+    /// </summary>
+    public ReconcileAdjustment? Reconciliation { get; private set; }
 
     /// <summary>The tags added so far.</summary>
     public IReadOnlyList<string> Tags => tags;
@@ -423,6 +450,19 @@ public sealed class EntryFormModel
 
         PlanKey = planKey;
         DropPlanIfNotOffered();
+    }
+
+    /// <summary>
+    /// Starts the form as the adjustment that settles a reconciliation: <c>Unallocated</c> of the proposal's currency is chosen when the Api
+    /// named it, none otherwise (the owner must choose a bucket that can bear it), and the note starts as <paramref name="note"/>.
+    /// </summary>
+    public void ApplyReconciliation(ReconcileAdjustment adjustment, string note)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+
+        Reconciliation = adjustment;
+        TargetKey = adjustment.Unallocated is { } currency ? EntryTarget.UnallocatedOf(currency).Key : null;
+        Note = note;
     }
 
     /// <summary>The owner agreed to raise the limit to <paramref name="limit"/>: the next draft of a deposit carries the raise, with this form's IDs.</summary>
@@ -549,7 +589,7 @@ public sealed class EntryFormModel
             return (errors, null);
         }
 
-        var amount = Positive(AmountText, target.Currency, EntryField.Amount, errors);
+        var amount = Reconciliation?.Amount ?? Positive(AmountText, target.Currency, EntryField.Amount, errors);
         return errors.Count > 0 || amount is null
             ? (errors, null)
             : (errors, new EntryDraft(Kind, Id, target, amount, null, null, null, null, null, null, OccurredOn, note, tagList,

@@ -1,0 +1,220 @@
+@* The Accounts tab of the Buckets screen (plan 2 step 5): where the owner's money actually is. Oldest first, each with its
+   latest recorded balance and the day of it. A table on wide screens, cards below the md breakpoint (DESIGN 8). Create and rename
+   are one dialog; archive and unarchive ask first and name the account and its latest balance (DESIGN 9). *@
+@using FinTrack.Web.Formatting
+@inject AccountsClient Accounts
+@inject OwnerSettingsState Settings
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@L["Accounts.Description"]</MudText>
+
+<MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-4">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
+        @L["Accounts.New"]
+    </MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalancesToday" StartIcon="@Icons.Material.Outlined.EditNote">
+        @L["Accounts.RecordBalances"]
+    </MudButton>
+    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.ReconcileToday" StartIcon="@Icons.Material.Outlined.Balance">
+        @L["Accounts.Reconcile"]
+    </MudButton>
+</MudStack>
+
+<MudSwitch T="bool" Value="showArchived" ValueChanged="ShowArchivedChangedAsync" Color="Color.Primary" Label="@L["Accounts.ShowArchived"]" Class="mb-4" />
+
+@if (loadError is not null)
+{
+    <ErrorAlert Error="loadError" Class="mb-4" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+}
+else if (rows is null)
+{
+    <TableSkeleton Rows="3" />
+}
+else if (rows.Count == 0)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.AccountBalance" Title="@L["Accounts.Empty.Title"]" Text="@L["Accounts.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
+            @L["Accounts.Empty.Action"]
+        </MudButton>
+    </EmptyState>
+}
+else
+{
+    <MudHidden Breakpoint="Breakpoint.SmAndDown">
+        <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
+            <thead>
+                <tr>
+                    <th scope="col">@L["Accounts.Column.Name"]</th>
+                    <th scope="col">@L["Accounts.Column.Currency"]</th>
+                    <th scope="col">@L["Accounts.Column.Kind"]</th>
+                    <th scope="col" class="fintrack-amount-column">@L["Accounts.Column.Balance"]</th>
+                    <th scope="col" class="fintrack-actions-column">@L["Accounts.Column.Actions"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    var name = row.Account.Name;
+                    <tr>
+                        <td>
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                <span>@name</span>
+                                @if (row.IsArchived)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Archive">@L["Accounts.ArchivedLabel"]</MudChip>
+                                }
+                            </MudStack>
+                        </td>
+                        <td>@row.Account.Currency.Code</td>
+                        <td>@L[row.KindKey]</td>
+                        <td class="fintrack-amount-column">
+                            @if (row.Account is { LatestBalance: { } balance, LatestBalanceOn: { } day })
+                            {
+                                <Amount Value="balance" />
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@day.ToString("d", CultureInfo.CurrentCulture)</MudText>
+                            }
+                            else
+                            {
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Accounts.NoBalanceYet"]</MudText>
+                            }
+                        </td>
+                        <td class="fintrack-actions-column">
+                            @if (row.CanRename)
+                            {
+                                <MudTooltip Text="@L["Accounts.Rename"]">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Accounts.RenameNamed", name]" OnClick="() => RenameAsync(row)" />
+                                </MudTooltip>
+                            }
+                            @if (row.CanArchive)
+                            {
+                                <MudTooltip Text="@L["Accounts.Archive"]">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Archive" aria-label="@L["Accounts.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row, unarchive: false)" />
+                                </MudTooltip>
+                            }
+                            else if (row.CanUnarchive)
+                            {
+                                <MudTooltip Text="@L["Accounts.Unarchive"]">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Accounts.UnarchiveNamed", name]" OnClick="() => ArchiveAsync(row, unarchive: true)" />
+                                </MudTooltip>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudHidden>
+
+    <MudHidden Breakpoint="Breakpoint.MdAndUp">
+        <MudStack Spacing="2">
+            @foreach (var row in rows)
+            {
+                var name = row.Account.Name;
+                <MudCard Elevation="0" Outlined="true">
+                    <MudCardContent>
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                            <MudText Typo="Typo.subtitle1" HtmlTag="h2">@name</MudText>
+                            @if (row.IsArchived)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Archive">@L["Accounts.ArchivedLabel"]</MudChip>
+                            }
+                        </MudStack>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Accounts.CardLine", row.Account.Currency.Code, L[row.KindKey]]</MudText>
+                        <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-figures mt-1">@row.BalanceText(L, CultureInfo.CurrentCulture)</MudText>
+                    </MudCardContent>
+                    @if (row.CanRename || row.CanArchive)
+                    {
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Accounts.RenameNamed", name]" OnClick="() => RenameAsync(row)">
+                                @L["Accounts.Rename"]
+                            </MudButton>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Accounts.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row, unarchive: false)">
+                                @L["Accounts.Archive"]
+                            </MudButton>
+                        </MudCardActions>
+                    }
+                    else if (row.CanUnarchive)
+                    {
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Accounts.UnarchiveNamed", name]" OnClick="() => ArchiveAsync(row, unarchive: true)">
+                                @L["Accounts.Unarchive"]
+                            </MudButton>
+                        </MudCardActions>
+                    }
+                </MudCard>
+            }
+        </MudStack>
+    </MudHidden>
+}
+
+@code {
+    private static readonly DialogOptions Options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    private IReadOnlyList<AccountRow>? rows;
+    private ErrorInfo? loadError;
+    private bool showArchived;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        rows = null;
+        loadError = null;
+        var result = await Accounts.ListAsync(showArchived, CancellationToken.None);
+        if (result.Value is not { } accounts)
+        {
+            loadError = ErrorInfo.From(result);
+            return;
+        }
+
+        rows = AccountRow.From(accounts);
+    }
+
+    private Task ShowArchivedChangedAsync(bool value)
+    {
+        showArchived = value;
+        return LoadAsync();
+    }
+
+    private async Task CreateAsync()
+    {
+        // The layout shows pages only with saved settings.
+        var model = AccountFormModel.ForCreate(Settings.Settings!.ReportingCurrency);
+        var parameters = new DialogParameters<AccountDialog> { { dialog => dialog.Model, model } };
+        var reference = await Dialogs.ShowAsync<AccountDialog>(L["Accounts.CreateTitle"], parameters, Options);
+        if (await reference.Result is { Canceled: false, Data: string name })
+        {
+            Snackbar.Add(L["Accounts.Created", name], Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task RenameAsync(AccountRow row)
+    {
+        var parameters = new DialogParameters<AccountDialog> { { dialog => dialog.Model, AccountFormModel.ForRename(row.Account) } };
+        var reference = await Dialogs.ShowAsync<AccountDialog>(L["Accounts.RenameTitle", row.Account.Name], parameters, Options);
+        if (await reference.Result is { Canceled: false, Data: string name })
+        {
+            Snackbar.Add(L["Accounts.Renamed", name], Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task ArchiveAsync(AccountRow row, bool unarchive)
+    {
+        var name = row.Account.Name;
+        var parameters = new DialogParameters<ArchiveAccountDialog>
+        {
+            { dialog => dialog.Row, row },
+            { dialog => dialog.Unarchive, unarchive },
+        };
+        var reference = await Dialogs.ShowAsync<ArchiveAccountDialog>(L[unarchive ? "Accounts.UnarchiveTitle" : "Accounts.ArchiveTitle", name], parameters, Options);
+        if (await reference.Result is { Canceled: false })
+        {
+            Snackbar.Add(L[unarchive ? "Accounts.UnarchivedDone" : "Accounts.ArchivedDone", name], Severity.Success);
+            await LoadAsync();
+        }
+    }
+}

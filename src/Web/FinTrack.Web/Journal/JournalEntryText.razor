@@ -7,7 +7,7 @@
     {
         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Undo">@L["Journal.Reversed"]</MudChip>
     }
-    @if (Row.IsDefinition)
+    @if (Row.MovesNoMoney)
     {
         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.MoneyOff">@L["Journal.NoMoneyMoved"]</MudChip>
     }

@@ -1,0 +1,227 @@
+@page "/accounts/balances"
+@using FinTrack.Web.Formatting
+@inject AccountsClient Accounts
+@inject OwnerSettingsState Settings
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+@* "Record balances" (plan 2 step 5): what each active account holds on one day, as the bank shows it. A blank line is not
+   recorded, 0 is an explicit zero. A summary names the accounts left without a balance before anything is written (DESIGN 1.6).
+   The rules live in RecordBalancesForm; one ID per line and one group ID per form, so a double click writes once. *@
+
+<PageTitle>@L["Balances.PageTitle"]</PageTitle>
+
+<div class="fintrack-narrow">
+    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing ? L["Balances.SummaryTitle"] : L["Balances.Title"])</MudText>
+    @if (!reviewing)
+    {
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Balances.Description"]</MudText>
+    }
+
+    @if (loadError is not null)
+    {
+        <ErrorAlert Error="loadError" Class="mb-4" />
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => LoadAsync()">@L["Common.Retry"]</MudButton>
+    }
+    else if (form is null)
+    {
+        <TableSkeleton Rows="4" />
+    }
+    else if (form.Lines.Count == 0)
+    {
+        <EmptyState Icon="@Icons.Material.Outlined.AccountBalance" Title="@L["Balances.NoAccounts.Title"]" Text="@L["Balances.NoAccounts.Text"]">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@ReconcileLinks.AccountsTab">
+                @L["Balances.NoAccounts.Action"]
+            </MudButton>
+        </EmptyState>
+    }
+    else if (!reviewing)
+    {
+        // After the first review the form is checked again on every change, so a corrected line loses its message at once.
+        var check = showErrors ? form.Check() : null;
+        <MudCard Elevation="0" Outlined="true">
+            <MudCardContent>
+                <MudStack Spacing="4">
+                    <MudDatePicker Label="@L["Balances.Date"]" HelperText="@L["Balances.Date.Help"]" Date="DateValue" DateChanged="DateChanged"
+                                   MaxDate="form.Today.ToDateTime(TimeOnly.MinValue)" Variant="Variant.Outlined" Culture="CultureInfo.CurrentCulture"
+                                   Error="@(Message(check?.DateError) is not null)" ErrorText="@Message(check?.DateError)" />
+
+                    @foreach (var line in form.Lines)
+                    {
+                        var row = new AccountRow(line.Account);
+                        var lineError = check?.LineErrors.GetValueOrDefault(line.Account.Id);
+                        <MudTextField T="string" @bind-Value="line.Text" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                      Label="@L["Balances.LineLabel", line.Account.Name, line.Account.Currency.Code]"
+                                      HelperText="@row.LastRecordedHint(L, CultureInfo.CurrentCulture)"
+                                      Error="@(lineError is not null)" ErrorText="@Message(lineError)" Class="fintrack-figures" />
+                    }
+
+                    <MudTextField T="string" @bind-Value="form.Note" Immediate="true" Variant="Variant.Outlined"
+                                  Label="@L["Balances.Note"]" HelperText="@L["Balances.Note.Help"]"
+                                  Lines="2" Sizing="InputSizing.Auto" Counter="EntryFormModel.MaxNoteLength"
+                                  Error="@(Message(check?.NoteError) is not null)" ErrorText="@Message(check?.NoteError)" />
+
+                    @if (check?.EmptyError is { } emptyError)
+                    {
+                        <ErrorAlert Error="emptyError" />
+                    }
+
+                    <div class="fintrack-form-actions">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Review">@L["Balances.Review"]</MudButton>
+                    </div>
+                </MudStack>
+            </MudCardContent>
+        </MudCard>
+    }
+    else if (draft is not null)
+    {
+        <MudCard Elevation="0" Outlined="true">
+            <MudCardContent>
+                <dl class="fintrack-summary">
+                    <dt>@L["Balances.Summary.Day"]</dt>
+                    <dd>@draft.OccurredOn.ToString("d", CultureInfo.CurrentCulture)</dd>
+                    <dt>@L["Balances.Summary.Balances"]</dt>
+                    <dd>
+                        <ul class="fintrack-plain-list">
+                            @foreach (var balance in draft.Recorded)
+                            {
+                                <li>@L["Balances.Summary.Line", balance.Account.Name, MoneyFormatter.Format(balance.Balance, CultureInfo.CurrentCulture)]</li>
+                            }
+                        </ul>
+                    </dd>
+                    @if (draft.Note is { } note)
+                    {
+                        <dt>@L["Balances.Summary.Note"]</dt>
+                        <dd class="fintrack-note">@note</dd>
+                    }
+                    @if (draft.NotRecorded.Count > 0)
+                    {
+                        <dt>@L["Balances.Summary.NotRecorded"]</dt>
+                        <dd>
+                            <ul class="fintrack-plain-list">
+                                @foreach (var account in draft.NotRecorded)
+                                {
+                                    <li>@account.Name</li>
+                                }
+                            </ul>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Balances.Summary.NotRecorded.Help"]</MudText>
+                        </dd>
+                    }
+                </dl>
+
+                @if (submitError is not null)
+                {
+                    <ErrorAlert Error="submitError" Class="mt-4" />
+                }
+            </MudCardContent>
+            <MudCardActions Class="fintrack-review-actions">
+                <MudButton Variant="Variant.Text" OnClick="Back" Disabled="busy">@L["Balances.Back"]</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ConfirmAsync" Disabled="@(busy || submitError is not null)">
+                    @L["Balances.Confirm"]
+                </MudButton>
+            </MudCardActions>
+        </MudCard>
+    }
+</div>
+
+@code {
+    // Balances open the numeric keyboard on phones.
+    private const InputMode DecimalKeyboard = InputMode.@decimal;
+
+    private RecordBalancesForm? form;
+    private BalancesDraft? draft;
+    private ErrorInfo? loadError;
+    private ErrorInfo? submitError;
+    private bool reviewing;
+    private bool showErrors;
+    private bool busy;
+
+    /// <summary>The day to start on, from <c>?date=yyyy-MM-dd</c> (the reconciliation's "Record balances"); today when absent, unreadable or later than today.</summary>
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateQuery { get; set; }
+
+    private DateTime? DateValue => form?.OccurredOn.ToDateTime(TimeOnly.MinValue);
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private string? Message(ErrorInfo? error) => error is null ? null : SharedResource.ErrorText(L, error, CultureInfo.CurrentCulture);
+
+    private async Task LoadAsync(DateOnly? day = null)
+    {
+        loadError = null;
+        var result = await Accounts.ListAsync(includeArchived: false, CancellationToken.None);
+        if (result.Value is not { } accounts)
+        {
+            loadError = ErrorInfo.From(result);
+            return;
+        }
+
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        DateOnly? fromAddress = DateOnly.TryParseExact(DateQuery, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : null;
+        form = RecordBalancesForm.Create(accounts, today, CultureInfo.CurrentCulture, day ?? fromAddress);
+        showErrors = false;
+    }
+
+    private void DateChanged(DateTime? date)
+    {
+        if (date is { } value)
+        {
+            form!.OccurredOn = DateOnly.FromDateTime(value);
+        }
+    }
+
+    private void Review()
+    {
+        showErrors = true;
+        draft = form!.Check().Draft;
+        if (draft is not null)
+        {
+            submitError = null;
+            reviewing = true;
+        }
+    }
+
+    private void Back()
+    {
+        reviewing = false;
+        submitError = null;
+    }
+
+    private async Task ConfirmAsync()
+    {
+        if (busy || draft is null)
+        {
+            return;
+        }
+
+        // Set before the first await: a second click finds the button disabled, and it would send the same IDs anyway.
+        busy = true;
+        var day = draft.OccurredOn;
+        var result = await Accounts.RecordBalancesAsync(draft.ToRequest(), CancellationToken.None);
+        if (!result.IsSuccess)
+        {
+            submitError = ErrorInfo.From(result);
+            busy = false;
+            return;
+        }
+
+        busy = false;
+        Snackbar.Add(L["Balances.Saved"], Severity.Success, config =>
+        {
+            config.Action = L["Balances.ToReconcile"];
+            config.ActionColor = Color.Inherit;
+            config.OnClick = _ =>
+            {
+                Navigation.NavigateTo(ReconcileLinks.Reconcile(day));
+                return Task.CompletedTask;
+            };
+        });
+
+        // The latest balances changed: a new form (new IDs) on the same day.
+        draft = null;
+        reviewing = false;
+        await LoadAsync(day);
+    }
+}

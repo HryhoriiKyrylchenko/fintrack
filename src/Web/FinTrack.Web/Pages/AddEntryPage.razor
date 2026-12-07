@@ -13,6 +13,7 @@
 @inject LoansClient Loans
 @inject PlansClient Plans
 @inject OverviewClient Overview
+@inject ReconciliationClient Reconciliation
 @inject EntriesClient Entries
 @inject OwnerSettingsState Settings
 @inject NavigationManager Navigation
@@ -21,21 +22,35 @@
 
 @* "Add entry" (plan 1a step 16; borrow, repay and adjust from plan 1b step 7): one form for every kind of entry, then a
    summary to confirm before anything is written (DESIGN 1.6). The rules live in EntryFormModel; a refusal from the Api
-   is explained from its code in the summary (DESIGN 9). One ID per form, so a double click writes once. *@
+   is explained from its code in the summary (DESIGN 9). One ID per form, so a double click writes once. With
+   ?kind=adjust&reconcile=<day>&currency=<code> (plan 2 step 5, "Resolve with an adjustment") the form asks the Api for the
+   proposal again and fixes the amount, direction and date; only the bucket and the note change. *@
 
-<PageTitle>@L["Entries.PageTitle"]</PageTitle>
+<PageTitle>@(Settling ? L["Reconcile.Adjust.Title"] : L["Entries.PageTitle"])</PageTitle>
 
 <div class="fintrack-narrow">
-    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing ? L["Entries.SummaryTitle"] : L["Entries.Title"])</MudText>
-    @if (!reviewing)
+    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing ? L["Entries.SummaryTitle"] : Settling ? L["Reconcile.Adjust.Title"] : L["Entries.Title"])</MudText>
+    @if (!reviewing && reconcileGone is null)
     {
-        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Entries.Description"]</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+            @(model?.Reconciliation is { } settling ? L["Reconcile.Adjust.Description", settling.Currency.Code, settling.AsOf.ToString("d", CultureInfo.CurrentCulture)] : L["Entries.Description"])
+        </MudText>
     }
 
     @if (loadError is not null)
     {
         <ErrorAlert Error="loadError" Class="mb-4" />
         <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+    }
+    else if (model is null && reconcileGone is not null)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4" role="status">
+            <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Reconcile.Adjust.Gone.Title"]</MudText>
+            <MudText Typo="Typo.body2" HtmlTag="p">@L["Reconcile.Adjust.Gone.Text", reconcileGone.Currency.Code, reconcileGone.AsOf.ToString("d", CultureInfo.CurrentCulture)]</MudText>
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@ReconcileLinks.Reconcile(reconcileGone.AsOf)" StartIcon="@Icons.Material.Outlined.Balance">
+            @L["Reconcile.Adjust.Back"]
+        </MudButton>
     }
     else if (model is null)
     {
@@ -50,130 +65,147 @@
         <MudCard Elevation="0" Outlined="true">
             <MudCardContent>
                 <MudStack Spacing="4">
-                    <MudSelect T="EntryKind" Label="@L["Entries.Kind"]" HelperText="@L["Entries.Kind." + model.Kind + ".Help"]"
-                               Value="model.Kind" ValueChanged="KindChanged" ToStringFunc="KindLabel" Variant="Variant.Outlined">
-                        @foreach (var kind in Enum.GetValues<EntryKind>())
-                        {
-                            <MudSelectItem T="EntryKind" Value="kind">@KindLabel(kind)</MudSelectItem>
-                        }
-                    </MudSelect>
-
-                    @switch (model.Kind)
+                    @if (model.Reconciliation is { } reconciliation)
                     {
-                        case EntryKind.Transfer:
-                            <TargetSelect Label="@L["Entries.From"]" Targets="model.TransferTargets" @bind-Key="model.FromKey" Error="@FieldError(EntryField.From)" />
-                            <TargetSelect Label="@L["Entries.To"]" Targets="model.TransferTargets" @bind-Key="model.ToKey" Error="@FieldError(EntryField.To)" />
-                            <PlanSelect Rows="PlanRows" @bind-Key="model.PlanKey" />
-                            <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                          Label="@(model.From is { } from ? L["Entries.SentIn", from.Currency.Code] : L["Entries.Amount"])"
-                                          Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
-                            @if (model.From is { } source)
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Reconcile.Adjust.Fixed"]</MudText>
+                        <dl class="fintrack-summary">
+                            <dt>@L["Entries.Summary.Direction"]</dt>
+                            <dd>@L["Entries.Direction." + reconciliation.Direction]</dd>
+                            <dt>@L["Entries.Summary.Amount"]</dt>
+                            <dd><Amount Value="reconciliation.Amount" Class="fintrack-card-figure" /></dd>
+                            <dt>@L["Entries.Summary.Date"]</dt>
+                            <dd>@reconciliation.AsOf.ToString("d", CultureInfo.CurrentCulture)</dd>
+                        </dl>
+                        <TargetSelect Label="@L["Entries.Target"]" Targets="model.Targets" @bind-Key="model.TargetKey" Error="@FieldError(EntryField.Target)"
+                                      HelperText="@(reconciliation.ChooseBucketHint ? L["Reconcile.ChooseBucket", Money(reconciliation.Amount)].Value : null)" />
+                    }
+                    else
+                    {
+                        <MudSelect T="EntryKind" Label="@L["Entries.Kind"]" HelperText="@L["Entries.Kind." + model.Kind + ".Help"]"
+                                   Value="model.Kind" ValueChanged="KindChanged" ToStringFunc="KindLabel" Variant="Variant.Outlined">
+                            @foreach (var kind in Enum.GetValues<EntryKind>())
                             {
-                                <MudTextField T="string" @bind-Value="model.FeeText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                              Label="@L["Entries.FeeIn", source.Currency.Code]"
-                                              Error="@(FieldError(EntryField.Fee) is not null)" ErrorText="@FieldError(EntryField.Fee)" Class="fintrack-figures" />
+                                <MudSelectItem T="EntryKind" Value="kind">@KindLabel(kind)</MudSelectItem>
                             }
+                        </MudSelect>
 
-                            @if (model.IsCrossCurrencyTransfer)
-                            {
-                                <div>
-                                    <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Entries.TransferInput"]</MudText>
-                                    <MudRadioGroup T="TransferInput" @bind-Value="model.TransferInput">
-                                        <MudRadio T="TransferInput" Value="TransferInput.ReceivedAmount" Color="Color.Primary">@L["Entries.TransferInput.Received"]</MudRadio>
-                                        <MudRadio T="TransferInput" Value="TransferInput.Rate" Color="Color.Primary">@L["Entries.TransferInput.Rate"]</MudRadio>
-                                    </MudRadioGroup>
-                                </div>
-                                @if (model.TransferInput == TransferInput.ReceivedAmount)
+                        @switch (model.Kind)
+                        {
+                            case EntryKind.Transfer:
+                                <TargetSelect Label="@L["Entries.From"]" Targets="model.TransferTargets" @bind-Key="model.FromKey" Error="@FieldError(EntryField.From)" />
+                                <TargetSelect Label="@L["Entries.To"]" Targets="model.TransferTargets" @bind-Key="model.ToKey" Error="@FieldError(EntryField.To)" />
+                                <PlanSelect Rows="PlanRows" @bind-Key="model.PlanKey" />
+                                <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                              Label="@(model.From is { } from ? L["Entries.SentIn", from.Currency.Code] : L["Entries.Amount"])"
+                                              Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
+                                @if (model.From is { } source)
                                 {
-                                    <MudTextField T="string" @bind-Value="model.ReceivedText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                                  Label="@L["Entries.ReceivedIn", model.To!.Currency.Code]"
-                                                  Error="@(FieldError(EntryField.Received) is not null)" ErrorText="@FieldError(EntryField.Received)" Class="fintrack-figures" />
+                                    <MudTextField T="string" @bind-Value="model.FeeText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                                  Label="@L["Entries.FeeIn", source.Currency.Code]"
+                                                  Error="@(FieldError(EntryField.Fee) is not null)" ErrorText="@FieldError(EntryField.Fee)" Class="fintrack-figures" />
+                                }
+
+                                @if (model.IsCrossCurrencyTransfer)
+                                {
+                                    <div>
+                                        <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Entries.TransferInput"]</MudText>
+                                        <MudRadioGroup T="TransferInput" @bind-Value="model.TransferInput">
+                                            <MudRadio T="TransferInput" Value="TransferInput.ReceivedAmount" Color="Color.Primary">@L["Entries.TransferInput.Received"]</MudRadio>
+                                            <MudRadio T="TransferInput" Value="TransferInput.Rate" Color="Color.Primary">@L["Entries.TransferInput.Rate"]</MudRadio>
+                                        </MudRadioGroup>
+                                    </div>
+                                    @if (model.TransferInput == TransferInput.ReceivedAmount)
+                                    {
+                                        <MudTextField T="string" @bind-Value="model.ReceivedText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                                      Label="@L["Entries.ReceivedIn", model.To!.Currency.Code]"
+                                                      Error="@(FieldError(EntryField.Received) is not null)" ErrorText="@FieldError(EntryField.Received)" Class="fintrack-figures" />
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string" @bind-Value="model.RateText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                                      Label="@L["Entries.RateFor", model.From!.Currency.Code, model.To!.Currency.Code]"
+                                                      Error="@(FieldError(EntryField.Rate) is not null)" ErrorText="@FieldError(EntryField.Rate)" Class="fintrack-figures" />
+                                    }
+                                }
+                                else if (model.IsSameCurrencyTransfer && model.ToDraft() is { ToAmount: { } arrives })
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Entries.Arrives", Money(arrives)]</MudText>
+                                }
+                                break;
+
+                            case EntryKind.Borrow:
+                                <TargetSelect Label="@L["Entries.Lender"]" Targets="model.Lenders" @bind-Key="model.LenderKey"
+                                              HelperText="@L["Entries.Lender.Help"]" Error="@FieldError(EntryField.Lender)" />
+                                @if (model.Lender is { } lender)
+                                {
+                                    <TargetSelect Label="@L["Entries.Destination"]" Targets="model.Destinations" AllowOutside="true" @bind-Key="model.DestinationKey"
+                                                  Error="@FieldError(EntryField.Destination)" />
+                                    <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                                  Label="@L["Entries.PrincipalIn", lender.Currency.Code]"
+                                                  Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
+                                }
+                                break;
+
+                            case EntryKind.Repay:
+                                @if (model.OpenLoans.Count == 0)
+                                {
+                                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">@L["Entries.NoOpenLoans"]</MudAlert>
                                 }
                                 else
                                 {
-                                    <MudTextField T="string" @bind-Value="model.RateText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                                  Label="@L["Entries.RateFor", model.From!.Currency.Code, model.To!.Currency.Code]"
-                                                  Error="@(FieldError(EntryField.Rate) is not null)" ErrorText="@FieldError(EntryField.Rate)" Class="fintrack-figures" />
-                                }
-                            }
-                            else if (model.IsSameCurrencyTransfer && model.ToDraft() is { ToAmount: { } arrives })
-                            {
-                                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Entries.Arrives", Money(arrives)]</MudText>
-                            }
-                            break;
-
-                        case EntryKind.Borrow:
-                            <TargetSelect Label="@L["Entries.Lender"]" Targets="model.Lenders" @bind-Key="model.LenderKey"
-                                          HelperText="@L["Entries.Lender.Help"]" Error="@FieldError(EntryField.Lender)" />
-                            @if (model.Lender is { } lender)
-                            {
-                                <TargetSelect Label="@L["Entries.Destination"]" Targets="model.Destinations" AllowOutside="true" @bind-Key="model.DestinationKey"
-                                              Error="@FieldError(EntryField.Destination)" />
-                                <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                              Label="@L["Entries.PrincipalIn", lender.Currency.Code]"
-                                              Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
-                            }
-                            break;
-
-                        case EntryKind.Repay:
-                            @if (model.OpenLoans.Count == 0)
-                            {
-                                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">@L["Entries.NoOpenLoans"]</MudAlert>
-                            }
-                            else
-                            {
-                                <MudSelect T="string" Label="@L["Entries.Loan"]" Value="model.LoanKey" ValueChanged="LoanChanged" ToStringFunc="LoanLabel" Variant="Variant.Outlined"
-                                           HelperText="@(model.Loan is { } chosen ? L["Entries.Outstanding", Money(chosen.Outstanding)].Value : null)"
-                                           Error="@(FieldError(EntryField.Loan) is not null)" ErrorText="@FieldError(EntryField.Loan)">
-                                    @foreach (var loan in model.OpenLoans)
+                                    <MudSelect T="string" Label="@L["Entries.Loan"]" Value="model.LoanKey" ValueChanged="LoanChanged" ToStringFunc="LoanLabel" Variant="Variant.Outlined"
+                                               HelperText="@(model.Loan is { } chosen ? L["Entries.Outstanding", Money(chosen.Outstanding)].Value : null)"
+                                               Error="@(FieldError(EntryField.Loan) is not null)" ErrorText="@FieldError(EntryField.Loan)">
+                                        @foreach (var loan in model.OpenLoans)
+                                        {
+                                            <MudSelectItem T="string" Value="@loan.Id.ToString()">@LoanLabel(loan.Id.ToString())</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                    @if (model.Loan is { } loan)
                                     {
-                                        <MudSelectItem T="string" Value="@loan.Id.ToString()">@LoanLabel(loan.Id.ToString())</MudSelectItem>
+                                        <TargetSelect Label="@L["Entries.Source"]" Targets="model.Sources" AllowOutside="true" @bind-Key="model.SourceKey"
+                                                      Error="@FieldError(EntryField.Source)" />
+                                        <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                                      Label="@L["Entries.AmountIn", loan.Principal.Currency.Code]"
+                                                      Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
+                                        @if (showErrors && model.AllocateHref is { } splitHref)
+                                        {
+                                            <div>
+                                                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Entries.SplitInstead.Text"]</MudText>
+                                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitHref"
+                                                           Class="fintrack-touch-target">@L["Entries.SplitInstead"]</MudButton>
+                                            </div>
+                                        }
                                     }
-                                </MudSelect>
-                                @if (model.Loan is { } loan)
+                                }
+                                break;
+
+                            default:
+                                <TargetSelect Label="@L["Entries.Target"]" Targets="model.Targets" @bind-Key="model.TargetKey" Error="@FieldError(EntryField.Target)" />
+                                @if (model.Kind == EntryKind.Deposit)
                                 {
-                                    <TargetSelect Label="@L["Entries.Source"]" Targets="model.Sources" AllowOutside="true" @bind-Key="model.SourceKey"
-                                                  Error="@FieldError(EntryField.Source)" />
-                                    <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                                  Label="@L["Entries.AmountIn", loan.Principal.Currency.Code]"
-                                                  Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
-                                    @if (showErrors && model.AllocateHref is { } splitHref)
-                                    {
-                                        <div>
-                                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Entries.SplitInstead.Text"]</MudText>
-                                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitHref"
-                                                       Class="fintrack-touch-target">@L["Entries.SplitInstead"]</MudButton>
-                                        </div>
-                                    }
+                                    <PlanSelect Rows="PlanRows" @bind-Key="model.PlanKey" />
                                 }
-                            }
-                            break;
+                                @if (model.Kind == EntryKind.Adjust)
+                                {
+                                    <div>
+                                        <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Entries.Direction"]</MudText>
+                                        <MudRadioGroup T="AdjustmentDirection" @bind-Value="model.Direction">
+                                            <MudRadio T="AdjustmentDirection" Value="AdjustmentDirection.Increase" Color="Color.Primary">@L["Entries.Direction.Increase"]</MudRadio>
+                                            <MudRadio T="AdjustmentDirection" Value="AdjustmentDirection.Decrease" Color="Color.Primary">@L["Entries.Direction.Decrease"]</MudRadio>
+                                        </MudRadioGroup>
+                                    </div>
+                                }
+                                <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
+                                              Label="@(model.Target is { } target ? L["Entries.AmountIn", target.Currency.Code] : L["Entries.Amount"])"
+                                              Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
+                                break;
+                        }
 
-                        default:
-                            <TargetSelect Label="@L["Entries.Target"]" Targets="model.Targets" @bind-Key="model.TargetKey" Error="@FieldError(EntryField.Target)" />
-                            @if (model.Kind == EntryKind.Deposit)
-                            {
-                                <PlanSelect Rows="PlanRows" @bind-Key="model.PlanKey" />
-                            }
-                            @if (model.Kind == EntryKind.Adjust)
-                            {
-                                <div>
-                                    <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Entries.Direction"]</MudText>
-                                    <MudRadioGroup T="AdjustmentDirection" @bind-Value="model.Direction">
-                                        <MudRadio T="AdjustmentDirection" Value="AdjustmentDirection.Increase" Color="Color.Primary">@L["Entries.Direction.Increase"]</MudRadio>
-                                        <MudRadio T="AdjustmentDirection" Value="AdjustmentDirection.Decrease" Color="Color.Primary">@L["Entries.Direction.Decrease"]</MudRadio>
-                                    </MudRadioGroup>
-                                </div>
-                            }
-                            <MudTextField T="string" @bind-Value="model.AmountText" Immediate="true" Variant="Variant.Outlined" InputMode="DecimalKeyboard"
-                                          Label="@(model.Target is { } target ? L["Entries.AmountIn", target.Currency.Code] : L["Entries.Amount"])"
-                                          Error="@(FieldError(EntryField.Amount) is not null)" ErrorText="@FieldError(EntryField.Amount)" Class="fintrack-figures" />
-                            break;
+                        <MudDatePicker Label="@L["Entries.Date"]" HelperText="@L["Entries.Date.Help"]" Date="DateValue" DateChanged="DateChanged"
+                                       MaxDate="model.Today.ToDateTime(TimeOnly.MinValue)" Variant="Variant.Outlined" Culture="CultureInfo.CurrentCulture"
+                                       Error="@(FieldError(EntryField.Date) is not null)" ErrorText="@FieldError(EntryField.Date)" />
                     }
-
-                    <MudDatePicker Label="@L["Entries.Date"]" HelperText="@L["Entries.Date.Help"]" Date="DateValue" DateChanged="DateChanged"
-                                   MaxDate="model.Today.ToDateTime(TimeOnly.MinValue)" Variant="Variant.Outlined" Culture="CultureInfo.CurrentCulture"
-                                   Error="@(FieldError(EntryField.Date) is not null)" ErrorText="@FieldError(EntryField.Date)" />
 
                     <MudTextField T="string" @bind-Value="model.Note" Immediate="true" Variant="Variant.Outlined"
                                   Label="@(model.Kind == EntryKind.Adjust ? L["Entries.Reason"] : L["Entries.Note"])"
@@ -345,6 +377,10 @@
     private const string PlanNotFound = "plan.not_found";
     private const string RepaymentExceeds = "loan.repayment_exceeds_outstanding";
 
+    private ReconcileRequest? reconcileGone;
+
+    // The adjustment form of a reconciliation, or the note that there is nothing left to settle.
+    private bool Settling => model?.Reconciliation is not null || reconcileGone is not null;
     private bool plansUnavailable;
     private LimitRaiseOffer? raiseOffer;
     private EntryFormModel? model;
@@ -373,6 +409,14 @@
     /// <summary>The plan the money pays, from <c>?plan=</c> (a plan's "Contribute"); ignored unless the bucket has it.</summary>
     [SupplyParameterFromQuery(Name = "plan")]
     public string? PlanQuery { get; set; }
+
+    /// <summary>The day of the reconciliation to settle, from <c>?reconcile=yyyy-MM-dd</c> (with <c>kind=adjust</c> and <c>currency</c>); the ordinary form when absent or not valid.</summary>
+    [SupplyParameterFromQuery(Name = "reconcile")]
+    public string? ReconcileQuery { get; set; }
+
+    /// <summary>The currency of the difference to settle, from <c>?currency=</c>.</summary>
+    [SupplyParameterFromQuery(Name = "currency")]
+    public string? CurrencyQuery { get; set; }
 
     private DateTime? DateValue => model?.OccurredOn.ToDateTime(TimeOnly.MinValue);
 
@@ -414,9 +458,32 @@
         // The layout shows pages only with saved settings.
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
         var kind = Enum.TryParse<EntryKind>(KindQuery, ignoreCase: true, out var asked) ? asked : EntryKind.Deposit;
-        model = EntryFormModel.Create(kind, bucketList, today, CultureInfo.CurrentCulture, loanList, planList);
-        model.LoanKey = model.OpenLoans.Any(loan => loan.Id.ToString() == LoanQuery) ? LoanQuery : null;
-        model.Preselect(BucketQuery, PlanQuery);
+        // Built aside and shown only when complete: the ordinary editable form must not appear while the proposal is being read.
+        var created = EntryFormModel.Create(kind, bucketList, today, CultureInfo.CurrentCulture, loanList, planList);
+        created.LoanKey = created.OpenLoans.Any(loan => loan.Id.ToString() == LoanQuery) ? LoanQuery : null;
+        created.Preselect(BucketQuery, PlanQuery);
+
+        // "Resolve with an adjustment": the proposal is the Api's answer now, never what the address says.
+        reconcileGone = null;
+        if (ReconcileRequest.FromQuery(KindQuery, ReconcileQuery, CurrencyQuery, today) is { } request)
+        {
+            var answer = await Reconciliation.GetAsync(request.AsOf, CancellationToken.None);
+            if (answer.Value is not { } rows)
+            {
+                loadError = ErrorInfo.From(answer);
+                return;
+            }
+
+            if (ReconcileAdjustment.From(request, rows) is not { } adjustment)
+            {
+                reconcileGone = request;
+                return;
+            }
+
+            created.ApplyReconciliation(adjustment, adjustment.NoteText(L, CultureInfo.CurrentCulture));
+        }
+
+        model = created;
     }
 
     // After a write that paid a plan, or when the Api no longer knows one, what the plans owe may have changed.
@@ -573,6 +640,15 @@
             }
 
             busy = false;
+            return;
+        }
+
+        // A settled reconciliation goes back to where it came from.
+        if (model!.Reconciliation is { } reconciliation)
+        {
+            busy = false;
+            Snackbar.Add(L["Reconcile.AdjustmentSaved"], Severity.Success);
+            Navigation.NavigateTo(reconciliation.BackHref);
             return;
         }
 
