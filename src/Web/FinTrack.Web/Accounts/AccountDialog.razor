@@ -5,7 +5,9 @@
 @inject AccountsClient Accounts
 @inject IStringLocalizer<SharedResource> L
 
-<MudDialog>
+@* DefaultFocus None: otherwise the dialog's focus trap takes focus from the AutoFocus field right after it gets it,
+   and the blur runs the field's validation, which shows its error before anything was typed. *@
+<MudDialog DefaultFocus="DefaultFocus.None">
     <DialogContent>
         <MudStack Spacing="4">
             <MudTextField T="string" Label="@L["Accounts.Name"]" HelperText="@L["Accounts.Name.Help"]" @bind-Value="Model.Name"

@@ -5,7 +5,9 @@
 @inject LoansClient Loans
 @inject IStringLocalizer<SharedResource> L
 
-<MudDialog>
+@* DefaultFocus None: otherwise the dialog's focus trap takes focus from the AutoFocus field right after it gets it,
+   so the field never keeps focus. *@
+<MudDialog DefaultFocus="DefaultFocus.None">
     <DialogContent>
         @if (!reviewing)
         {
