@@ -1,0 +1,193 @@
+# Weekly checks that are too slow, too machine-dependent or too external for every pull request.
+# They never block a merge. A failed scheduled run is e-mailed to whoever last changed this file.
+# GitHub switches scheduled workflows off after 60 days without activity in the repository.
+name: Scheduled checks
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"   # Mondays 04:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  FINTRACK_TEST_MONGO: mongodb://localhost:27017/?replicaSet=rs0
+
+jobs:
+  # A package that became vulnerable since the last pull request. The restore audit only runs when
+  # something is built; this catches advisories published against packages already in use.
+  vulnerable-packages:
+    name: Vulnerable packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # The restore audit would fail the restore itself on a vulnerable package (warnings are errors);
+      # here it is reported by the list below instead.
+      - name: Restore
+        run: dotnet restore FinTrack.sln -p:NuGetAudit=false
+
+      - name: List vulnerable packages (direct and transitive)
+        run: |
+          dotnet list FinTrack.sln package --vulnerable --include-transitive --format json > vulnerable.json
+          count=$(jq '[.projects[].frameworks[]? | (.topLevelPackages // [])[], (.transitivePackages // [])[]] | length' vulnerable.json)
+          if [ "$count" != "0" ]; then
+            dotnet list FinTrack.sln package --vulnerable --include-transitive
+            echo "::error::$count vulnerable package reference(s) found."
+            exit 1
+          fi
+          echo "No vulnerable packages."
+
+  # The whole suite against the newest MongoDB release. CI pins 8.0, the oldest supported version;
+  # this shows early when a newer server behaves differently.
+  newest-mongodb:
+    name: Tests on the newest MongoDB
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
+        with:
+          version: latest
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build FinTrack.sln --configuration Release
+
+      - name: Test
+        run: dotnet test --solution FinTrack.sln --configuration Release --no-build
+
+  # The explicit tests a normal run skips: the live Frankfurter call and the replay timing
+  # (docs/CONVENTIONS.md, "Tests and verification"). The timing asserts no time; its tables go to
+  # the run summary. Figures on a shared runner are only comparable with each other, not with
+  # the ones recorded in docs/plans/test-audit.md.
+  explicit-tests:
+    name: Explicit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build FinTrack.sln --configuration Release
+
+      - name: Live Frankfurter test
+        run: >-
+          dotnet test --project tests/FinTrack.Shared.Infrastructure.IntegrationTests
+          --configuration Release --no-build
+          --filter-class "*FrankfurterFxRateProviderTests*" --explicit only --output Detailed
+
+      - name: Replay timing
+        if: ${{ !cancelled() }}
+        env:
+          FINTRACK_REPLAY_SPEED_OUT: ${{ github.workspace }}/replay-speed.md
+        run: >-
+          dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests
+          --configuration Release --no-build
+          --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed
+
+      - name: Replay timing to the run summary
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f replay-speed.md ]; then
+            cat replay-speed.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # Stryker.NET on every project it can mutate (not the Web project: docs/plans/test-audit.md).
+  # Scores are not a gate: they vary from run to run (time-outs count as kills), so the reports
+  # are kept for reading the survivors, as the test audit does.
+  mutation:
+    name: Mutation testing (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Shared.Kernel
+            tests: tests/FinTrack.Shared.Tests
+            args: --project FinTrack.Shared.Kernel.csproj
+          - name: Budget.Domain
+            tests: tests/FinTrack.Budget.Domain.Tests
+            args: --project FinTrack.Budget.Domain.csproj
+          - name: Budget.Application
+            tests: tests/FinTrack.Budget.Application.Tests
+            args: --project FinTrack.Budget.Application.csproj
+          - name: Shared.Infrastructure
+            tests: tests/FinTrack.Shared.Infrastructure.IntegrationTests
+            args: >-
+              --project FinTrack.Shared.Infrastructure.csproj
+              --test-project FinTrack.Shared.Infrastructure.IntegrationTests.csproj
+              --test-project ../FinTrack.Shared.Tests/FinTrack.Shared.Tests.csproj
+          - name: Budget.Infrastructure
+            tests: tests/FinTrack.Budget.Infrastructure.IntegrationTests
+            args: >-
+              --project FinTrack.Budget.Infrastructure.csproj
+              --test-case-filter "FullyQualifiedName!~ReplaySpeedTests"
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # Only the Infrastructure projects need it; starting it everywhere keeps the matrix simple.
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore local tools (Stryker.NET)
+        run: dotnet tool restore
+
+      # Stryker's project analysis fails on a checkout that was never built (test-audit.md).
+      - name: Build
+        run: dotnet build FinTrack.sln
+
+      - name: Run Stryker
+        working-directory: ${{ matrix.tests }}
+        run: dotnet stryker --config-file ../../stryker-config.json ${{ matrix.args }}
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: stryker-${{ matrix.name }}
+          path: ${{ matrix.tests }}/StrykerOutput/*/reports/
+          retention-days: 30
+          if-no-files-found: ignore
