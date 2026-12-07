@@ -72,5 +72,27 @@ jobs:
       - name: Build
         run: dotnet build FinTrack.sln --configuration Release --no-restore
 
+      # A TRX report per test project, kept only when the run fails (see the upload below).
       - name: Test
-        run: dotnet test --solution FinTrack.sln --configuration Release --no-build
+        run: >-
+          dotnet test --solution FinTrack.sln --configuration Release --no-build
+          --report-xunit-trx
+          --results-directory "${{ github.workspace }}/TestResults"
+          --results-directory-layout per-module
+
+      # On failure: the test reports and the MongoDB log, to diagnose without rerunning.
+      # Test data is invented (CLAUDE.md rule 14), so the artifact holds no real financial data.
+      - name: Save MongoDB log
+        if: failure()
+        run: |
+          mkdir -p "${{ github.workspace }}/TestResults"
+          docker logs mongo > "${{ github.workspace }}/TestResults/mongo.log" 2>&1 || true
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/TestResults/
+          retention-days: 7
+          if-no-files-found: ignore
