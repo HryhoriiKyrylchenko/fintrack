@@ -1,0 +1,72 @@
+@* Confirms archiving or unarchiving and names the account and its latest balance (DESIGN 9). An account whose latest balance is
+   not zero cannot be archived: the dialog says so before anything is sent and disables the confirmation (the server stays the
+   authority: account.not_empty). Any other refusal, such as a name in use again (account.name_taken), is explained here and stays
+   until the dialog is closed. Closes with true when done. *@
+@inject AccountsClient Accounts
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        <MudText Typo="Typo.body1" Class="mb-4">
+            @Text
+        </MudText>
+        @if (Blocked is not null)
+        {
+            <ErrorAlert Error="Blocked" Class="mb-2" />
+        }
+        @if (error is not null)
+        {
+            <ErrorAlert Error="error" />
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="busy">@L["Common.Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || Blocked is not null || error is not null)" OnClick="ConfirmAsync">
+            @L[Unarchive ? "Accounts.UnarchiveConfirm" : "Accounts.ArchiveConfirm"]
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private bool busy;
+    private ErrorInfo? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The account to archive or unarchive.</summary>
+    [Parameter, EditorRequired]
+    public AccountRow Row { get; set; } = default!;
+
+    /// <summary>Whether the dialog makes an archived account active again instead of archiving it.</summary>
+    [Parameter]
+    public bool Unarchive { get; set; }
+
+    private string Text => Row.DialogText(L, CultureInfo.CurrentCulture, Unarchive);
+
+    // Only archiving needs a zero (or no) balance.
+    private ErrorInfo? Blocked => Unarchive ? null : Row.ArchiveBlockedError;
+
+    private void Cancel() => Dialog.Cancel();
+
+    private async Task ConfirmAsync()
+    {
+        if (busy || Blocked is not null)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = Unarchive
+            ? await Accounts.UnarchiveAsync(Row.Account.Id, CancellationToken.None)
+            : await Accounts.ArchiveAsync(Row.Account.Id, CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        error = ErrorInfo.From(result);
+        busy = false;
+    }
+}

@@ -104,6 +104,8 @@ public sealed class ErrorTextTests : IDisposable
         "input.limit_unchanged",
         "input.repayment_plan_unchanged",
         "currency.unknown",
+        "input.balances_empty",
+        "input.balance_negative",
     ];
 
     [Theory]

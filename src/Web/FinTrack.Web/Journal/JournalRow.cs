@@ -1,10 +1,12 @@
 using System.Globalization;
+using FinTrack.Budget.Contracts.V1.Accounts;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Shared.Kernel.Time;
+using FinTrack.Web.Accounts;
 using FinTrack.Web.Api;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Entries;
@@ -22,7 +24,12 @@ namespace FinTrack.Web.Journal;
 /// <param name="entry">The entry.</param>
 /// <param name="buckets">Every bucket of the owner by ID, archived ones included, to name the buckets.</param>
 /// <param name="loaded">The entries loaded so far by ID, to name what a reversal cancels when it is among them.</param>
-public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, BucketDto> buckets, IReadOnlyDictionary<Guid, JournalEntryDto> loaded)
+/// <param name="accounts">Every account of the owner by ID, archived ones included, to name the account of a recorded balance.</param>
+public sealed class JournalRow(
+    JournalEntryDto entry,
+    IReadOnlyDictionary<Guid, BucketDto> buckets,
+    IReadOnlyDictionary<Guid, JournalEntryDto> loaded,
+    IReadOnlyDictionary<Guid, AccountDto> accounts)
 {
     /// <summary>The entry.</summary>
     public JournalEntryDto Entry { get; } = entry ?? throw new ArgumentNullException(nameof(entry));
@@ -60,11 +67,12 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
 
     /// <summary>
     /// Whether the owner may reverse the entry: not a reversal, not reversed already, and touching no archived
-    /// bucket (an archived bucket's balance never changes again; the server refuses with <c>bucket.archived</c>).
-    /// The server still checks that no savings bucket would go below zero.
+    /// bucket (an archived bucket's balance never changes again; the server refuses with <c>bucket.archived</c>); a recorded balance only
+    /// while its account is active (<c>account.archived</c>). The server still checks that no savings bucket would go below zero.
     /// </summary>
     public bool CanReverse =>
-        !IsReversal && !IsReversed && BucketIds().All(id => buckets.TryGetValue(id, out var bucket) && bucket.Status == BucketStatus.Active);
+        !IsReversal && !IsReversed && BucketIds().All(id => buckets.TryGetValue(id, out var bucket) && bucket.Status == BucketStatus.Active)
+        && (!IsBalance || (Entry.AccountId is { } accountId && accounts.TryGetValue(accountId, out var account) && account.Status == AccountStatus.Active));
 
     /// <summary>The line under the type: the bucket, "from → to", or what a reversal cancels.</summary>
     public string Describe(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
@@ -77,8 +85,9 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
             JournalEntryType.Transfer => localizer["Journal.TransferLine", Name(Entry.FromBucketId, localizer), Name(Entry.ToBucketId, localizer)],
             JournalEntryType.Borrow or JournalEntryType.Repayment => localizer["Journal.TransferLine", Side(Entry.FromBucketId, localizer), Side(Entry.ToBucketId, localizer)],
             JournalEntryType.Reversal => Entry.ReversedEntryId is { } cancelled && loaded.TryGetValue(cancelled, out var reversed)
-                ? localizer["Journal.Cancels", localizer[ArticleKeyOf(reversed.Type)], reversed.OccurredOn.ToString("d", culture), new JournalRow(reversed, buckets, loaded).Place(localizer)]
+                ? localizer["Journal.Cancels", localizer[ArticleKeyOf(reversed.Type)], reversed.OccurredOn.ToString("d", culture), new JournalRow(reversed, buckets, loaded, accounts).Place(localizer)]
                 : localizer["Journal.CancelsEarlier"],
+            JournalEntryType.BalanceObserved => BalanceLine(localizer, culture),
             _ when IsDefinition => DefinitionLine(localizer, culture),
             _ => Name(Entry.BucketId, localizer),
         };
@@ -93,8 +102,13 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
         var date = Entry.OccurredOn.ToString("d", culture);
         var article = localizer[ArticleKeyOf(Entry.Type)];
 
-        // A definition has no money that moved; its line carries its values. Never format an amount the entry does not have.
-        if (IsDefinition || (Entry.Type == JournalEntryType.Transfer ? Entry.FromAmount is null : Entry.Amount is null))
+        if (IsBalance && Entry.Amount is { } balance)
+        {
+            return localizer["Journal.ReverseBalanceTitle", date, AccountRow.NameOf(accounts, Entry.AccountId, localizer), MoneyFormatter.Format(balance, culture)];
+        }
+
+        // A definition or a recorded balance has no money that moved; its line carries its values. Never format an amount the entry does not have.
+        if (MovesNoMoney || (Entry.Type == JournalEntryType.Transfer ? Entry.FromAmount is null : Entry.Amount is null))
         {
             return localizer["Journal.ReverseDefinitionTitle", article, date, Describe(localizer, culture)];
         }
@@ -110,17 +124,26 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
     /// </summary>
     public bool IsDefinition => IsDefinitionType(Entry.Type);
 
-    /// <summary>Whether this is a reversal of a definition entry that is among the loaded entries (the kind switch hides it with its definition).</summary>
-    public bool CancelsLoadedDefinition => IsReversal && Entry.ReversedEntryId is { } id && loaded.TryGetValue(id, out var cancelled) && IsDefinitionType(cancelled.Type);
+    /// <summary>Whether the entry is a recorded balance of an account (plan 2 step 5): it moves no money, and its balance is in its line.</summary>
+    public bool IsBalance => Entry.Type == JournalEntryType.BalanceObserved;
 
-    /// <summary>Whether the line is struck through: a reversed definition has no amount to strike.</summary>
-    public bool IsLineStruck => IsReversed && IsDefinition;
+    /// <summary>
+    /// Whether the entry moves no money: a definition or a recorded balance. The Amount column stays empty, the "No money moved" label shows,
+    /// a reversed one has its line struck through, and the switch hides it.
+    /// </summary>
+    public bool MovesNoMoney => IsDefinition || IsBalance;
+
+    /// <summary>Whether this is a reversal of an entry that moves no money and is among the loaded entries (the switch hides it with that entry).</summary>
+    public bool CancelsLoadedNoMoneyEntry => IsReversal && Entry.ReversedEntryId is { } id && loaded.TryGetValue(id, out var cancelled) && MovesNoMoneyType(cancelled.Type);
+
+    /// <summary>Whether the line is struck through: a reversed entry that moves no money has no amount to strike.</summary>
+    public bool IsLineStruck => IsReversed && MovesNoMoney;
 
     /// <summary>The route of the plan a deposit or transfer counts towards, or <c>null</c>.</summary>
     public string? PlanHref => Entry.Type is JournalEntryType.Deposit or JournalEntryType.Transfer && Entry.PlanId is { } plan ? $"plans/{plan:D}" : null;
 
     /// <summary>The reversal dialog's form for this entry, dated <paramref name="today"/>.</summary>
-    public ReversalForm NewReversalForm(DateOnly today) => new(Entry.Id, today, IsDefinition);
+    public ReversalForm NewReversalForm(DateOnly today) => new(Entry.Id, today, IsDefinition, IsBalance);
 
     /// <summary>Whether entries of <paramref name="type"/> are definitions (no money moves).</summary>
     public static bool IsDefinitionType(JournalEntryType type) => type is
@@ -128,11 +151,14 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
         or JournalEntryType.PlanPaused or JournalEntryType.PlanPauseChanged or JournalEntryType.ShortfallWaived
         or JournalEntryType.LimitChanged or JournalEntryType.RepaymentPlanChanged;
 
-    /// <summary>The rows to show: all of them, or without the definitions when the switch is off; the order is kept.</summary>
+    /// <summary>Whether entries of <paramref name="type"/> move no money: the definitions and a recorded balance.</summary>
+    public static bool MovesNoMoneyType(JournalEntryType type) => IsDefinitionType(type) || type == JournalEntryType.BalanceObserved;
+
+    /// <summary>The rows to show: all of them, or without the entries that move no money when the switch is off; the order is kept.</summary>
     public static IReadOnlyList<JournalRow> Visible(IReadOnlyList<JournalRow> rows, bool showDefinitions)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        return showDefinitions ? rows : [.. rows.Where(row => !row.IsDefinition && !row.CancelsLoadedDefinition)];
+        return showDefinitions ? rows : [.. rows.Where(row => !row.MovesNoMoney && !row.CancelsLoadedNoMoneyEntry)];
     }
 
     /// <summary>Whether there are rows but the switch hides every one of them.</summary>
@@ -161,6 +187,7 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
         JournalEntryType.Transfer => localizer["Journal.FromTo", Name(Entry.FromBucketId, localizer), Name(Entry.ToBucketId, localizer)],
         JournalEntryType.Borrow or JournalEntryType.Repayment => localizer["Journal.FromTo", Side(Entry.FromBucketId, localizer), Side(Entry.ToBucketId, localizer)],
         JournalEntryType.RepaymentPlanChanged => localizer["Journal.ForLoanFrom", Name(Entry.BucketId, localizer)],
+        JournalEntryType.BalanceObserved => localizer["Journal.ForAccount", AccountRow.NameOf(accounts, Entry.AccountId, localizer)],
         _ => localizer["Journal.InBucket", Name(Entry.BucketId, localizer)],
     };
 
@@ -187,6 +214,13 @@ public sealed class JournalRow(JournalEntryDto entry, IReadOnlyDictionary<Guid, 
                 localizer["Journal.Line.RepaymentPlan", bucket, Format(Entry.Amount), MonthText.Format(from, culture)],
             _ => bucket,
         };
+    }
+
+    // "Main account: balance PLN 100.00"; without a balance (never sent by the Api) just the account.
+    private string BalanceLine(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        var account = AccountRow.NameOf(accounts, Entry.AccountId, localizer);
+        return Entry.Amount is { } balance ? localizer["Journal.Line.BalanceObserved", account, MoneyFormatter.Format(balance, culture)] : account;
     }
 
     // The months a plan accrues in, in the words of the Plans screen.
@@ -281,13 +315,22 @@ public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To,
 /// <param name="reversedEntryId">The entry to cancel.</param>
 /// <param name="today">Today in the owner's time zone.</param>
 /// <param name="isDefinition">Whether the entry is a plan, limit or repayment-plan entry that moves no money: the dialog says so.</param>
-public sealed class ReversalForm(Guid reversedEntryId, DateOnly today, bool isDefinition = false)
+/// <param name="isBalance">Whether the entry is a recorded balance of an account: the dialog says that no money moves, without the sentence about past months.</param>
+public sealed class ReversalForm(Guid reversedEntryId, DateOnly today, bool isDefinition = false, bool isBalance = false)
 {
     /// <summary>Whether the entry moves no money (a plan, limit or repayment-plan entry).</summary>
     public bool IsDefinition { get; } = isDefinition;
 
-    /// <summary>The resource key of the dialog's text: for a definition it says that no money moves.</summary>
-    public string TextKey => IsDefinition ? "Journal.ReverseDefinitionText" : "Journal.ReverseText";
+    /// <summary>Whether the entry is a recorded balance of an account.</summary>
+    public bool IsBalance { get; } = isBalance;
+
+    /// <summary>The resource key of the dialog's text: for a definition or a recorded balance it says that no money moves.</summary>
+    public string TextKey => (IsBalance, IsDefinition) switch
+    {
+        (true, _) => "Journal.ReverseBalanceText",
+        (_, true) => "Journal.ReverseDefinitionText",
+        _ => "Journal.ReverseText",
+    };
 
     /// <summary>The reversal's ID; the same for every submit of this dialog.</summary>
     public Guid Id { get; } = Guid.CreateVersion7();

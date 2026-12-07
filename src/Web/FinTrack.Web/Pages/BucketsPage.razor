@@ -3,171 +3,181 @@
 @using FinTrack.Web.Formatting
 @inject BucketsClient Buckets
 @inject OverviewClient Overview
+@inject NavigationManager Navigation
 @inject OwnerSettingsState Settings
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IStringLocalizer<SharedResource> L
 
 @* The owner's buckets (plan 1a step 14): definitions only; balances are on the Overview. A table on wide
-   screens, cards below the md breakpoint (DESIGN 8). *@
+   screens, cards below the md breakpoint (DESIGN 8). From plan 2 step 5 a second tab, Accounts, holds the places the money
+   actually is; the tab is in the address (?tab=accounts), so links back land on it. *@
 
 <PageTitle>@L["Buckets.PageTitle"]</PageTitle>
 
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
     <MudText Typo="Typo.h5" HtmlTag="h1">@L["Buckets.Title"]</MudText>
-    @if (rows is { Count: > 0 })
+    @if (activeTab == BucketsTab && rows is { Count: > 0 })
     {
         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
             @L["Buckets.New"]
         </MudButton>
     }
 </MudStack>
-<MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Buckets.Description"]</MudText>
 
-<MudSwitch T="bool" Value="showArchived" ValueChanged="ShowArchivedChangedAsync" Color="Color.Primary" Label="@L["Buckets.ShowArchived"]" Class="mb-4" />
+<MudTabs ActivePanelIndex="activeTab" ActivePanelIndexChanged="TabChangedAsync" Elevation="0" Rounded="false" TabPanelsClass="pt-4">
+    <MudTabPanel Text="@L["Buckets.Tab"]">
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Buckets.Description"]</MudText>
 
-@if (loadError is not null)
-{
-    <ErrorAlert Error="loadError" Class="mb-4" />
-    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
-}
-else if (rows is null)
-{
-    <TableSkeleton Rows="4" />
-}
-else if (rows.Count == 0)
-{
-    <EmptyState Icon="@Icons.Material.Outlined.Savings" Title="@L["Buckets.Empty.Title"]" Text="@L["Buckets.Empty.Text"]">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
-            @L["Buckets.Empty.Action"]
-        </MudButton>
-    </EmptyState>
-}
-else
-{
-    @if (limitsError is not null)
-    {
-        <MudText Typo="Typo.body2" HtmlTag="p" Class="mb-1">@L["Buckets.LimitsUnavailable"]</MudText>
-        <ErrorAlert Error="limitsError" Class="mb-2" />
-        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync" Class="mb-4">@L["Common.Retry"]</MudButton>
-    }
+        <MudSwitch T="bool" Value="showArchived" ValueChanged="ShowArchivedChangedAsync" Color="Color.Primary" Label="@L["Buckets.ShowArchived"]" Class="mb-4" />
 
-    <MudHidden Breakpoint="Breakpoint.SmAndDown">
-        <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
-            <thead>
-                <tr>
-                    <th scope="col">@L["Buckets.Column.Name"]</th>
-                    <th scope="col">@L["Buckets.Column.Currency"]</th>
-                    <th scope="col">@L["Buckets.Column.Kind"]</th>
-                    <th scope="col" class="fintrack-amount-column">@L["Buckets.Column.Limit"]</th>
-                    <th scope="col" class="fintrack-actions-column">@L["Buckets.Column.Actions"]</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach (var row in rows)
-                {
-                    var name = row.DisplayName(L);
-                    <tr>
-                        <td>
-                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-                                <span>@name</span>
-                                <BucketLabels Row="row" />
-                            </MudStack>
-                        </td>
-                        <td>@row.Bucket.Currency.Code</td>
-                        <td>@L[row.KindKey]</td>
-                        <td class="fintrack-amount-column">
-                            @if (row.Limit is { } limit)
-                            {
-                                <Amount Value="limit" />
-                            }
-                        </td>
-                        <td class="fintrack-actions-column">
-                            @if (row.IsSystem)
-                            {
-                                <MudTooltip Text="@L["Buckets.SystemHint"]">
-                                    <MudIcon Icon="@Icons.Material.Outlined.Info" Color="Color.Secondary" Size="Size.Small" aria-label="@L["Buckets.SystemHint"]" role="img" />
-                                </MudTooltip>
-                            }
-                            else if (!row.IsArchived)
-                            {
-                                <MudTooltip Text="@L["Buckets.Rename"]">
-                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)" />
-                                </MudTooltip>
-                                <MudTooltip Text="@L["Buckets.Archive"]">
-                                    <MudIconButton Icon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)" />
-                                </MudTooltip>
-                                @if (row.CanSetLimit)
+        @if (loadError is not null)
+        {
+            <ErrorAlert Error="loadError" Class="mb-4" />
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+        }
+        else if (rows is null)
+        {
+            <TableSkeleton Rows="4" />
+        }
+        else if (rows.Count == 0)
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.Savings" Title="@L["Buckets.Empty.Title"]" Text="@L["Buckets.Empty.Text"]">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
+                    @L["Buckets.Empty.Action"]
+                </MudButton>
+            </EmptyState>
+        }
+        else
+        {
+            @if (limitsError is not null)
+            {
+                <MudText Typo="Typo.body2" HtmlTag="p" Class="mb-1">@L["Buckets.LimitsUnavailable"]</MudText>
+                <ErrorAlert Error="limitsError" Class="mb-2" />
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync" Class="mb-4">@L["Common.Retry"]</MudButton>
+            }
+
+            <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Buckets.Column.Name"]</th>
+                            <th scope="col">@L["Buckets.Column.Currency"]</th>
+                            <th scope="col">@L["Buckets.Column.Kind"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Buckets.Column.Limit"]</th>
+                            <th scope="col" class="fintrack-actions-column">@L["Buckets.Column.Actions"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            var name = row.DisplayName(L);
+                            <tr>
+                                <td>
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                        <span>@name</span>
+                                        <BucketLabels Row="row" />
+                                    </MudStack>
+                                </td>
+                                <td>@row.Bucket.Currency.Code</td>
+                                <td>@L[row.KindKey]</td>
+                                <td class="fintrack-amount-column">
+                                    @if (row.Limit is { } limit)
+                                    {
+                                        <Amount Value="limit" />
+                                    }
+                                </td>
+                                <td class="fintrack-actions-column">
+                                    @if (row.IsSystem)
+                                    {
+                                        <MudTooltip Text="@L["Buckets.SystemHint"]">
+                                            <MudIcon Icon="@Icons.Material.Outlined.Info" Color="Color.Secondary" Size="Size.Small" aria-label="@L["Buckets.SystemHint"]" role="img" />
+                                        </MudTooltip>
+                                    }
+                                    else if (!row.IsArchived)
+                                    {
+                                        <MudTooltip Text="@L["Buckets.Rename"]">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)" />
+                                        </MudTooltip>
+                                        <MudTooltip Text="@L["Buckets.Archive"]">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)" />
+                                        </MudTooltip>
+                                        @if (row.CanSetLimit)
+                                        {
+                                            <MudTooltip Text="@L["Buckets.SetLimit"]">
+                                                <MudIconButton Icon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)" />
+                                            </MudTooltip>
+                                        }
+                                    }
+                                    else if (row.CanUnarchive)
+                                    {
+                                        <MudTooltip Text="@L["Buckets.Unarchive"]">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Buckets.UnarchiveNamed", name]" OnClick="() => UnarchiveAsync(row)" />
+                                        </MudTooltip>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudHidden>
+
+            <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                <MudStack Spacing="2">
+                    @foreach (var row in rows)
+                    {
+                        var name = row.DisplayName(L);
+                        <MudCard Elevation="0" Outlined="true">
+                            <MudCardContent>
+                                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                    <MudText Typo="Typo.subtitle1" HtmlTag="h2">@name</MudText>
+                                    <BucketLabels Row="row" />
+                                </MudStack>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Buckets.CardLine", row.Bucket.Currency.Code, L[row.KindKey]]</MudText>
+                                @if (row.Limit is { } limit)
                                 {
-                                    <MudTooltip Text="@L["Buckets.SetLimit"]">
-                                        <MudIconButton Icon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)" />
-                                    </MudTooltip>
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@L["Buckets.LimitLine", MoneyFormatter.Format(limit, CultureInfo.CurrentCulture)]</MudText>
                                 }
+                                @if (row.IsSystem)
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-1">@L["Buckets.SystemHint"]</MudText>
+                                }
+                            </MudCardContent>
+                            @if (row.CanRename || row.CanArchive)
+                            {
+                                <MudCardActions>
+                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)">
+                                        @L["Buckets.Rename"]
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)">
+                                        @L["Buckets.Archive"]
+                                    </MudButton>
+                                    @if (row.CanSetLimit)
+                                    {
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)">
+                                            @L["Buckets.SetLimit"]
+                                        </MudButton>
+                                    }
+                                </MudCardActions>
                             }
                             else if (row.CanUnarchive)
                             {
-                                <MudTooltip Text="@L["Buckets.Unarchive"]">
-                                    <MudIconButton Icon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Buckets.UnarchiveNamed", name]" OnClick="() => UnarchiveAsync(row)" />
-                                </MudTooltip>
+                                <MudCardActions>
+                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Buckets.UnarchiveNamed", name]" OnClick="() => UnarchiveAsync(row)">
+                                        @L["Buckets.Unarchive"]
+                                    </MudButton>
+                                </MudCardActions>
                             }
-                        </td>
-                    </tr>
-                }
-            </tbody>
-        </MudSimpleTable>
-    </MudHidden>
-
-    <MudHidden Breakpoint="Breakpoint.MdAndUp">
-        <MudStack Spacing="2">
-            @foreach (var row in rows)
-            {
-                var name = row.DisplayName(L);
-                <MudCard Elevation="0" Outlined="true">
-                    <MudCardContent>
-                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
-                            <MudText Typo="Typo.subtitle1" HtmlTag="h2">@name</MudText>
-                            <BucketLabels Row="row" />
-                        </MudStack>
-                        <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Buckets.CardLine", row.Bucket.Currency.Code, L[row.KindKey]]</MudText>
-                        @if (row.Limit is { } limit)
-                        {
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@L["Buckets.LimitLine", MoneyFormatter.Format(limit, CultureInfo.CurrentCulture)]</MudText>
-                        }
-                        @if (row.IsSystem)
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-1">@L["Buckets.SystemHint"]</MudText>
-                        }
-                    </MudCardContent>
-                    @if (row.CanRename || row.CanArchive)
-                    {
-                        <MudCardActions>
-                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)">
-                                @L["Buckets.Rename"]
-                            </MudButton>
-                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)">
-                                @L["Buckets.Archive"]
-                            </MudButton>
-                            @if (row.CanSetLimit)
-                            {
-                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)">
-                                    @L["Buckets.SetLimit"]
-                                </MudButton>
-                            }
-                        </MudCardActions>
+                        </MudCard>
                     }
-                    else if (row.CanUnarchive)
-                    {
-                        <MudCardActions>
-                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Buckets.UnarchiveNamed", name]" OnClick="() => UnarchiveAsync(row)">
-                                @L["Buckets.Unarchive"]
-                            </MudButton>
-                        </MudCardActions>
-                    }
-                </MudCard>
-            }
-        </MudStack>
-    </MudHidden>
-}
+                </MudStack>
+            </MudHidden>
+        }
+    </MudTabPanel>
+    <MudTabPanel Text="@L["Accounts.Tab"]">
+        <AccountsTab />
+    </MudTabPanel>
+</MudTabs>
 
 @code {
     private static readonly DialogOptions Options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
@@ -176,8 +186,27 @@ else
     private ErrorInfo? loadError;
     private ErrorInfo? limitsError;
     private bool showArchived;
+    private int activeTab;
+
+    private const int BucketsTab = 0;
+    private const int AccountsTabIndex = 1;
+
+    /// <summary>The tab to show, from <c>?tab=accounts</c>; the buckets otherwise.</summary>
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? TabQuery { get; set; }
+
+    protected override void OnParametersSet() =>
+        activeTab = string.Equals(TabQuery, "accounts", StringComparison.OrdinalIgnoreCase) ? AccountsTabIndex : BucketsTab;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    // The address follows the tab (replacing the history entry, so Back leaves the page).
+    private Task TabChangedAsync(int index)
+    {
+        activeTab = index;
+        Navigation.NavigateTo(index == AccountsTabIndex ? ReconcileLinks.AccountsTab : "buckets", replace: true);
+        return Task.CompletedTask;
+    }
 
     // The buckets and the overview (which has each bucket's limit) are read together; without the overview the buckets are
     // listed without limits and the page says why.

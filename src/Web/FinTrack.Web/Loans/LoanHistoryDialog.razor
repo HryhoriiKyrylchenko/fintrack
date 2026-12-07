@@ -1,5 +1,6 @@
 @* A loan's history (plan 1b step 7): its borrow, its repayments and their reversals, newest first, read from the
    journal's loanId filter. Read only: entries are reversed from the Journal. *@
+@using FinTrack.Budget.Contracts.V1.Accounts
 @using FinTrack.Budget.Contracts.V1.Buckets
 @inject LoansClient Loans
 @inject NavigationManager Navigation
@@ -64,8 +65,11 @@
         }
 
         var loaded = entries.ToDictionary(entry => entry.Id);
-        rows = [.. entries.Select(entry => new JournalRow(entry, Buckets, loaded))];
+        rows = [.. entries.Select(entry => new JournalRow(entry, Buckets, loaded, NoAccounts))];
     }
+
+    // A loan's history holds no recorded balances, so no account is named.
+    private static readonly IReadOnlyDictionary<Guid, AccountDto> NoAccounts = new Dictionary<Guid, AccountDto>();
 
     private void Close() => Dialog.Close();
 

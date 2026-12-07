@@ -1850,16 +1850,16 @@
     <value>Selected loan</value>
   </data>
   <data name="Journal.Filter.ShowDefinitions" xml:space="preserve">
-    <value>Show plan, limit and repayment-plan changes</value>
+    <value>Show entries that move no money</value>
   </data>
   <data name="Journal.AllHidden.Title" xml:space="preserve">
     <value>Nothing to show yet</value>
   </data>
   <data name="Journal.AllHidden.More" xml:space="preserve">
-    <value>Every entry loaded so far is a plan, limit or repayment-plan change, and they are hidden. Choose Load more to look further back, or turn the switch on.</value>
+    <value>Every entry loaded so far moves no money (plan, limit, repayment-plan and balance entries), and they are hidden. Choose Load more to look further back, or turn the switch on.</value>
   </data>
   <data name="Journal.AllHidden.NoMore" xml:space="preserve">
-    <value>Every entry is a plan, limit or repayment-plan change, and they are hidden. Turn the switch on to see them.</value>
+    <value>Every entry moves no money (plan, limit, repayment-plan and balance entries), and they are hidden. Turn the switch on to see them.</value>
   </data>
   <data name="Plans.ShowInJournal" xml:space="preserve">
     <value>Show in the Journal</value>
@@ -2070,5 +2070,365 @@
   </data>
   <data name="Allocation.ToOverview" xml:space="preserve">
     <value>To overview</value>
+  </data>
+  <data name="Buckets.Tab" xml:space="preserve">
+    <value>Buckets</value>
+  </data>
+  <data name="Accounts.Tab" xml:space="preserve">
+    <value>Accounts</value>
+  </data>
+  <data name="Accounts.Description" xml:space="preserve">
+    <value>Where your money actually is: bank accounts, cash and the like. Record what they hold, then reconcile them with your buckets.</value>
+  </data>
+  <data name="Accounts.New" xml:space="preserve">
+    <value>New account</value>
+  </data>
+  <data name="Accounts.RecordBalances" xml:space="preserve">
+    <value>Record balances</value>
+  </data>
+  <data name="Accounts.Reconcile" xml:space="preserve">
+    <value>Reconcile</value>
+  </data>
+  <data name="Accounts.ShowArchived" xml:space="preserve">
+    <value>Show archived accounts</value>
+  </data>
+  <data name="Accounts.Empty.Title" xml:space="preserve">
+    <value>No accounts yet</value>
+  </data>
+  <data name="Accounts.Empty.Text" xml:space="preserve">
+    <value>Add the places that hold your money, such as a bank account or cash, to compare them with your buckets.</value>
+  </data>
+  <data name="Accounts.Empty.Action" xml:space="preserve">
+    <value>Add an account</value>
+  </data>
+  <data name="Accounts.Column.Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Accounts.Column.Currency" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="Accounts.Column.Kind" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="Accounts.Column.Balance" xml:space="preserve">
+    <value>Latest balance</value>
+  </data>
+  <data name="Accounts.Column.Actions" xml:space="preserve">
+    <value>Actions</value>
+  </data>
+  <data name="Accounts.Kind.Bank" xml:space="preserve">
+    <value>Bank account</value>
+  </data>
+  <data name="Accounts.Kind.Cash" xml:space="preserve">
+    <value>Cash</value>
+  </data>
+  <data name="Accounts.Kind.Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="Accounts.KindLabel" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="Accounts.Currency" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="Accounts.Currency.Help" xml:space="preserve">
+    <value>The currency cannot be changed later.</value>
+  </data>
+  <data name="Accounts.Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="Accounts.Name.Help" xml:space="preserve">
+    <value>1 to 60 characters. Another active account cannot have the same name.</value>
+  </data>
+  <data name="Accounts.Name.Required" xml:space="preserve">
+    <value>Enter a name for the account.</value>
+  </data>
+  <data name="Accounts.Name.TooLong" xml:space="preserve">
+    <value>The name can have at most 60 characters.</value>
+  </data>
+  <data name="Accounts.Name.Spaces" xml:space="preserve">
+    <value>The name cannot start or end with a space.</value>
+  </data>
+  <data name="Accounts.Name.ControlCharacters" xml:space="preserve">
+    <value>The name cannot contain tabs or line breaks.</value>
+  </data>
+  <data name="Accounts.Create" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="Accounts.Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Accounts.CreateTitle" xml:space="preserve">
+    <value>New account</value>
+  </data>
+  <data name="Accounts.RenameTitle" xml:space="preserve">
+    <value>Rename {0}</value>
+  </data>
+  <data name="Accounts.Rename" xml:space="preserve">
+    <value>Rename</value>
+  </data>
+  <data name="Accounts.RenameNamed" xml:space="preserve">
+    <value>Rename {0}</value>
+  </data>
+  <data name="Accounts.Archive" xml:space="preserve">
+    <value>Archive</value>
+  </data>
+  <data name="Accounts.ArchiveNamed" xml:space="preserve">
+    <value>Archive {0}</value>
+  </data>
+  <data name="Accounts.Unarchive" xml:space="preserve">
+    <value>Unarchive</value>
+  </data>
+  <data name="Accounts.UnarchiveNamed" xml:space="preserve">
+    <value>Unarchive {0}</value>
+  </data>
+  <data name="Accounts.ArchiveTitle" xml:space="preserve">
+    <value>Archive {0}?</value>
+  </data>
+  <data name="Accounts.UnarchiveTitle" xml:space="preserve">
+    <value>Unarchive {0}?</value>
+  </data>
+  <data name="Accounts.ArchiveText" xml:space="preserve">
+    <value>{0} will take no new balances and drop out of the reconciliation. Latest balance: {1}. You can unarchive it later.</value>
+  </data>
+  <data name="Accounts.UnarchiveText" xml:space="preserve">
+    <value>{0} will take balances again and count in the reconciliation. Latest balance: {1}.</value>
+  </data>
+  <data name="Accounts.ArchiveConfirm" xml:space="preserve">
+    <value>Archive</value>
+  </data>
+  <data name="Accounts.UnarchiveConfirm" xml:space="preserve">
+    <value>Unarchive</value>
+  </data>
+  <data name="Accounts.Created" xml:space="preserve">
+    <value>Account {0} created</value>
+  </data>
+  <data name="Accounts.Renamed" xml:space="preserve">
+    <value>Account renamed to {0}</value>
+  </data>
+  <data name="Accounts.ArchivedDone" xml:space="preserve">
+    <value>{0} archived</value>
+  </data>
+  <data name="Accounts.UnarchivedDone" xml:space="preserve">
+    <value>{0} is active again</value>
+  </data>
+  <data name="Accounts.NoBalanceYet" xml:space="preserve">
+    <value>No balance yet</value>
+  </data>
+  <data name="Accounts.BalanceOn" xml:space="preserve">
+    <value>{0} on {1}</value>
+  </data>
+  <data name="Accounts.Unknown" xml:space="preserve">
+    <value>Unknown account</value>
+  </data>
+  <data name="Accounts.CardLine" xml:space="preserve">
+    <value>{0}, {1}</value>
+  </data>
+  <data name="Accounts.ArchivedLabel" xml:space="preserve">
+    <value>Archived</value>
+  </data>
+  <data name="Balances.PageTitle" xml:space="preserve">
+    <value>Record balances</value>
+  </data>
+  <data name="Balances.Title" xml:space="preserve">
+    <value>Record balances</value>
+  </data>
+  <data name="Balances.Description" xml:space="preserve">
+    <value>Enter what each account holds on one day, as your bank shows it. Leave a line blank to record nothing for that account; enter 0 for an account that is empty.</value>
+  </data>
+  <data name="Balances.Date" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="Balances.Date.Help" xml:space="preserve">
+    <value>The day the balances were read. Not after today.</value>
+  </data>
+  <data name="Balances.LineLabel" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Balances.LastHint" xml:space="preserve">
+    <value>Last recorded: {0}</value>
+  </data>
+  <data name="Balances.Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Balances.Note.Help" xml:space="preserve">
+    <value>Optional, for example which statement the figures come from.</value>
+  </data>
+  <data name="Balances.Review" xml:space="preserve">
+    <value>Review</value>
+  </data>
+  <data name="Balances.Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Balances.Confirm" xml:space="preserve">
+    <value>Record balances</value>
+  </data>
+  <data name="Balances.SummaryTitle" xml:space="preserve">
+    <value>Check the balances</value>
+  </data>
+  <data name="Balances.Summary.Day" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="Balances.Summary.Balances" xml:space="preserve">
+    <value>Balances</value>
+  </data>
+  <data name="Balances.Summary.Line" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Balances.Summary.Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Balances.Summary.NotRecorded" xml:space="preserve">
+    <value>Not recorded</value>
+  </data>
+  <data name="Balances.Summary.NotRecorded.Help" xml:space="preserve">
+    <value>These accounts get no balance for this day, so their currencies cannot be reconciled until they have one.</value>
+  </data>
+  <data name="Balances.NoAccounts.Title" xml:space="preserve">
+    <value>No active accounts</value>
+  </data>
+  <data name="Balances.NoAccounts.Text" xml:space="preserve">
+    <value>Add an account first, then record what it holds.</value>
+  </data>
+  <data name="Balances.NoAccounts.Action" xml:space="preserve">
+    <value>Go to accounts</value>
+  </data>
+  <data name="Balances.Saved" xml:space="preserve">
+    <value>Balances recorded</value>
+  </data>
+  <data name="Balances.ToReconcile" xml:space="preserve">
+    <value>Reconcile</value>
+  </data>
+  <data name="Error.input.balances_empty" xml:space="preserve">
+    <value>Enter at least one balance. Leave a line blank only for an account you are not recording.</value>
+  </data>
+  <data name="Error.input.balance_negative" xml:space="preserve">
+    <value>A balance cannot be below zero. Enter 0 if the account is empty.</value>
+  </data>
+  <data name="Reconcile.PageTitle" xml:space="preserve">
+    <value>Reconcile</value>
+  </data>
+  <data name="Reconcile.Title" xml:space="preserve">
+    <value>Reconcile</value>
+  </data>
+  <data name="Reconcile.Description" xml:space="preserve">
+    <value>Compare what your accounts hold with what your buckets account for, one currency at a time. Nothing is changed until you confirm an adjustment.</value>
+  </data>
+  <data name="Reconcile.Day" xml:space="preserve">
+    <value>As of</value>
+  </data>
+  <data name="Reconcile.Day.Help" xml:space="preserve">
+    <value>The day to compare. Not after today.</value>
+  </data>
+  <data name="Reconcile.InvestmentCaption" xml:space="preserve">
+    <value>Investment buckets are not included.</value>
+  </data>
+  <data name="Reconcile.InBuckets" xml:space="preserve">
+    <value>In buckets</value>
+  </data>
+  <data name="Reconcile.InAccounts" xml:space="preserve">
+    <value>In accounts</value>
+  </data>
+  <data name="Reconcile.Difference" xml:space="preserve">
+    <value>Difference</value>
+  </data>
+  <data name="Reconcile.Difference.AccountsHoldMore" xml:space="preserve">
+    <value>Accounts hold more</value>
+  </data>
+  <data name="Reconcile.Difference.AccountsHoldLess" xml:space="preserve">
+    <value>Accounts hold less</value>
+  </data>
+  <data name="Reconcile.Difference.Settled" xml:space="preserve">
+    <value>Settled</value>
+  </data>
+  <data name="Reconcile.Difference.Unavailable" xml:space="preserve">
+    <value>Not available</value>
+  </data>
+  <data name="Reconcile.NoBalance" xml:space="preserve">
+    <value>No balance</value>
+  </data>
+  <data name="Reconcile.OnDate" xml:space="preserve">
+    <value>on {0}</value>
+  </data>
+  <data name="Reconcile.Note.BalanceMissing" xml:space="preserve">
+    <value>{0} has no balance recorded on or before {1}. Record its balance, or archive it if it is closed.</value>
+  </data>
+  <data name="Reconcile.Note.BalancesMissing" xml:space="preserve">
+    <value>{0} accounts have no balance recorded on or before {1}. Record their balances, or archive the ones that are closed.</value>
+  </data>
+  <data name="Reconcile.Note.NoAccounts" xml:space="preserve">
+    <value>There is no account in {0} to compare with.</value>
+  </data>
+  <data name="Reconcile.Note.MixedDates" xml:space="preserve">
+    <value>The balances are from different days.</value>
+  </data>
+  <data name="Reconcile.RecordBalances" xml:space="preserve">
+    <value>Record balances</value>
+  </data>
+  <data name="Reconcile.Resolve" xml:space="preserve">
+    <value>Resolve with an adjustment</value>
+  </data>
+  <data name="Reconcile.ResolveNamed" xml:space="preserve">
+    <value>Resolve with an adjustment ({0})</value>
+  </data>
+  <data name="Reconcile.Empty.Title" xml:space="preserve">
+    <value>Nothing to reconcile</value>
+  </data>
+  <data name="Reconcile.Empty.Text" xml:space="preserve">
+    <value>Add an account and record what it holds to compare it with your buckets.</value>
+  </data>
+  <data name="Reconcile.Empty.Action" xml:space="preserve">
+    <value>Go to accounts</value>
+  </data>
+  <data name="Reconcile.AdjustNote" xml:space="preserve">
+    <value>Reconciliation on {0}</value>
+  </data>
+  <data name="Reconcile.AdjustmentSaved" xml:space="preserve">
+    <value>Adjustment saved</value>
+  </data>
+  <data name="Reconcile.Adjust.Fixed" xml:space="preserve">
+    <value>The amount, direction and date come from the reconciliation and cannot be changed here. Use Add entry for any other adjustment.</value>
+  </data>
+  <data name="Reconcile.Adjust.Gone.Title" xml:space="preserve">
+    <value>Nothing to settle</value>
+  </data>
+  <data name="Reconcile.Adjust.Gone.Text" xml:space="preserve">
+    <value>There is no adjustment to propose for {0} on {1} any more. Open the reconciliation to see where it stands.</value>
+  </data>
+  <data name="Reconcile.Adjust.Back" xml:space="preserve">
+    <value>Back to the reconciliation</value>
+  </data>
+  <data name="Reconcile.ChooseBucket" xml:space="preserve">
+    <value>Choose a bucket that holds at least {0}.</value>
+  </data>
+  <data name="Journal.Line.BalanceObserved" xml:space="preserve">
+    <value>{0}: balance {1}</value>
+  </data>
+  <data name="Journal.ForAccount" xml:space="preserve">
+    <value>for {0}</value>
+  </data>
+  <data name="Journal.ReverseBalanceText" xml:space="preserve">
+    <value>The recorded balance will count as if it never happened, on its original date. No money moves. A reversal cannot be undone; to record the balance again, add a new one.</value>
+  </data>
+  <data name="Overview.Reconcile" xml:space="preserve">
+    <value>Reconcile</value>
+  </data>
+  <data name="Reconcile.Adjust.Title" xml:space="preserve">
+    <value>Resolve with an adjustment</value>
+  </data>
+  <data name="Reconcile.Adjust.Description" xml:space="preserve">
+    <value>Settle the {0} difference found on {1} with one adjustment. Choose the bucket that takes it, and change the reason if you like.</value>
+  </data>
+  <data name="Journal.ReverseBalanceTitle" xml:space="preserve">
+    <value>Reverse the balance of {0} recorded for {1}: {2}?</value>
+  </data>
+  <data name="Balances.NoneYet" xml:space="preserve">
+    <value>No balance recorded yet</value>
+  </data>
+  <data name="Accounts.ArchiveText.NoBalance" xml:space="preserve">
+    <value>{0} has no recorded balance. It will take no new balances and drop out of the reconciliation. You can unarchive it later.</value>
+  </data>
+  <data name="Accounts.UnarchiveText.NoBalance" xml:space="preserve">
+    <value>{0} has no recorded balance. It will take balances again and count in the reconciliation.</value>
   </data>
 </root>

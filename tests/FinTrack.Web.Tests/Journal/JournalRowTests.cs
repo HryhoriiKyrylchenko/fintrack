@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using FinTrack.Budget.Contracts.V1.Accounts;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Shared.Kernel.Monetary;
@@ -254,7 +255,7 @@ public sealed class JournalRowTests : IDisposable
 
     private static JournalRow Row(JournalEntryDto entry, IReadOnlyList<JournalEntryDto>? loaded = null) =>
         new(entry, new Dictionary<Guid, BucketDto> { [Cushion.Id] = Cushion, [Holiday.Id] = Holiday, [Old.Id] = Old, [UnallocatedPln.Id] = UnallocatedPln },
-            (loaded ?? [entry]).ToDictionary(item => item.Id));
+            (loaded ?? [entry]).ToDictionary(item => item.Id), new Dictionary<Guid, AccountDto>());
 
     private static JournalEntryDto Single(JournalEntryType type, BucketDto bucket, decimal amount) =>
         new(Guid.CreateVersion7(), type, Today, Recorded, null, [], null, "Manual", null,
