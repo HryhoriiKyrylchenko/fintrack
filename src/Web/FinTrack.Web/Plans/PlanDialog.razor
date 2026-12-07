@@ -9,7 +9,9 @@
 @inject PlansClient Plans
 @inject IStringLocalizer<SharedResource> L
 
-<MudDialog>
+@* DefaultFocus None for the forms with an AutoFocus field: otherwise the dialog's focus trap takes focus from the field right
+   after it gets it, so the field never keeps focus. The other forms keep the provider's default (null). *@
+<MudDialog DefaultFocus="@(Form is ChangePlanAmountForm or WaiveShortfallForm ? DefaultFocus.None : (DefaultFocus?)null)">
     <DialogContent>
         @if (!reviewing)
         {
