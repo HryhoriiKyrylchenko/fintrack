@@ -15,7 +15,7 @@ namespace FinTrack.Shared.Kernel.Monetary;
 /// </para>
 /// <para>
 /// Messages of exceptions thrown here never contain amounts, because exceptions are logged
-/// and amounts must never be logged (CLAUDE.md, Logging).
+/// and amounts must never be logged (docs/CONVENTIONS.md, "Back end", Logging).
 /// </para>
 /// </remarks>
 public sealed record Money
