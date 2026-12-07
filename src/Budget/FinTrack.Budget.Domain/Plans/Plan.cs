@@ -33,6 +33,12 @@ public sealed record Plan(
     public IReadOnlyList<PlanWaiver> Waivers { get; init; } = [];
 
     /// <summary>
+    /// The effective deposits and transfers in linked to it, each with its date and the amount that reached the bucket, in replay order
+    /// (plan 2 C6): what <see cref="PlanSchedule.StandingAt"/> counts per month. They add up to <see cref="Contributed"/>.
+    /// </summary>
+    public IReadOnlyList<PlanContribution> Contributions { get; init; } = [];
+
+    /// <summary>
     /// What its limit cap needs (B12): its bucket's limit and <c>NetContributed</c> histories and the bucket's earlier plans; <c>null</c>
     /// when its bucket never had a limit (no cap).
     /// </summary>
@@ -87,6 +93,11 @@ public sealed record PlanPause(PauseId PauseId, YearMonth From, YearMonth? To, P
         return !(To < other.From) && !(other.To < From);
     }
 }
+
+/// <summary>A contribution linked to a plan (plan 2 C6): an effective deposit or transfer in, as it reached the plan's bucket.</summary>
+/// <param name="OccurredOn">The date of the deposit or transfer: it counts in that date's month.</param>
+/// <param name="Amount">The deposit's amount, or the transfer's received amount (<c>ToAmount</c>), in the bucket's currency.</param>
+public sealed record PlanContribution(DateOnly OccurredOn, Money Amount);
 
 /// <summary>A waiver of a plan's shortfall as written (plan 1b B11).</summary>
 /// <param name="Month">The month of its date: it settles only months before this one.</param>

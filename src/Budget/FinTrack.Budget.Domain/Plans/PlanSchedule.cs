@@ -190,6 +190,84 @@ public static class PlanSchedule
     }
 
     /// <summary>
+    /// What <paramref name="plan"/> did in <paramref name="month"/>, from today's definitions, as known today (plan 2 C6; invariant 6 keeps
+    /// them what they were at the time, except a plan created with a past start and, in a bucket with a limit, a money entry dated in the past or the reversal of one): what it accrued (<see cref="Accrual"/>, pauses and the limit cap included), what was contributed in the month
+    /// (its <see cref="Plan.Contributions"/> dated in it), the effective part of the waivers dated in it, and the shortfall carried out of it.
+    /// </summary>
+    /// <remarks>
+    /// Each waiver is effective by <see cref="Standing"/>'s rule, one by one: at most what the months before its own month still lack after
+    /// the contributions and the waivers before it. The shortfall carried out is the accrual from the plan's first month through
+    /// <paramref name="month"/>, less the contributions dated through the end of <paramref name="month"/> and the effective waivers of
+    /// <paramref name="month"/> and the months before it, never below zero. A month before the plan's start or after its end accrues
+    /// nothing and carries its shortfall on. For the current month it equals <see cref="PlanStanding.DueNow"/> of <see cref="Standing"/>
+    /// (nothing is dated after today). Summed over months, the contributions and waivers equal <see cref="Plan.Contributed"/> and
+    /// <see cref="PlanStanding.Waived"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The plan's contributions do not add up to its <see cref="Plan.Contributed"/> (a bug).</exception>
+    public static PlanMonth StandingAt(Plan plan, YearMonth month)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var zero = Money.Zero(plan.Currency);
+        var contributedThrough = zero;
+        var contributedIn = zero;
+        foreach (var contribution in plan.Contributions)
+        {
+            var when = YearMonth.FromDate(contribution.OccurredOn);
+            if (when <= month)
+            {
+                contributedThrough += contribution.Amount;
+            }
+
+            if (when == month)
+            {
+                contributedIn += contribution.Amount;
+            }
+        }
+
+        var all = zero;
+        foreach (var contribution in plan.Contributions)
+        {
+            all += contribution.Amount;
+        }
+
+        if (all != plan.Contributed)
+        {
+            throw new InvalidOperationException($"The contributions of plan {plan.PlanId} add up to {all}, not to its contributed amount {plan.Contributed}.");
+        }
+
+        var end = EffectiveEnd(plan);
+        var waivedThrough = zero;
+        var waivedIn = zero;
+        var amounts = EffectiveWaiverAmounts(plan, end);
+        for (var index = 0; index < amounts.Count; index++)
+        {
+            var waiverMonth = plan.Waivers[index].Month;
+            if (waiverMonth <= month)
+            {
+                waivedThrough += amounts[index];
+            }
+
+            if (waiverMonth == month)
+            {
+                waivedIn += amounts[index];
+            }
+        }
+
+        var accruedThrough = zero;
+        for (var current = plan.ValidFrom; current <= month; current = current.Next())
+        {
+            accruedThrough += AccrualUntil(plan, current, end);
+            if (current == YearMonth.MaxValue)
+            {
+                break;
+            }
+        }
+
+        return new PlanMonth(month, AccrualUntil(plan, month, end), contributedIn, waivedIn, Max(accruedThrough - contributedThrough - waivedThrough, zero));
+    }
+
+    /// <summary>
     /// What a new waiver dated in <paramref name="month"/> may write off at most (B11): what the months before it still lack after the
     /// contributions and the effective part of the existing waivers.
     /// </summary>
@@ -276,18 +354,34 @@ public static class PlanSchedule
         return sum;
     }
 
-    // The effective part of the waivers, in replay order: each at most what the months before its own month still lack.
+    // The effective part of the waivers, in total.
     private static Money EffectiveWaivers(Plan plan, YearMonth? end)
     {
-        var zero = Money.Zero(plan.Currency);
-        var effective = zero;
-        foreach (var waiver in plan.Waivers)
+        var effective = Money.Zero(plan.Currency);
+        foreach (var amount in EffectiveWaiverAmounts(plan, end))
         {
-            var room = Max(AccruedBefore(plan, waiver.Month, end) - plan.Contributed - effective, zero);
-            effective += waiver.Amount < room ? waiver.Amount : room;
+            effective += amount;
         }
 
         return effective;
+    }
+
+    // The effective part of each waiver, in replay order (the one place of the rule): each at most what the months before its own month
+    // still lack after the contributions and the waivers before it.
+    private static List<Money> EffectiveWaiverAmounts(Plan plan, YearMonth? end)
+    {
+        var zero = Money.Zero(plan.Currency);
+        var effective = zero;
+        var amounts = new List<Money>(plan.Waivers.Count);
+        foreach (var waiver in plan.Waivers)
+        {
+            var room = Max(AccruedBefore(plan, waiver.Month, end) - plan.Contributed - effective, zero);
+            var amount = waiver.Amount < room ? waiver.Amount : room;
+            effective += amount;
+            amounts.Add(amount);
+        }
+
+        return amounts;
     }
 
     // A row's state (B19), the first that applies: pause mode, then a projected month, then the cap, then how much was settled.
@@ -338,6 +432,14 @@ public sealed record PlanStanding(
     bool IsActive,
     YearMonth? EffectiveEnd,
     IReadOnlyList<PlanPeriod> Periods);
+
+/// <summary>What a plan did in one month (<see cref="PlanSchedule.StandingAt"/>, plan 2 C6). Every amount is in the plan's currency.</summary>
+/// <param name="Month">The month.</param>
+/// <param name="Accrued">What the plan accrued in it (<see cref="PlanSchedule.Accrual"/>: after pauses and the limit cap); zero before the plan's start and after its end.</param>
+/// <param name="Contributed">The deposits and transfers in linked to the plan and dated in the month.</param>
+/// <param name="Waived">The effective part of the waivers dated in the month (B11).</param>
+/// <param name="ShortfallCarriedOut">What accrued through the month exceeds the contributions dated through its end and the effective waivers through it; never below zero.</param>
+public sealed record PlanMonth(YearMonth Month, Money Accrued, Money Contributed, Money Waived, Money ShortfallCarriedOut);
 
 /// <summary>One month of a plan.</summary>
 /// <param name="Month">The month.</param>

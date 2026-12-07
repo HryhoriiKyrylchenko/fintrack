@@ -153,6 +153,15 @@ An earlier run of the same generated journals (the seed is fixed) gave medians o
 
 **Result:** the warm median of the overview and of one command stays far below the 200 ms the plan assumed, also at the large size. The replay itself is a small part; most of the time is reading the journal from MongoDB, and the commit. **No stored projection is proposed** (rule 6 unchanged). A command's cost grows with the journal, since each one reads and replays all of it; that is what a projection would remove. Extrapolated linearly (about 11 ms per thousand entries), one owner reaches 200 ms at roughly 17,000 entries (one command) to 18,000 (the overview), close to 50 years at the realistic rate. Not measured: the Functions host and HTTP around a call, a cold start of the host, MongoDB Atlas over a network (phase 6), and a slower machine.
 
+**Month ends (plan 2 step 6, C6):** `ReplaySpeedTests` also times `BudgetState.ReplayMonthEnds` over every month from the first entry's through today's (about 60 points at the realistic size, about 120 at the large), memory only. Two runs on the same machine, Release, the same seed; medians in ms:
+
+| Run | Realistic `Replay` | Realistic `ReplayMonthEnds` | Large `Replay` | Large `ReplayMonthEnds` | Realistic / large `GetBudgetOverview` |
+|---|---|---|---|---|---|
+| 1 (a review agent reading files at the same time) | 1.5 | 1.5 | 8.9 | 9.6 | 23.9 / 104.0 |
+| 2 (idle) | 2.1 | 2.2 | 10.5 | 11.2 | 30.0 / 76.3 |
+
+Keeping every month end costs about the same as one replay, as C6 assumed. The overview's large-size median varied by about 30 ms between the two runs while its loader and replay did not; the step changes nothing on that path but the plans' dated contributions, so this is read as machine noise (compare the earlier 69.9 and 74.4). Not timed: reading `Plans` on every checkpoint (each checkpoint builds its own, lazily); step 15 times what it reads.
+
 ## Limits
 
 - **Web project:** Stryker 5.1 cannot compile a Blazor WebAssembly project (it does not run the Razor source generators; even with every mutation removed its build fails). Its plain classes stay covered by the hand-made mutations of plan 1a steps 13 to 17 (29, all caught).
