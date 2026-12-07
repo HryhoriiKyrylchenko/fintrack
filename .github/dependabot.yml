@@ -13,6 +13,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # These follow the .NET release: major N belongs to .NET N. The project stays on .NET 10 (LTS,
+      # global.json); moving to a new .NET is a step of its own, not a Dependabot update.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: chore
       include: scope
