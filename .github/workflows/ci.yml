@@ -1,5 +1,5 @@
 # Build, test, publish and check licences on every pull request and on every push to main.
-# The job name "Build and test" is the required status check on main.
+# The jobs "Build and test" and "Licences" are the required status checks on main (ruleset).
 # Slower checks (mutation testing, explicit tests, newest MongoDB) run weekly: scheduled.yml.
 name: CI
 
