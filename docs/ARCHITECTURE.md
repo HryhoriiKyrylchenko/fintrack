@@ -524,7 +524,7 @@ Resolved:
 - Reporting currency: a user setting, switchable at any time. Crypto is valued in USD.
 - FX rates: Frankfurter API. Crypto prices: CoinGecko Demo plan. Stock and ETF prices: end-of-day, free source behind `IPriceProvider`, manual entry as fallback.
 - Cloud identity: Microsoft Entra External ID by default, provider-neutral OIDC in code.
-- Libraries: `Mediator` (Martin Othamar, MIT, source-generated) instead of MediatR; FluentResults; FluentValidation; MudBlazor; xUnit; Shouldly instead of FluentAssertions; CsCheck for property-based tests; `Microsoft.Extensions.Http` for calls to external rate and price services. Development tool: Stryker.NET (Apache-2.0) for mutation testing, a local `dotnet` tool (`dotnet-tools.json`), never part of the app. Only permissive licences are allowed for dependencies (they are compatible with the project's AGPL-3.0). One exception, for fonts only: Inter under OFL-1.1.
+- Libraries: `Mediator` (Martin Othamar, MIT, source-generated) instead of MediatR; FluentResults; FluentValidation; MudBlazor; xUnit; Shouldly instead of FluentAssertions; CsCheck for property-based tests; `Microsoft.Extensions.Http` for calls to external rate and price services. Development tools, local `dotnet` tools (`dotnet-tools.json`), never part of the app: Stryker.NET (Apache-2.0) for mutation testing; nuget-license (Apache-2.0) for the licence check in CI. Only permissive licences are allowed for dependencies (they are compatible with the project's AGPL-3.0). One exception, for fonts only: Inter under OFL-1.1.
 - UI rules: `docs/DESIGN.md`. UI language: English, strings in resource files.
 - Storage: MongoDB only; the engine stays replaceable by a one-time migration (2.2).
 
