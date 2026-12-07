@@ -49,7 +49,8 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// exactly to the payment, no line above its request, its loan's outstanding principal or its bucket's room); a request the preview
 /// refuses is refused by the command with the same code (their rules are shared); and an accepted allocation's entries are checked
 /// against its lines. Accounts are checked at the end: each recorded balance against a walk of the effective observations, archived
-/// accounts at zero or none, and the account list.
+/// accounts at zero or none, and the account list. The month-end checkpoints (plan 2 step 6) are checked on every history: each equals a
+/// replay of the entries dated through its day plus every reversal, and each plan's monthly contributions add up to its own.
 /// </summary>
 public class BudgetModelTests
 {
@@ -559,7 +560,43 @@ public class BudgetModelTests
             CheckLoans(state, journal);
             CheckPlanReads(state, bucketList, journal, effective);
             CheckAccounts(state, bucketList, effective);
+            CheckMonthEnds(bucketList, journal, effective);
             CheckJournalPages(journal);
+        }
+
+        // Month-end checkpoints (plan 2 C6, step 6), from the month of the first entry (or today's) through today's: each equals one
+        // Replay of the entries dated through its day plus every reversal (compared by every observable view, StateView), the last one
+        // equals the state for today, and per plan the monthly contributions, checked against sums filtered from the effective journal,
+        // add up to the plan's, and the current month carries out the plan's due amount.
+        private void CheckMonthEnds(List<Bucket> bucketList, List<JournalEntry> journal, List<JournalEntry> effective)
+        {
+            var accountIds = budget.Accounts.Select(account => account.AccountId).ToList();
+            var first = journal.Count == 0 ? CurrentMonth : YearMonth.FromDate(journal.Min(entry => entry.OccurredOn));
+            var ends = BudgetState.ReplayMonthEnds(bucketList, Enumerable.Reverse(journal), Today, first, CurrentMonth);
+
+            ends.Select(end => end.Month).ShouldBe(Enumerable.Range(0, YearMonth.MonthsBetween(first, CurrentMonth) + 1).Select(first.AddMonths));
+            foreach (var end in ends)
+            {
+                var expected = BudgetState.Replay(bucketList, journal.Where(entry => entry is Reversal || entry.OccurredOn <= end.Day), end.Day);
+                StateView.Describe(end.State, bucketList, accountIds, end.Day).ShouldBe(StateView.Describe(expected, bucketList, accountIds, end.Day), $"month end {end.Month}");
+            }
+
+            var last = ends[^1].State;
+            StateView.Describe(last, bucketList, accountIds, Today).ShouldBe(StateView.Describe(BudgetState.Replay(bucketList, journal, Today), bucketList, accountIds, Today));
+            foreach (var plan in last.Plans)
+            {
+                var rows = ends.Select(end => PlanSchedule.StandingAt(plan, end.Month)).ToList();
+                rows.Sum(row => row.Contributed.Amount).ShouldBe(plan.Contributed.Amount);
+                foreach (var row in rows)
+                {
+                    row.Contributed.Amount.ShouldBe(
+                        effective.OfType<Deposit>().Where(deposit => deposit.PlanId == plan.PlanId && YearMonth.FromDate(deposit.OccurredOn) == row.Month).Sum(deposit => deposit.Amount.Amount)
+                        + effective.OfType<Transfer>().Where(transfer => transfer.PlanId == plan.PlanId && YearMonth.FromDate(transfer.OccurredOn) == row.Month).Sum(transfer => transfer.ToAmount.Amount),
+                        $"plan {plan.PlanId} in {row.Month}");
+                }
+
+                rows[^1].ShortfallCarriedOut.ShouldBe(last.StandingOf(plan).DueNow);
+            }
         }
 
         // Accounts and their recorded balances (plan 2 C2, C3), against a walk that does not use BudgetState: an account's balance on a

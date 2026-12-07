@@ -171,13 +171,81 @@ public sealed class BudgetState
         ArgumentNullException.ThrowIfNull(buckets);
         ArgumentNullException.ThrowIfNull(journal);
 
-        var entries = journal.ToList();
-        var reversed = ReversedEntryIds(entries);
-        var effective = entries.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id));
-
-        var state = new BudgetState([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], [], [], firstOverRepayment: null, today);
-        return ReplayOrder.Sort(effective).Aggregate(state, (current, entry) => current.Apply(entry));
+        return ReplayOrder.Sort(Effective(journal.ToList())).Aggregate(Empty(buckets, today), (current, entry) => current.Apply(entry));
     }
+
+    /// <summary>
+    /// The state at the end of every month from <paramref name="from"/> through <paramref name="to"/>, oldest first, from one replay
+    /// (ARCHITECTURE 4.2, plan 2 C6): the journal is resolved and ordered exactly as <see cref="Replay"/> does, applied once with the same
+    /// <see cref="Apply"/>, and the state after the last entry dated on or before a month's day is kept as that month's point. A
+    /// checkpoint is therefore the state <see cref="Replay"/> gives for the entries dated through its day plus every reversal, whatever
+    /// the reversal's date: as known today, so a reversal dated after a month end of an entry dated before it leaves the entry out of
+    /// that month too (4.2), and a backdated entry changes the figures of past months.
+    /// </summary>
+    /// <remarks>
+    /// A month's day is its last day, or <paramref name="today"/> for the month of today ("the current month's point is today's"); the
+    /// state's <see cref="Today"/> is that day. Every month in the range has a point: a month without entries repeats the previous
+    /// state with its own day, and a month before the first entry has the state without entries (every bucket at zero). The states
+    /// are immutable and share their lists, so a point is a reference to a state the replay builds anyway. Entries after the end of
+    /// <paramref name="to"/> are never applied.
+    /// </remarks>
+    /// <param name="buckets">The owner's buckets, archived and system ones included.</param>
+    /// <param name="journal">The owner's journal, in any order.</param>
+    /// <param name="today">Today in the owner's time zone: the day of the point of its month.</param>
+    /// <param name="from">The first month of the range.</param>
+    /// <param name="to">The last month of the range, not after the month of <paramref name="today"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> is after <paramref name="to"/>, or <paramref name="to"/> is after the month of <paramref name="today"/> (bugs: callers refuse a future month first).</exception>
+    /// <exception cref="InvalidOperationException">An entry applied refers to a bucket that is not among <paramref name="buckets"/> (a bug).</exception>
+    public static IReadOnlyList<MonthEnd> ReplayMonthEnds(IEnumerable<Bucket> buckets, IEnumerable<JournalEntry> journal, DateOnly today, YearMonth from, YearMonth to)
+    {
+        ArgumentNullException.ThrowIfNull(buckets);
+        ArgumentNullException.ThrowIfNull(journal);
+        if (from > to)
+        {
+            throw new ArgumentOutOfRangeException(nameof(from), from, "The first month is after the last.");
+        }
+
+        var current = YearMonth.FromDate(today);
+        if (to > current)
+        {
+            throw new ArgumentOutOfRangeException(nameof(to), to, "The last month is after the month of today.");
+        }
+
+        var ordered = ReplayOrder.Sort(Effective(journal.ToList()));
+        var state = Empty(buckets, today);
+        var count = YearMonth.MonthsBetween(from, to) + 1;
+        var points = new List<MonthEnd>(count);
+        var next = 0;
+        for (var offset = 0; offset < count; offset++)
+        {
+            var month = from.AddMonths(offset);
+            var day = month == current ? today : new DateOnly(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
+            while (next < ordered.Count && ordered[next].OccurredOn <= day)
+            {
+                state = state.Apply(ordered[next++]);
+            }
+
+            points.Add(new MonthEnd(month, day, state.OnDay(day)));
+        }
+
+        return points;
+    }
+
+    // The entries that count: not a reversal and not reversed.
+    private static IEnumerable<JournalEntry> Effective(List<JournalEntry> entries)
+    {
+        var reversed = ReversedEntryIds(entries);
+        return entries.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id));
+    }
+
+    private static BudgetState Empty(IEnumerable<Bucket> buckets, DateOnly today) =>
+        new([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], [], [], firstOverRepayment: null, today);
+
+    // The same state for another day: only Today changes (a checkpoint's day is not the replay's today).
+    private BudgetState OnDay(DateOnly day) =>
+        day == Today
+            ? this
+            : new BudgetState(balances, loans, planEntries, limitChanges, netContributedChanges, checkedEntries, repaymentPlanEntries, observations, FirstOverRepayment, day);
 
     /// <summary>The IDs of the entries that a reversal in <paramref name="journal"/> cancels.</summary>
     public static IReadOnlySet<Guid> ReversedEntryIds(IEnumerable<JournalEntry> journal)
@@ -332,6 +400,7 @@ public sealed class BudgetState
                 Money.Zero(created.Amount.Currency)))
             .ToList();
 
+        var contributions = new Dictionary<PlanId, List<PlanContribution>>();
         foreach (var paused in entries.OfType<PlanPaused>())
         {
             Change(built, paused.PlanId, plan => plan with { Pauses = [.. plan.Pauses, new PlanPause(paused.PauseId, paused.From, paused.To, paused.Mode)] });
@@ -360,16 +429,18 @@ public sealed class BudgetState
                     break;
                 case Deposit { PlanId: { } linked } deposit:
                     Change(built, linked, plan => plan with { Contributed = plan.Contributed + deposit.Amount });
+                    Contribute(contributions, linked, deposit.OccurredOn, deposit.Amount);
                     break;
                 case Transfer { PlanId: { } linked } transfer:
                     Change(built, linked, plan => plan with { Contributed = plan.Contributed + transfer.ToAmount });
+                    Contribute(contributions, linked, transfer.OccurredOn, transfer.ToAmount);
                     break;
             }
         }
 
         for (var index = 0; index < built.Count; index++)
         {
-            var plan = built[index];
+            var plan = built[index] = WithContributions(built[index], contributions);
             if (limits.TryGetValue(plan.BucketId, out var history))
             {
                 var earlier = built.Take(index).Where(other => other.BucketId == plan.BucketId).ToList();
@@ -383,6 +454,20 @@ public sealed class BudgetState
     private Dictionary<BucketId, List<NetContributedPoint>> NetContributedByBucket => netContributedByBucket ??= netContributedChanges
         .GroupBy(change => change.BucketId)
         .ToDictionary(group => group.Key, group => group.Select(change => change.Point).ToList());
+
+    // Notes a dated contribution of a plan, in replay order; a plan no effective entry created is dropped when they are attached.
+    private static void Contribute(Dictionary<PlanId, List<PlanContribution>> contributions, PlanId planId, DateOnly occurredOn, Money amount)
+    {
+        if (!contributions.TryGetValue(planId, out var list))
+        {
+            contributions[planId] = list = [];
+        }
+
+        list.Add(new PlanContribution(occurredOn, amount));
+    }
+
+    private static Plan WithContributions(Plan plan, Dictionary<PlanId, List<PlanContribution>> contributions) =>
+        contributions.TryGetValue(plan.PlanId, out var dated) ? plan with { Contributions = dated } : plan;
 
     // Applies a change to the plan with this ID, if there is one.
     private static void Change(List<Plan> plans, PlanId planId, Func<Plan, Plan> change)
@@ -542,6 +627,12 @@ public sealed class BudgetState
                 netContributedChanges: netContributedChanges.Add(new BucketPoint<NetContributedPoint>(bucketId, new NetContributedPoint(occurredOn, balance.NetContributed))));
     }
 }
+
+/// <summary>One month-end checkpoint of <see cref="BudgetState.ReplayMonthEnds"/> (plan 2 C6).</summary>
+/// <param name="Month">The month.</param>
+/// <param name="Day">The day the state is for: the month's last day, or today for the month of today. It is the state's <see cref="BudgetState.Today"/>.</param>
+/// <param name="State">The state after every entry dated on or before <paramref name="Day"/> plus every reversal, as known today.</param>
+public sealed record MonthEnd(YearMonth Month, DateOnly Day, BudgetState State);
 
 /// <summary>One bucket's balances (ARCHITECTURE 4.3), all in the bucket's currency.</summary>
 /// <param name="BucketId">The bucket.</param>

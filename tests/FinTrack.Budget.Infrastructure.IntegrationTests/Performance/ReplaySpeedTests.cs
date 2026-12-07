@@ -32,8 +32,8 @@ namespace FinTrack.Budget.Infrastructure.IntegrationTests.Performance;
 /// measurement asks for one). The test writes a realistic history through the real handlers, with its own clock moved forward month
 /// by month so that every entry is written as the owner would have written it (every command is accepted, invariant 6 included),
 /// and then times, with the clock at the last month: <c>GetBudgetOverview</c> and <c>AddDeposit</c> end to end (state loader, replay,
-/// mapping or commit), <c>BudgetStateLoader.LoadAsync</c> alone (the reads from MongoDB) and <c>BudgetState.Replay</c> alone
-/// (memory only). For each: the first call (cold, JIT included), five warm-up calls, then 20 timed calls (min, median, 95th
+/// mapping or commit), <c>BudgetStateLoader.LoadAsync</c> alone (the reads from MongoDB), <c>BudgetState.Replay</c> alone
+/// (memory only) and <c>BudgetState.ReplayMonthEnds</c> over the whole journal (memory only; plan 2 C6). For each: the first call (cold, JIT included), five warm-up calls, then 20 timed calls (min, median, 95th
 /// percentile by nearest rank, max, in milliseconds).
 /// </summary>
 /// <remarks>
@@ -133,6 +133,16 @@ public sealed class ReplaySpeedTests
         timings.Add(await MeasureAsync("BudgetState.Replay (memory only)", () =>
         {
             BudgetState.Replay(snapshot.Buckets, snapshot.Journal, today).ShouldNotBeNull();
+            return Task.CompletedTask;
+        }));
+
+        // Every month end of the whole journal in one pass (plan 2 C6, step 6): from the month of the first entry through today's.
+        var firstMonth = YearMonth.FromDate(snapshot.Journal.Min(entry => entry.OccurredOn));
+        var lastMonth = YearMonth.FromDate(today);
+        BudgetState.ReplayMonthEnds(snapshot.Buckets, snapshot.Journal, today, firstMonth, lastMonth).Count.ShouldBe(YearMonth.MonthsBetween(firstMonth, lastMonth) + 1);
+        timings.Add(await MeasureAsync("BudgetState.ReplayMonthEnds (memory only, every month end)", () =>
+        {
+            BudgetState.ReplayMonthEnds(snapshot.Buckets, snapshot.Journal, today, firstMonth, lastMonth).ShouldNotBeEmpty();
             return Task.CompletedTask;
         }));
 
