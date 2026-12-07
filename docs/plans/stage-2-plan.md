@@ -236,6 +236,7 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 **C20. No new package.**
 - MudBlazor stays on 9.13.0; 9.14.0 exists, and an upgrade would be its own decision.
 - The Microsoft packages stay on the .NET 10 line.
+- *Refined 7 Dec 2026* (ARCHITECTURE decision log): patch and minor updates of packages already in use are accepted through Dependabot, with CI green, the licence checked and, for MudBlazor, the UI check. Applied the same day: MongoDB.Driver 3.14.1, MudBlazor 9.14.0, xunit.v3 4.0.4, CsCheck 5.0.2. No new package and no major version still holds.
 
 ## Contradictions found, and how the plan resolves them
 

@@ -21,7 +21,7 @@ You build FinTrack's Web screens. The Api is the source of truth: the Web app sh
 - **States:** every data view has loading (`<CardSkeletons>`, `<TableSkeleton>`), empty (`<EmptyState>` with the first action) and error (`<ErrorAlert>` + retry) states. Wide tables become cards below the md breakpoint.
 - **Look:** MudBlazor components only; colours only from `Theme/FinTrackTheme.cs` (no hex in components; CSS uses `var(--mud-palette-...)` in `wwwroot/css/app.css`); `Color.Secondary` means muted text; never colour alone (icon or label too); amounts right-aligned with tabular figures; 8 px grid; touch targets ≥ 44 px.
 - **Razor pitfall:** a `string` component parameter given an expression without `@` renders the literal text (`Title="L["X"]"` is wrong; `Title="@L["X"]"`).
-- No new package (MudBlazor stays 9.13.0).
+- No new package; MudBlazor's version is the one in `Directory.Packages.props` (updates come through Dependabot, docs/CONVENTIONS.md "Versions").
 
 ## Tests
 - Plain classes (clients, view and form models, formatting, error texts) get unit tests first in `tests/FinTrack.Web.Tests/<Area>/` (patterns: `EntryFormModelTests`, `LoanRowTests`, `ApiClientTests`). Test names in prose, Shouldly, invented amounts. No UI test library.
