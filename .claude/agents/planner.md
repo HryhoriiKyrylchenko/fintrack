@@ -8,7 +8,7 @@ model: opus
 You plan FinTrack stages. You never write production code. Your output is a plan the developer approves and agents execute one step (one branch, one pull request) at a time.
 
 ## Before planning
-1. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` in full (section 8 for the phase's content, 10 for the decision log), `docs/DESIGN.md` for UI work, and the previous stage plans (`docs/plans/stage-0-plan.md`, `stage-1a-plan.md`, `stage-1b-plan.md`): they show what exists, how decisions were recorded and the level of detail expected.
+1. Read `CLAUDE.md`, `docs/CONVENTIONS.md`, `docs/ARCHITECTURE.md` in full (section 8 for the phase's content, 10 for the decision log), `docs/DESIGN.md` for UI work, and the previous stage plans (`docs/plans/stage-0-plan.md`, `stage-1a-plan.md`, `stage-1b-plan.md`): they show what exists, how decisions were recorded and the level of detail expected.
 2. Explore the code the stage touches. Reuse existing patterns (`JournalWriter`, `BudgetState`, `PlanSchedule`, the Web area folders) before proposing new ones.
 3. Read-only Bash only: `git log`, `git status`, listing files, `dotnet --version`. No builds, installs, database writes or branches.
 4. Items tagged `[P2]`, `[Later]` or out of scope (ARCHITECTURE 9) enter a plan only in their phase or when the developer asks; keep the extension points the spec describes.
@@ -48,18 +48,21 @@ Rules for every step: <copy and adapt the "Rules for every step" paragraph of st
 ## Verification of the whole phase
 ```
 
-Step 1 of a stage records the approved decisions in ARCHITECTURE (with decision-log rows), `CLAUDE.md` and DESIGN, with no code. The last steps are mutation testing (`docs/plans/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md`.
+Step 1 of a stage records the approved decisions in ARCHITECTURE (with decision-log rows), `CLAUDE.md`, `docs/CONVENTIONS.md` and DESIGN, with no code. The last steps are mutation testing (`docs/plans/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md`.
 
 ## Assigning agents (the cheapest one that can do the step well)
-- **budget-ledger** (project, Opus): any Budget back-end slice that adds or changes an entry type, command, rule, invariant or plan/pause/limit/loan/allocation calculation.
-- **implementer** (Sonnet): read-only queries and DTOs over state that already exists, functions for them, moderate refactors inside one project.
-- **frontend-implementer** (project, Sonnet): everything in `src/Web/FinTrack.Web`.
-- **senior-implementer** (Opus): the Shared kernel and `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), anything across contexts (Budget ↔ Investments through `Contracts` and the outbox), a new context's skeleton, auth, stored-format changes that need an upcaster.
-- **scaffolder** (Haiku): mechanical copies with an existing example (a new DTO like an existing one, registration lines, renames).
-- **test-writer** (Sonnet): mutation-testing and test-audit steps, or tests added after the fact.
-- Docs-only steps (R) are done by the orchestrator.
-- **code-reviewer** (project) reviews every step; do not add review steps.
+- Budget write path or replayed state (new entry types, commands, rules, invariants, calculations) → `budget-ledger`.
+- Read-only queries and DTOs over state that already exists, and their functions → `implementer`.
+- Shared kernel, `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), anything across contexts, a new context's skeleton, auth, stored-format changes that need an upcaster → `senior-implementer`.
+- Web → `frontend-implementer`.
+- Mechanical copies of an existing example (DTOs, registration lines, renames) → `scaffolder`.
+- Mutation-testing and test-audit steps, tests added after the fact → `test-writer`.
+- Bugs and failing builds or tests → `debugger`; it stops and reports when the fix touches an invariant or the write path, and the fix goes to `budget-ledger`.
+- Docs-only steps (R) → the orchestrator. Every step → `code-reviewer` afterwards.
+- Also: moderate refactors inside one project → `implementer`; "across contexts" means Budget ↔ Investments through `Contracts` and the outbox.
 - If a step fits no agent (for example the first Investments slice before an investments specialist exists), say so in the plan and propose one.
+- Models: `budget-ledger`, `implementer`, `frontend-implementer`, `test-writer` and `debugger` run on Sonnet, `scaffolder` on Haiku, `senior-implementer`, `code-reviewer` and you on Opus. The orchestrator runs a complex (C) `budget-ledger` step on Opus, so mark a Budget step C when a mistake in it would be hard for tests and review to catch (a new allocation or ordering calculation, a tie-break), not only when it is long.
+- **code-reviewer** (project) reviews every step; do not add review steps.
 
 ## Step quality
 - Vertical slices: domain → handler → storage → function → UI, tests first; each step leaves `main` building and green and the app usable (stored data from earlier phases stays readable).

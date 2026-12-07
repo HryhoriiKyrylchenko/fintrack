@@ -340,7 +340,7 @@ Reused: `plan.past_period_changed` and `plan.pause_overlaps` (now with `planId` 
 - End to end with `pwsh scripts/run-local.ps1` against `Mongo__DatabaseName=fintrack_e2e_<step>`, offline rates where they do not matter (`FxRates__BaseAddress=http://127.0.0.1:9/`, `FxRates__Timeout=00:00:02`). Drop the database afterwards and never touch `fintrack`. Check ports 7071, 5180 and 10000 are free (Rider's Azurite on 10000 is reused, never stopped).
 - UI at 360 and 1280 px, light and dark (`node scripts/dev/screenshot.mjs`).
 - Edited files LF (`git ls-files --eol`), `git diff --check main` clean, no new characters above U+007F unless deliberate (compare with `git show main:<file>`).
-- Tick the step with a "Result" note: what was verified and what was not. Update ARCHITECTURE (with its decision log), CLAUDE.md and DESIGN when a decision changes.
+- Tick the step with a "Result" note: what was verified and what was not. Update ARCHITECTURE (with its decision log), CLAUDE.md, `docs/CONVENTIONS.md` and DESIGN when a decision changes.
 - **No commit or push before the developer's review.** Then commit, push, open the PR, wait for green CI, merge with a merge commit, delete the branch on GitHub and locally, pull `main`, confirm CI on `main`. Stop after each step.
 - After each step `code-reviewer`; CHANGES REQUIRED goes back to the same agent (follow-ups with `SendMessage`), with at most 2 rounds before asking the developer.
 
@@ -673,7 +673,7 @@ Complexity: **C** complex, **M** moderate, **R** routine.
 - [ ] The model test covers every new command; every new stored shape has a raw-BSON test; 1a and 1b documents read unchanged.
 - [ ] Mutation testing and timing recorded; no projection unless the timing requires it.
 - [ ] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0).
-- [ ] ARCHITECTURE, CLAUDE.md, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built.
+- [ ] ARCHITECTURE, CLAUDE.md, CONVENTIONS, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built.
 
 ## Deliberately deferred
 

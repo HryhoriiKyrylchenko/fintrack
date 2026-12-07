@@ -1,6 +1,6 @@
 namespace FinTrack.Shared.Tests.Architecture;
 
-/// <summary>The role a project plays in the architecture (CLAUDE.md, solution layout).</summary>
+/// <summary>The role a project plays in the architecture (docs/CONVENTIONS.md, "Solution layout").</summary>
 internal enum ProjectRole
 {
     SharedKernel,

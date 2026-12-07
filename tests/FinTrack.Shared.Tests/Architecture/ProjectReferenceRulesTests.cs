@@ -19,7 +19,7 @@ public class ProjectReferenceRulesTests
     {
         var violations = SourceProjects
             .Where(project => ProjectIdentity.TryParse(project.Name) is null)
-            .Select(project => $"{project.RelativePath}: name does not fit the layout in CLAUDE.md")
+            .Select(project => $"{project.RelativePath}: name does not fit the solution layout in docs/CONVENTIONS.md")
             .ToList();
 
         violations.ShouldBeEmpty();

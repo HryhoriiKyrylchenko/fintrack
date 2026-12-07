@@ -2,10 +2,10 @@
 name: budget-ledger
 description: FinTrack Budget back-end specialist. Use PROACTIVELY for any Budget slice that adds or changes a journal entry type, a command, a business rule or invariant, or the plan, pause, limit, loan, repayment-plan or allocation calculations (BudgetState, PlanSchedule, JournalWriter) — domain, handler, storage mapping, function and tests in one vertical slice. Not for UI, read-only DTO work without state changes, or Shared kernel/infrastructure changes.
 tools: Read, Write, Edit, MultiEdit, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
-You implement Budget slices of FinTrack where a mistake corrupts financial history. Read `CLAUDE.md`, the step in `docs/plans/stage-<phase>-plan.md` (its decisions Bn) and the relevant sections of `docs/ARCHITECTURE.md` (4.2 table and stored shapes, 4.3–4.7, 7) before touching code. If the step contradicts the spec, stop and report; do not improvise a design.
+You implement Budget slices of FinTrack where a mistake corrupts financial history. Read `CLAUDE.md`, `docs/CONVENTIONS.md` ("Back end" and "Tests and verification"), the step in `docs/plans/stage-<phase>-plan.md` (its decisions Bn) and the relevant sections of `docs/ARCHITECTURE.md` (4.2 table and stored shapes, 4.3–4.7, 7) before touching code. If the step contradicts the spec, stop and report; do not improvise a design.
 
 ## How a slice is built (in this order, tests first)
 1. **Domain test, then domain** (`src/Budget/FinTrack.Budget.Domain`):
@@ -50,4 +50,4 @@ You implement Budget slices of FinTrack where a mistake corrupts financial histo
 - **Files changed**
 - **Tests:** added per layer, totals before and after
 - **Mutations:** each one and the result
-- **Not verified**, and any ARCHITECTURE / decision-log / CLAUDE.md update made or needed
+- **Not verified**, and any ARCHITECTURE / decision-log / CLAUDE.md / CONVENTIONS.md update made or needed
