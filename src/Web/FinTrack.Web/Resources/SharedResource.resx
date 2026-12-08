@@ -2434,4 +2434,271 @@
   <data name="Accounts.UnarchiveText.NoBalance" xml:space="preserve">
     <value>{0} has no recorded balance. It will take balances again and count in the reconciliation.</value>
   </data>
+  <data name="Nav.Reports" xml:space="preserve">
+    <value>Reports</value>
+  </data>
+  <data name="Nav.More" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Nav.More.Label" xml:space="preserve">
+    <value>More pages</value>
+  </data>
+  <data name="Reports.PageTitle" xml:space="preserve">
+    <value>Reports · FinTrack</value>
+  </data>
+  <data name="Reports.Title" xml:space="preserve">
+    <value>Reports</value>
+  </data>
+  <data name="Reports.Tab.Monthly" xml:space="preserve">
+    <value>Monthly report</value>
+  </data>
+  <data name="Reports.Monthly.Month" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="Reports.Monthly.Previous" xml:space="preserve">
+    <value>Previous month</value>
+  </data>
+  <data name="Reports.Monthly.Next" xml:space="preserve">
+    <value>Next month</value>
+  </data>
+  <data name="Reports.Monthly.HeadingSoFar" xml:space="preserve">
+    <value>{0} so far</value>
+  </data>
+  <data name="Reports.Monthly.KnownOn" xml:space="preserve">
+    <value>As known on {0}: every correction made since is included, so the figures of a past month can change when an entry is dated back or reversed.</value>
+  </data>
+  <data name="Reports.Monthly.SoFar" xml:space="preserve">
+    <value>From {0} through today, {1}.</value>
+  </data>
+  <data name="Reports.Monthly.Start" xml:space="preserve">
+    <value>Start ({0})</value>
+  </data>
+  <data name="Reports.Monthly.End" xml:space="preserve">
+    <value>End of month ({0})</value>
+  </data>
+  <data name="Reports.Monthly.Today" xml:space="preserve">
+    <value>Today ({0})</value>
+  </data>
+  <data name="Reports.Monthly.Change" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="Reports.Monthly.Summary.Title" xml:space="preserve">
+    <value>Net worth in {0}</value>
+  </data>
+  <data name="Reports.Monthly.RatesOf" xml:space="preserve">
+    <value>Rates of {0}.</value>
+  </data>
+  <data name="Reports.Monthly.NoConversion" xml:space="preserve">
+    <value>No conversion needed.</value>
+  </data>
+  <data name="Reports.Monthly.NotAvailable" xml:space="preserve">
+    <value>Not available</value>
+  </data>
+  <data name="Reports.Monthly.RateGap" xml:space="preserve">
+    <value>No exchange rate is known for {0}, so this total cannot be shown. The figures per currency below are complete.</value>
+  </data>
+  <data name="Reports.Monthly.ChangeIncludesRates" xml:space="preserve">
+    <value>Includes the change in exchange rates.</value>
+  </data>
+  <data name="Reports.Monthly.ChangeUnavailable" xml:space="preserve">
+    <value>Not available. It is shown when both totals are.</value>
+  </data>
+  <data name="Reports.Monthly.Converted" xml:space="preserve">
+    <value>≈ {0} at the rate of {1}</value>
+  </data>
+  <data name="Reports.Monthly.Group.IncomeAndSpending" xml:space="preserve">
+    <value>Income and spending</value>
+  </data>
+  <data name="Reports.Monthly.Group.BetweenBuckets" xml:space="preserve">
+    <value>Between buckets</value>
+  </data>
+  <data name="Reports.Monthly.Group.Loans" xml:space="preserve">
+    <value>Loans</value>
+  </data>
+  <data name="Reports.Monthly.Group.OpeningAndAdjustments" xml:space="preserve">
+    <value>Opening balances and adjustments</value>
+  </data>
+  <data name="Reports.Monthly.Line.Income" xml:space="preserve">
+    <value>Income (deposits)</value>
+  </data>
+  <data name="Reports.Monthly.Line.Spends" xml:space="preserve">
+    <value>Spends</value>
+  </data>
+  <data name="Reports.Monthly.Line.TransfersIn" xml:space="preserve">
+    <value>Transfers in</value>
+  </data>
+  <data name="Reports.Monthly.Line.TransfersOut" xml:space="preserve">
+    <value>Transfers out</value>
+  </data>
+  <data name="Reports.Monthly.Line.LoansOpened" xml:space="preserve">
+    <value>Loans opened</value>
+  </data>
+  <data name="Reports.Monthly.Line.LoansOpenedToOutside" xml:space="preserve">
+    <value>of which to the outside</value>
+  </data>
+  <data name="Reports.Monthly.Line.LoansRepaid" xml:space="preserve">
+    <value>Loans repaid</value>
+  </data>
+  <data name="Reports.Monthly.Line.LoansRepaidFromOutside" xml:space="preserve">
+    <value>of which from the outside</value>
+  </data>
+  <data name="Reports.Monthly.Line.OpeningBalances" xml:space="preserve">
+    <value>Opening balances</value>
+  </data>
+  <data name="Reports.Monthly.Line.AdjustmentsUp" xml:space="preserve">
+    <value>Adjustments up</value>
+  </data>
+  <data name="Reports.Monthly.Line.AdjustmentsDown" xml:space="preserve">
+    <value>Adjustments down</value>
+  </data>
+  <data name="Reports.Monthly.Plans" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Column.Plan" xml:space="preserve">
+    <value>Plan</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Column.Accrued" xml:space="preserve">
+    <value>Accrued</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Column.Contributed" xml:space="preserve">
+    <value>Contributed</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Column.Waived" xml:space="preserve">
+    <value>Waived</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Column.Carried" xml:space="preserve">
+    <value>Carried over</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Column.Status" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Reports.Monthly.Plans.Waived" xml:space="preserve">
+    <value>Waived shortfalls in the month: {0}</value>
+  </data>
+  <data name="Reports.Monthly.Empty.Title" xml:space="preserve">
+    <value>Nothing to report for {0}</value>
+  </data>
+  <data name="Reports.Monthly.Empty.Text" xml:space="preserve">
+    <value>No bucket held money in this month and no entry moved any. The report shows each currency's net worth and what moved in the month.</value>
+  </data>
+  <data name="Reports.Monthly.Empty.ShowCurrent" xml:space="preserve">
+    <value>Show {0}</value>
+  </data>
+  <data name="Reports.Monthly.Empty.AddEntry" xml:space="preserve">
+    <value>Add an entry</value>
+  </data>
+  <data name="Reports.Monthly.Export" xml:space="preserve">
+    <value>Export CSV</value>
+  </data>
+  <data name="Reports.Monthly.ExportNamed" xml:space="preserve">
+    <value>Export CSV for {0}</value>
+  </data>
+  <data name="Reports.Csv.Column.Month" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="Reports.Csv.Column.Currency" xml:space="preserve">
+    <value>Currency</value>
+  </data>
+  <data name="Reports.Csv.Column.Item" xml:space="preserve">
+    <value>Item</value>
+  </data>
+  <data name="Reports.Csv.Column.Bucket" xml:space="preserve">
+    <value>Bucket</value>
+  </data>
+  <data name="Reports.Csv.Column.Day" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="Reports.Csv.Column.Amount" xml:space="preserve">
+    <value>Amount</value>
+  </data>
+  <data name="Reports.Csv.Column.AmountCurrency" xml:space="preserve">
+    <value>Amount currency</value>
+  </data>
+  <data name="Reports.Csv.Column.RateDate" xml:space="preserve">
+    <value>Rate date</value>
+  </data>
+  <data name="Reports.Csv.Column.Note" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorthStart" xml:space="preserve">
+    <value>Net worth at the start</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorthEnd" xml:space="preserve">
+    <value>Net worth at the end</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorthChange" xml:space="preserve">
+    <value>Change in net worth</value>
+  </data>
+  <data name="Reports.Csv.Item.Income" xml:space="preserve">
+    <value>Income (deposits)</value>
+  </data>
+  <data name="Reports.Csv.Item.OpeningBalances" xml:space="preserve">
+    <value>Opening balances</value>
+  </data>
+  <data name="Reports.Csv.Item.Spends" xml:space="preserve">
+    <value>Spends</value>
+  </data>
+  <data name="Reports.Csv.Item.TransfersIn" xml:space="preserve">
+    <value>Transfers in</value>
+  </data>
+  <data name="Reports.Csv.Item.TransfersOut" xml:space="preserve">
+    <value>Transfers out</value>
+  </data>
+  <data name="Reports.Csv.Item.AdjustmentsUp" xml:space="preserve">
+    <value>Adjustments up</value>
+  </data>
+  <data name="Reports.Csv.Item.AdjustmentsDown" xml:space="preserve">
+    <value>Adjustments down</value>
+  </data>
+  <data name="Reports.Csv.Item.LoansOpened" xml:space="preserve">
+    <value>Loans opened</value>
+  </data>
+  <data name="Reports.Csv.Item.LoansOpenedToOutside" xml:space="preserve">
+    <value>Loans opened to the outside</value>
+  </data>
+  <data name="Reports.Csv.Item.LoansRepaid" xml:space="preserve">
+    <value>Loans repaid</value>
+  </data>
+  <data name="Reports.Csv.Item.LoansRepaidFromOutside" xml:space="preserve">
+    <value>Loans repaid from the outside</value>
+  </data>
+  <data name="Reports.Csv.Item.Waived" xml:space="preserve">
+    <value>Waived shortfalls</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorthStartConverted" xml:space="preserve">
+    <value>Net worth at the start, converted</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorthEndConverted" xml:space="preserve">
+    <value>Net worth at the end, converted</value>
+  </data>
+  <data name="Reports.Csv.Item.PlanAccrued" xml:space="preserve">
+    <value>Plan: accrued</value>
+  </data>
+  <data name="Reports.Csv.Item.PlanContributed" xml:space="preserve">
+    <value>Plan: contributed</value>
+  </data>
+  <data name="Reports.Csv.Item.PlanWaived" xml:space="preserve">
+    <value>Plan: waived</value>
+  </data>
+  <data name="Reports.Csv.Item.PlanShortfallCarried" xml:space="preserve">
+    <value>Plan: shortfall carried over</value>
+  </data>
+  <data name="Reports.Csv.Item.TotalStart" xml:space="preserve">
+    <value>Net worth at the start, all currencies converted</value>
+  </data>
+  <data name="Reports.Csv.Item.TotalEnd" xml:space="preserve">
+    <value>Net worth at the end, all currencies converted</value>
+  </data>
+  <data name="Reports.Csv.Item.TotalChange" xml:space="preserve">
+    <value>Change in net worth, all currencies converted</value>
+  </data>
+  <data name="Reports.Csv.Item.KnownOn" xml:space="preserve">
+    <value>As known on</value>
+  </data>
+  <data name="Reports.Csv.Note.RateUnavailable" xml:space="preserve">
+    <value>No exchange rate is known for this day, so this total cannot be given. The figures per currency are complete.</value>
+  </data>
+  <data name="Reports.Csv.Note.ChangeUnavailable" xml:space="preserve">
+    <value>Not available: it is given when both totals are.</value>
+  </data>
 </root>

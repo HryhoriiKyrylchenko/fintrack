@@ -1,0 +1,317 @@
+@page "/reports"
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+@inject ReportsClient Reports
+@inject OwnerSettingsState Settings
+@inject NavigationManager Navigation
+@inject IStringLocalizer<SharedResource> L
+
+@* Reports (plan 2 step 9, C7, C10, C18): one tab per report, the monthly report first. Every figure is the Api's (GetMonthlyReport);
+   MonthlyReportView only words and places them, and the CSV is a rendering of the same report (MonthlyReportCsv), built when it loads.
+   The month is in the address (?month=yyyy-MM), always written there and corrected with a replace, as /reconcile does with its day. *@
+
+<PageTitle>@L["Reports.PageTitle"]</PageTitle>
+
+<MudText Typo="Typo.h5" HtmlTag="h1" Class="mb-1">@L["Reports.Title"]</MudText>
+
+<MudTabs Elevation="0" Rounded="false" TabPanelsClass="pt-4">
+    <MudTabPanel Text="@L["Reports.Tab.Monthly"]">
+        @if (month is not null)
+        {
+            <div class="fintrack-month-bar mb-4">
+                <div class="fintrack-month-bar__month">
+                    <MudIconButton Icon="@Icons.Material.Outlined.ChevronLeft" aria-label="@L["Reports.Monthly.Previous"]" Disabled="@(!month.HasPrevious)" OnClick="Previous" />
+                    <div class="fintrack-month-bar__picker">
+                        <MonthField Label="@L["Reports.Monthly.Month"]" Value="month.Month" ValueChanged="MonthPicked" Max="month.Current" />
+                    </div>
+                    <MudIconButton Icon="@Icons.Material.Outlined.ChevronRight" aria-label="@L["Reports.Monthly.Next"]" Disabled="@(!month.HasNext)" OnClick="Next" />
+                </div>
+                <MudSpacer />
+                @if (view is { IsEmpty: false } loaded && csvHref is not null)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@csvHref" download="@csvFileName" StartIcon="@Icons.Material.Outlined.Download"
+                               aria-label="@loaded.ExportName(L, Culture)" Class="fintrack-touch-target">
+                        @L["Reports.Monthly.Export"]
+                    </MudButton>
+                }
+            </div>
+        }
+
+        @if (loadError is not null)
+        {
+            <ErrorAlert Error="loadError" Class="mb-4" />
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+        }
+        else if (view is null)
+        {
+            <CardSkeletons Count="1" />
+            <div class="mt-4">
+                <CardSkeletons Count="2" />
+            </div>
+        }
+        else if (view.IsEmpty)
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.Assessment" Title="@view.EmptyTitle(L, Culture)" Text="@L["Reports.Monthly.Empty.Text"]">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@view.EmptyActionHref"
+                           StartIcon="@(view.IsCurrentMonth ? Icons.Material.Outlined.Add : Icons.Material.Outlined.Today)">
+                    @view.EmptyActionText(L, Culture)
+                </MudButton>
+            </EmptyState>
+        }
+        else
+        {
+            var start = view.Start(L, Culture);
+            var end = view.End(L, Culture);
+            var change = view.Change(L);
+
+            <MudText Typo="Typo.h6" HtmlTag="h2">@view.Heading(L, Culture)</MudText>
+            @foreach (var caption in view.Captions(L, Culture))
+            {
+                <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@caption</MudText>
+            }
+
+            <MudCard Elevation="0" Outlined="true" Class="mt-4 mb-4">
+                <MudCardContent>
+                    <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-2">@view.SummaryTitle(L)</MudText>
+                    <MudGrid Spacing="2">
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@view.StartLabel(L, Culture)</MudText>
+                            @PointFigure(start)
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@view.EndLabel(L, Culture)</MudText>
+                            @PointFigure(end)
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Reports.Monthly.Change"]</MudText>
+                            @if (change.Amount is { } changeAmount)
+                            {
+                                <p><Amount Value="changeAmount" Sign="MoneySign.Always" Class="fintrack-card-figure" /></p>
+                            }
+                            @if (change.Note is { } changeNote)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@changeNote</MudText>
+                            }
+                        </MudItem>
+                    </MudGrid>
+                </MudCardContent>
+            </MudCard>
+
+            <MudStack Spacing="4">
+                @foreach (var section in view.Sections)
+                {
+                    var figures = section.Section;
+                    <MudCard Elevation="0" Outlined="true">
+                        <MudCardContent>
+                            <MudText Typo="Typo.h6" HtmlTag="h3" Class="mb-2">@section.Currency.Code</MudText>
+                            <dl class="fintrack-summary">
+                                <dt>@view.StartLabel(L, Culture)</dt>
+                                <dd>
+                                    <Amount Value="figures.NetWorthStart" Class="fintrack-card-figure" />
+                                    @if (section.StartConversionText(L, Culture) is { } startConverted)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@startConverted</MudText>
+                                    }
+                                </dd>
+                                <dt>@view.EndLabel(L, Culture)</dt>
+                                <dd>
+                                    <Amount Value="figures.NetWorthEnd" Class="fintrack-card-figure" />
+                                    @if (section.EndConversionText(L, Culture) is { } endConverted)
+                                    {
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@endConverted</MudText>
+                                    }
+                                </dd>
+                                <dt>@L["Reports.Monthly.Change"]</dt>
+                                <dd>
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                        @if (section.ChangeIcon is { } changeIcon)
+                                        {
+                                            <MudIcon Icon="@changeIcon" Color="section.ChangeColor" Size="Size.Small" aria-hidden="true" />
+                                        }
+                                        <MudText Color="section.ChangeColor" HtmlTag="span">
+                                            <Amount Value="figures.NetWorthChange" Sign="MoneySign.Always" Class="fintrack-card-figure" />
+                                        </MudText>
+                                    </MudStack>
+                                </dd>
+                            </dl>
+
+                            <MudGrid Spacing="3" Class="mt-2">
+                                @foreach (var group in section.Groups)
+                                {
+                                    <MudItem xs="12" md="6">
+                                        <MudText Typo="Typo.subtitle2" HtmlTag="h4" Class="mb-1">@L[group.TitleKey]</MudText>
+                                        <dl class="fintrack-report-lines">
+                                            @foreach (var line in group.Lines)
+                                            {
+                                                <dt class="@(line.IsPart ? "fintrack-report-part" : null)">@L[line.LabelKey]</dt>
+                                                <dd><Amount Value="line.Amount" /></dd>
+                                            }
+                                        </dl>
+                                    </MudItem>
+                                }
+                            </MudGrid>
+
+                            @if (section.Plans.Count > 0)
+                            {
+                                <MudText Typo="Typo.subtitle2" HtmlTag="h4" Class="mt-6 mb-1">@L["Reports.Monthly.Plans"]</MudText>
+                                <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                                    <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">@L["Reports.Monthly.Plans.Column.Plan"]</th>
+                                                <th scope="col" class="fintrack-amount-column">@L["Reports.Monthly.Plans.Column.Accrued"]</th>
+                                                <th scope="col" class="fintrack-amount-column">@L["Reports.Monthly.Plans.Column.Contributed"]</th>
+                                                <th scope="col" class="fintrack-amount-column">@L["Reports.Monthly.Plans.Column.Waived"]</th>
+                                                <th scope="col" class="fintrack-amount-column">@L["Reports.Monthly.Plans.Column.Carried"]</th>
+                                                <th scope="col">@L["Reports.Monthly.Plans.Column.Status"]</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var plan in section.Plans)
+                                            {
+                                                <tr>
+                                                    <td><MudLink Href="@plan.Href">@plan.Name</MudLink></td>
+                                                    <td class="fintrack-amount-column"><Amount Value="plan.Plan.Accrued" /></td>
+                                                    <td class="fintrack-amount-column"><Amount Value="plan.Plan.Contributed" /></td>
+                                                    <td class="fintrack-amount-column"><Amount Value="plan.Plan.Waived" /></td>
+                                                    <td class="fintrack-amount-column"><Amount Value="plan.Plan.ShortfallCarried" /></td>
+                                                    <td>@PauseLabel(plan)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </MudSimpleTable>
+                                </MudHidden>
+                                <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                                    @foreach (var plan in section.Plans)
+                                    {
+                                        <div class="fintrack-period-card">
+                                            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mb-1">
+                                                <MudLink Href="@plan.Href">@plan.Name</MudLink>
+                                                @PauseLabel(plan)
+                                            </MudStack>
+                                            <dl class="fintrack-report-lines">
+                                                <dt>@L["Reports.Monthly.Plans.Column.Accrued"]</dt>
+                                                <dd><Amount Value="plan.Plan.Accrued" /></dd>
+                                                <dt>@L["Reports.Monthly.Plans.Column.Contributed"]</dt>
+                                                <dd><Amount Value="plan.Plan.Contributed" /></dd>
+                                                <dt>@L["Reports.Monthly.Plans.Column.Waived"]</dt>
+                                                <dd><Amount Value="plan.Plan.Waived" /></dd>
+                                                <dt>@L["Reports.Monthly.Plans.Column.Carried"]</dt>
+                                                <dd><Amount Value="plan.Plan.ShortfallCarried" /></dd>
+                                            </dl>
+                                        </div>
+                                    }
+                                </MudHidden>
+                                <MudText Typo="Typo.body2" HtmlTag="p" Class="mt-2 fintrack-figures">@section.WaivedText(L, Culture)</MudText>
+                            }
+                        </MudCardContent>
+                    </MudCard>
+                }
+            </MudStack>
+        }
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private ReportMonth? month;
+    private MonthlyReportView? view;
+    private ErrorInfo? loadError;
+    private string? csvHref;
+    private string? csvFileName;
+
+    /// <summary>The month to report, from <c>?month=yyyy-MM</c>; the current month when absent, unreadable or later than it.</summary>
+    [SupplyParameterFromQuery(Name = "month")]
+    public string? MonthQuery { get; set; }
+
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        var asked = ReportMonth.FromAddress(MonthQuery, today);
+
+        // The address always names the month shown (a bare link, an unreadable or a future month get the current one), also when
+        // the month is already shown (Reports chosen in the navigation while the current month is open).
+        if (asked.AddressNeedsCorrection(MonthQuery))
+        {
+            Navigation.NavigateTo(ReportsLinks.Monthly(asked.Month), replace: true);
+        }
+
+        // A change this page made to the address itself (it already shows that month) reads nothing again.
+        if (asked == month)
+        {
+            return;
+        }
+
+        month = asked;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        view = null;
+        loadError = null;
+        csvHref = null;
+        csvFileName = null;
+
+        var asked = month!.Month;
+        var answer = await Reports.GetMonthlyAsync(asked, CancellationToken.None);
+
+        // Another month was chosen while this one loaded: its own load shows it.
+        if (month.Month != asked)
+        {
+            return;
+        }
+
+        if (answer.Value is not { } report)
+        {
+            loadError = ErrorInfo.From(answer);
+            return;
+        }
+
+        view = new MonthlyReportView(report);
+        if (!view.IsEmpty)
+        {
+            csvFileName = MonthlyReportCsv.FileName(report);
+            csvHref = MonthlyReportCsv.DataUrl(report, L, Culture);
+        }
+    }
+
+    private void Previous() => Navigation.NavigateTo(month!.PreviousAddress, replace: true);
+
+    private void Next() => Navigation.NavigateTo(month!.NextAddress, replace: true);
+
+    private void MonthPicked(YearMonth? picked)
+    {
+        if (picked is { } value)
+        {
+            Navigation.NavigateTo(ReportsLinks.Monthly(month!.Pick(value)), replace: true);
+        }
+    }
+
+    private RenderFragment PointFigure(ReportPoint point) => @<text>
+        @if (point.Amount is { } amount)
+        {
+            <p><Amount Value="amount" Class="fintrack-card-figure" /></p>
+        }
+        else
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                <MudIcon Icon="@Icons.Material.Outlined.WarningAmber" Color="Color.Warning" Size="Size.Small" aria-hidden="true" />
+                <MudText Typo="Typo.body1" HtmlTag="span" Class="fintrack-strong">@L["Reports.Monthly.NotAvailable"]</MudText>
+            </MudStack>
+        }
+        @if (point.Note is { } note)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@note</MudText>
+        }
+    </text>;
+
+    private RenderFragment PauseLabel(MonthlyPlanRow plan) => @<text>
+        @if (plan.PauseLabelKey is { } key)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@plan.PauseIcon">@L[key]</MudChip>
+        }
+    </text>;
+}
