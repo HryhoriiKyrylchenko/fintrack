@@ -270,6 +270,46 @@ public sealed class PlanStorageTests(BudgetFixture fixture)
     }
 
     [Fact]
+    public async Task PlansPausedAndChangedInBulk_StoreTheirGroup_InTheExistingElement_AndNothingElseChanges()
+    {
+        var owner = BudgetFixture.NewOwner();
+        var group = Guid.CreateVersion7();
+        var plan = PlanId.From(Guid.CreateVersion7());
+        var info = new EntryInfo("Quiet month", ["pause"], EntrySource.Manual, group);
+        var paused = PlanPaused.Create(NewId(), owner, plan, new YearMonth(2026, 2), new YearMonth(2026, 2), PauseMode.Skip, Day, Day, info, FakeClock.DefaultStart).Value;
+        var changed = PlanPauseChanged.Create(NewId(), owner, paused.PauseId, new YearMonth(2026, 2), new YearMonth(2026, 3), PauseMode.Shift, Day, Day,
+            new EntryInfo(null, [], EntrySource.Manual, group), FakeClock.DefaultStart.AddMilliseconds(1)).Value;
+        await AppendAsync(owner, paused, changed);
+
+        var rawPaused = await RawAsync(paused.Id);
+        rawPaused.ShouldBe(new BsonDocument
+        {
+            { "_id", Uuid(paused.Id) },
+            { "type", "PlanPaused" },
+            { "ownerId", Uuid(owner.Value) },
+            { "schemaVersion", 1 },
+            { "recordedAt", new BsonDateTime(FakeClock.DefaultStart.UtcDateTime) },
+            { "occurredOn", "2026-01-15" },
+            { "note", "Quiet month" },
+            { "tags", new BsonArray { "pause" } },
+            { "groupId", Uuid(group) },
+            { "source", "Manual" },
+            { "planId", Uuid(plan.Value) },
+            { "from", "2026-02" },
+            { "to", "2026-02" },
+            { "mode", "Skip" },
+        });
+        rawPaused.Names.ShouldBe(["_id", "type", "ownerId", "schemaVersion", "recordedAt", "occurredOn", "note", "tags", "groupId", "source", "planId", "from", "to", "mode"]);
+        (await RawAsync(changed.Id)).Names.ShouldBe(["_id", "type", "ownerId", "schemaVersion", "recordedAt", "occurredOn", "tags", "groupId", "source", "pauseId", "from", "to", "mode"]);
+
+        var read = await ReadAsync(owner);
+        read.OfType<PlanPaused>().ShouldHaveSingleItem().GroupId.ShouldBe(group);
+        read.OfType<PlanPauseChanged>().ShouldHaveSingleItem().GroupId.ShouldBe(group);
+        read.OfType<PlanPaused>().Single().HasSameContent(paused).ShouldBeTrue();
+        read.OfType<PlanPauseChanged>().Single().HasSameContent(changed).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ShortfallWaived_HasThePinnedShape_WithItsReason()
     {
         var owner = BudgetFixture.NewOwner();

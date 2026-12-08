@@ -2,9 +2,7 @@ using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
-using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Ledger;
-using FinTrack.Shared.Kernel.Results;
 using FinTrack.Shared.Kernel.Time;
 using FluentResults;
 using FluentValidation;
@@ -74,24 +72,8 @@ public sealed class PausePlanHandler(JournalWriter writer) : ICommandHandler<Pau
                     .Map(paused => (JournalEntry)paused);
 
                 var pause = new PlanPause(PauseId.From(context.EntryId.Value), command.From, command.To, mode);
-                return Result.Ok(new JournalDraft(entry, Rules(PlanRules.FindChangeable(planId, context.State, context.Balances), pause, context.Balances)));
+                return Result.Ok(new JournalDraft(entry, PlanRules.CheckNewPause(planId, context.State, context.Balances, pause)));
             },
             cancellationToken);
-    }
-
-    // The plan, its bucket active, not ended, and no other pause of it sharing a month.
-    private static Result Rules(Result<Plan> found, PlanPause pause, BudgetState state)
-    {
-        if (found.IsFailed)
-        {
-            return found.ToResult();
-        }
-
-        if (state.StandingOf(found.Value).Status == PlanStatus.Ended)
-        {
-            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.PlanEnded));
-        }
-
-        return PlanRules.CheckOverlap(found.Value, pause);
     }
 }

@@ -72,6 +72,8 @@ public static class BudgetServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SetPlanEnd>, SetPlanEndValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<PausePlan>, PausePlanValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ChangePlanPause>, ChangePlanPauseValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<PausePlans>, PausePlansValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ChangePlanPauses>, ChangePlanPausesValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<WaiveShortfall>, WaiveShortfallValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<GetJournal>, GetJournalValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<PreviewAllocation>, PreviewAllocationValidator>());

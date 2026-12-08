@@ -153,6 +153,74 @@ public sealed class PlanTests(BudgetFixture fixture)
         (await StandingAsync(owner, plan)).EffectiveEnd.ShouldBe(new YearMonth(2026, 5));
     }
 
+    [Fact]
+    public async Task ABulkPauseAndItsResume_ReplayFromTheStore_InOneGroup_AndTheirRefusalsAndRepeatsWriteNothing()
+    {
+        var owner = await NewOwnerAsync();
+        var holiday = await CreateBucketAsync(owner, "Holiday");
+        var car = await CreateBucketAsync(owner, "Car");
+        var holidayPlan = Guid.CreateVersion7();
+        var carPlan = Guid.CreateVersion7();
+        (await SendAsync<CreatePlanHandler, CreatePlan>(owner, new CreatePlan(holidayPlan, holiday, Pln(100m), new YearMonth(2025, 11), null, Today.AddDays(-60), null, []))).IsSuccess.ShouldBeTrue();
+        (await SendAsync<CreatePlanHandler, CreatePlan>(owner, new CreatePlan(carPlan, car, Pln(500m), new YearMonth(2025, 11), null, Today.AddDays(-60), null, []))).IsSuccess.ShouldBeTrue();
+        var january = new YearMonth(2026, 1);
+        var group = Guid.CreateVersion7();
+        var holidayPause = Guid.CreateVersion7();
+        var carPause = Guid.CreateVersion7();
+        var pauses = new PausePlans(
+            group, january, january, Contracts.V1.Plans.PauseMode.Skip, Today, [new(holidayPlan, holidayPause), new(carPlan, carPause)], "Quiet month", []);
+
+        // From December, which has passed: refused naming the month and the first plan; nothing is written.
+        var before = await StateAsync(owner);
+        var refused = await SendAsync<PausePlansHandler, PausePlans>(
+            owner, pauses with { From = new YearMonth(2025, 12), Lines = [.. pauses.Lines.Select(line => line with { PauseId = Guid.CreateVersion7() })], GroupId = Guid.CreateVersion7() });
+        var error = refused.ShouldFailWith(BudgetErrorCodes.PlanPastPeriodChanged, ErrorKind.BusinessRule);
+        error.Parameters["month"].ShouldBe("2025-12");
+        error.Parameters["planId"].ShouldBe(holidayPlan.ToString("D"));
+        (await StateAsync(owner)).Version.ShouldBe(before.Version);
+
+        // January only: two entries in one group, in one commit.
+        (await SendAsync<PausePlansHandler, PausePlans>(owner, pauses)).IsSuccess.ShouldBeTrue();
+        var written = await StateAsync(owner);
+        written.Version.ShouldBe(before.Version + 1);
+        written.FindGroup(group).Select(entry => entry.Id).ShouldBe([holidayPause, carPause], ignoreOrder: true);
+        foreach (var plan in new[] { holidayPlan, carPlan })
+        {
+            var state = written.StateAsOf(Today);
+            state.StandingOf(state.FindPlan(PlanId.From(plan))!).Status.ShouldBe(PlanStatus.Paused);
+        }
+
+        // The whole group again: nothing written. A part of it, and the same pause under another group: id_reused.
+        (await SendAsync<PausePlansHandler, PausePlans>(owner, pauses)).IsSuccess.ShouldBeTrue();
+        (await SendAsync<PausePlansHandler, PausePlans>(owner, pauses with { Lines = [pauses.Lines[0]] })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
+        (await SendAsync<PausePlansHandler, PausePlans>(owner, pauses with { GroupId = Guid.CreateVersion7() })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
+        (await StateAsync(owner)).Version.ShouldBe(written.Version);
+
+        // Resumed in bulk: the pauses end in January (they were open for the month), and one is changed alone afterwards.
+        var resumeGroup = Guid.CreateVersion7();
+        var resume = new ChangePlanPauses(
+            resumeGroup, Today,
+            [new(Guid.CreateVersion7(), holidayPlan, holidayPause, january, Contracts.V1.Plans.PauseMode.Shift, january), new(Guid.CreateVersion7(), carPlan, carPause, january, Contracts.V1.Plans.PauseMode.Shift, january)],
+            null, []);
+        (await SendAsync<ChangePlanPausesHandler, ChangePlanPauses>(owner, resume)).IsSuccess.ShouldBeTrue();
+        (await SendAsync<ChangePlanPausesHandler, ChangePlanPauses>(owner, resume)).IsSuccess.ShouldBeTrue();
+        (await SendAsync<ChangePlanPauseHandler, ChangePlanPause>(owner, new ChangePlanPause(
+            Guid.CreateVersion7(), carPlan, carPause, january, new YearMonth(2026, 2), Contracts.V1.Plans.PauseMode.Skip, Today, null, []))).IsSuccess.ShouldBeTrue();
+
+        var final = await StateAsync(owner);
+        final.FindGroup(resumeGroup).Count.ShouldBe(2);
+        var replayed = final.StateAsOf(Today);
+        replayed.FindPlan(PlanId.From(holidayPlan))!.Pauses.ShouldHaveSingleItem().ShouldBe(new PlanPause(PauseId.From(holidayPause), january, january, PauseMode.Shift));
+        replayed.FindPlan(PlanId.From(carPlan))!.Pauses.ShouldHaveSingleItem().ShouldBe(new PlanPause(PauseId.From(carPause), january, new YearMonth(2026, 2), PauseMode.Skip));
+
+        // Another owner can neither pause nor change them.
+        var other = await NewOwnerAsync();
+        (await SendAsync<PausePlansHandler, PausePlans>(other, pauses with { GroupId = Guid.CreateVersion7(), Lines = [new(holidayPlan, Guid.CreateVersion7())] }))
+            .ShouldFailWith(BudgetErrorCodes.PlanNotFound, ErrorKind.NotFound).Parameters["planId"].ShouldBe(holidayPlan.ToString("D"));
+        (await SendAsync<ChangePlanPausesHandler, ChangePlanPauses>(other, resume with { GroupId = Guid.CreateVersion7(), Lines = [resume.Lines[0] with { Id = Guid.CreateVersion7() }] }))
+            .ShouldFailWith(BudgetErrorCodes.PlanNotFound, ErrorKind.NotFound);
+    }
+
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
 
     private async Task<OwnerId> NewOwnerAsync()

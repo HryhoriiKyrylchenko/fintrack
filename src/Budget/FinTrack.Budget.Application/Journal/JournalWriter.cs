@@ -37,6 +37,15 @@ namespace FinTrack.Budget.Application.Journal;
 /// so a deposit written with a limit raise is judged only by its <c>LimitChanged</c>.
 /// </para>
 /// <para>
+/// When invariant 6 refuses and the draft gives each entry its own parameters (<see cref="JournalDraft.EntryParameters"/>, plan 2 C12: a
+/// bulk pause names a plan), the definition entries with the same parameters (a plan's lines) are replayed together (the old journal,
+/// the command's money entries and that group's entries, against the same baseline), the groups in the order of their first entry.
+/// The first group that changes a past month is reported with its own month and its parameters; when none does,
+/// the combined month with the first entry's parameters. The extra replays run only on a refusal, and a command
+/// that gives no parameters gets the month alone, as before. Such a command's entries' own refusals are listed once each, whichever
+/// line they came from.
+/// </para>
+/// <para>
 /// A repeat: when any of the command's entry IDs exists, or its group ID is already stored, the command writes
 /// nothing if every entry exists with the same content (group included) and the stored group holds exactly these
 /// entries; otherwise it fails with <see cref="BudgetErrorCodes.EntryIdReused"/>. So a changed entry, a part of a
@@ -95,8 +104,10 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
             return drafted.ToResult();
         }
 
-        var (entries, rules) = drafted.Value;
-        CheckDraft(entries, entryIds, groupId);
+        var entries = drafted.Value.Entries;
+        var rules = drafted.Value.Rules;
+        var entryParameters = drafted.Value.EntryParameters;
+        CheckDraft(entries, entryParameters, entryIds, groupId);
 
         if (IsRepeatCandidate(state, entryIds, groupId))
         {
@@ -105,7 +116,7 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
                 : Result.Fail(AppError.Conflict(BudgetErrorCodes.EntryIdReused));
         }
 
-        var checks = rules.Bind(() => Result.Merge([.. entries.Select(entry => entry.ToResult())]));
+        var checks = rules.Bind(() => OwnRules(entries, distinct: entryParameters is not null));
         if (checks.IsFailed)
         {
             return checks;
@@ -147,13 +158,65 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
                 : BudgetState.Replay([.. state.Buckets, .. context.NewBuckets], [.. state.Journal, .. money], context.Today);
             if (baseline.FirstPastPeriodChange(replayed) is { } month)
             {
-                return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.PlanPastPeriodChanged, ("month", month.ToString())));
+                return Result.Fail(entryParameters is null
+                    ? AppError.BusinessRule(BudgetErrorCodes.PlanPastPeriodChanged, ("month", month.ToString()))
+                    : NamedPastPeriodChange(state, context, written, money, baseline, month, entryParameters));
             }
         }
 
         var commit = new LedgerCommit(BudgetLedger.Name, state.Version, appends: written, saves: [.. context.NewBuckets]);
         return (await ledger.CommitAsync(commit, cancellationToken).ConfigureAwait(false)).ToResult();
     }
+
+    // The entries' own rules, every broken one, the first entry's first. A command that gives its entries parameters (a bulk pause) has
+    // lines that share their months and date, so the same refusal would be listed once per line: each error is listed once.
+    private static Result OwnRules(IReadOnlyList<Result<JournalEntry>> entries, bool distinct)
+    {
+        var merged = Result.Merge([.. entries.Select(entry => entry.ToResult())]);
+        return distinct && merged.IsFailed
+            ? Result.Fail(merged.Errors.DistinctBy(ErrorKey))
+            : merged;
+    }
+
+    private static string ErrorKey(IError error) =>
+        error is AppError appError
+            ? $"{appError.Code}|{appError.Kind}|{string.Join(';', appError.Parameters.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"))}"
+            : error.Message;
+
+    // Invariant 6 refused a command whose draft gives its entries parameters (a bulk command naming the plan). The definition entries
+    // with the same parameters (a plan's lines) are replayed together, the groups in the order of their first entry, each with the
+    // command's money entries and against the same baseline. The first group that changes a past month is named, with its own month
+    // and its parameters; when none does, the combined month is named with the first entry's parameters.
+    private static AppError NamedPastPeriodChange(
+        BudgetSnapshot state,
+        JournalWriteContext context,
+        IReadOnlyList<JournalEntry> written,
+        IReadOnlyList<JournalEntry> money,
+        BudgetState baseline,
+        YearMonth combined,
+        IReadOnlyList<IReadOnlyList<(string Name, object Value)>?> entryParameters)
+    {
+        var groups = Enumerable.Range(0, written.Count)
+            .Where(index => !money.Contains(written[index]))
+            .GroupBy(index => entryParameters[index] is { } named
+                ? string.Join(';', named.Select(pair => $"{pair.Name}={pair.Value}"))
+                : $"#{index}")
+            .ToList();
+        foreach (var group in groups)
+        {
+            var together = BudgetState.Replay(
+                [.. state.Buckets, .. context.NewBuckets], [.. state.Journal, .. money, .. group.Select(index => written[index])], context.Today);
+            if (baseline.FirstPastPeriodChange(together) is { } own)
+            {
+                return PastPeriodChanged(own, entryParameters[group.First()]);
+            }
+        }
+
+        return PastPeriodChanged(combined, entryParameters[0]);
+    }
+
+    private static AppError PastPeriodChanged(YearMonth month, IReadOnlyList<(string Name, object Value)>? parameters) =>
+        AppError.BusinessRule(BudgetErrorCodes.PlanPastPeriodChanged, [("month", month.ToString()), .. parameters ?? []]);
 
     private static void CheckShape(IReadOnlyList<Guid> entryIds, Guid? groupId)
     {
@@ -174,13 +237,22 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
     }
 
     // Every built entry has the ID at its position and the command's group: anything else is a bug in the command's draft.
-    private static void CheckDraft(IReadOnlyList<Result<JournalEntry>> entries, IReadOnlyList<Guid> entryIds, Guid? groupId)
+    private static void CheckDraft(
+        IReadOnlyList<Result<JournalEntry>> entries,
+        IReadOnlyList<IReadOnlyList<(string Name, object Value)>?>? entryParameters,
+        IReadOnlyList<Guid> entryIds,
+        Guid? groupId)
     {
         var matches = entries.Count == entryIds.Count
             && entries.Select((entry, index) => entry.IsFailed || (entry.Value.Id == entryIds[index] && entry.Value.GroupId == groupId)).All(match => match);
         if (!matches)
         {
             throw new InvalidOperationException("The draft's entries must have the command's entry IDs, in order, and its group.");
+        }
+
+        if (entryParameters is not null && entryParameters.Count != entries.Count)
+        {
+            throw new InvalidOperationException("The draft's entry parameters must be one list per entry, in order.");
         }
     }
 
@@ -289,7 +361,18 @@ public sealed class JournalWriteContext
 /// <summary>A command's draft: the entries it would write (or why each cannot be built) and its rules about the buckets.</summary>
 /// <param name="Entries">One per entry ID of the command, in order: the built entry, or the entry's own rule failures.</param>
 /// <param name="Rules">The bucket rules (archived, currency, the type's own rule).</param>
-public sealed record JournalDraft(IReadOnlyList<Result<JournalEntry>> Entries, Result Rules)
+/// <param name="EntryParameters">
+/// <c>null</c> for most commands. A command that writes definition entries for several plans gives, one list per entry in order (a list
+/// may be <c>null</c>), the error parameters that name the entry (for example <c>planId</c>). When invariant 6 refuses such a command,
+/// <see cref="JournalWriter"/> replays the entries with the same parameters together (a plan's lines), the groups in the order of their
+/// first entry, and reports the first group that changes a past month with its month and its parameters; when none does, the combined
+/// month with the first entry's parameters. Without them the answer is
+/// the month only. With them, the entries' own refusals are listed once each (lines of a bulk command share their months and date).
+/// </param>
+public sealed record JournalDraft(
+    IReadOnlyList<Result<JournalEntry>> Entries,
+    Result Rules,
+    IReadOnlyList<IReadOnlyList<(string Name, object Value)>?>? EntryParameters = null)
 {
     /// <summary>The draft of a command that writes one entry.</summary>
     /// <param name="entry">The built entry, or its own rule failures.</param>

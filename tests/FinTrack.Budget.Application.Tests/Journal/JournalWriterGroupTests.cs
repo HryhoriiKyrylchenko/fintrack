@@ -228,6 +228,15 @@ public class JournalWriterGroupTests
     }
 
     [Fact]
+    public async Task DraftWithAnEntryParametersListPerEntryOtherThanTheEntries_Throws()
+    {
+        Line[] lines = [Deposit(1, cushion, 10m), Deposit(2, holiday, 5m)];
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Writer().WriteAsync(
+            [.. lines.Select(line => line.Id)], group, context => Draft(context, lines).Map(draft => draft with { EntryParameters = [[("planId", "x")]] }), Cancellation).AsTask());
+    }
+
+    [Fact]
     public async Task DraftWhoseSecondEntryDoesNotMatchItsId_Throws()
     {
         Line[] lines = [Deposit(1, cushion, 10m), Deposit(2, holiday, 5m)];
