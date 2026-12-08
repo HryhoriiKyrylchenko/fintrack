@@ -319,6 +319,9 @@
   <data name="Error.reconciliation.no_accounts" xml:space="preserve">
     <value>There is no account in this currency.</value>
   </data>
+  <data name="Error.report.month_in_future" xml:space="preserve">
+    <value>A report cannot be for a month that has not started yet. Choose this month or an earlier one.</value>
+  </data>
   <data name="Error.fx.rate_unavailable" xml:space="preserve">
     <value>No exchange rate is available yet, so the total in your reporting currency cannot be shown. It appears once the app can reach the rate service.</value>
   </data>

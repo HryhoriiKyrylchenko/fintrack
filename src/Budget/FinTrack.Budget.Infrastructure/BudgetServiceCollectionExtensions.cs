@@ -5,9 +5,11 @@ using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Loans;
 using FinTrack.Budget.Application.Plans;
+using FinTrack.Budget.Application.Reports;
 using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Contracts.V1.Allocations;
 using FinTrack.Budget.Contracts.V1.Journal;
+using FinTrack.Budget.Contracts.V1.Reports;
 using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
@@ -77,6 +79,7 @@ public static class BudgetServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateAccount>, CreateAccountValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RenameAccount>, RenameAccountValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RecordAccountBalances>, RecordAccountBalancesValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<GetMonthlyReport>, GetMonthlyReportValidator>());
 
         return services;
     }

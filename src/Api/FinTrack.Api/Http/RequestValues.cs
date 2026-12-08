@@ -1,5 +1,6 @@
 using System.Globalization;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FluentResults;
 using Microsoft.AspNetCore.Http;
 
@@ -60,6 +61,10 @@ public static class RequestValues
     public static Result<DateOnly?> QueryDate(HttpRequest request, string name) =>
         Optional<DateOnly>(request, name, (string text, out DateOnly value) =>
             DateOnly.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out value));
+
+    /// <summary>An optional month query parameter as <c>yyyy-MM</c> (<see cref="YearMonth.TryParse"/>, strict); absent is <c>null</c>.</summary>
+    public static Result<YearMonth?> QueryMonth(HttpRequest request, string name) =>
+        Optional<YearMonth>(request, name, (string text, out YearMonth value) => YearMonth.TryParse(text, out value));
 
     /// <summary>
     /// An optional whole-number query parameter in its one canonical spelling (no sign but <c>-</c>, no
