@@ -33,7 +33,7 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// The model test of plan 1a step 10: random sequences of every Budget command (buckets in three
 /// currencies, opening balances, deposits, spends, adjustments up and down (plan 1b step 4), borrows and repayments (step 5), transfers
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
-/// (step 9), pauses, their changes and waivers (step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
+/// (step 9), pauses, their changes and waivers (step 10), bulk pauses and their changes in one group (plan 2 step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
 /// loans (step 12), allocations of new money and from a bucket with their raises (step 17), reversals, archiving,
 /// unarchiving (plan 1b step 2), renaming, accounts with their renames, archiving and recorded balances (plan 2 step 3), backdating,
 /// and repeats of earlier commands) run through
@@ -75,6 +75,8 @@ public class BudgetModelTests
         SetPlanEnd,
         PausePlan,
         ChangePlanPause,
+        PausePlans,
+        ChangePlanPauses,
         WaiveShortfall,
         SetBucketLimit,
         RaiseLimitDeposit,
@@ -117,6 +119,7 @@ public class BudgetModelTests
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
         (3, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause), Gen.Const(Kind.WaiveShortfall))),
+        (2, Gen.OneOf(Gen.Const(Kind.PausePlans), Gen.Const(Kind.ChangePlanPauses))),
         (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))),
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
@@ -261,7 +264,7 @@ public class BudgetModelTests
         // money entries (a raise's deposit) are part of the baseline.
         private void CheckPastMonthsUnchanged(object command, List<JournalEntry> journalBefore, List<JournalEntry> written)
         {
-            var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan
+            var isDefinitionChange = command is CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or PausePlans or ChangePlanPauses or WaiveShortfall or SetBucketLimit or SetRepaymentPlan
                 || command is AddDeposit { RaiseLimit: not null }
                 || (command is AllocatePayment allocation && allocation.Lines.Any(line => line.RaiseLimit is not null))
                 || (command is ReverseEntry reverse && journalBefore.Exists(entry => entry.Id == reverse.ReversedEntryId && entry is IDefinitionEntry));
@@ -1299,6 +1302,81 @@ public class BudgetModelTests
                     var pauseId = pauses.Count > 0 ? pauses[operation.A % pauses.Count].PauseId.Value : Guid.CreateVersion7();
                     return new ChangePlanPause(id, pausedPlan, pauseId, pauseFrom, pauseTo, pauseMode, Today, null, []);
 
+                case Kind.PausePlans:
+                {
+                    // One to four distinct plans (the validator keeps a plan to one line), usually (Fee 0 and 1) plans that have not ended,
+                    // otherwise any plan ever created (Fee 2) or unknown ones (Fee 3); one set of months and one mode for every line, as a
+                    // single pause; a date in the future now and then.
+                    var bulkState = BudgetState.Replay(budget.Buckets, budget.Journal, Today);
+                    var bulkRunning = bulkState.Plans.Where(plan => operation.Fee >= 2 || bulkState.StandingOf(plan).Status != PlanStatus.Ended).ToList();
+                    var bulkCreated = budget.Journal.OfType<PlanCreated>().ToList();
+                    var bulkPlans = new List<Guid>();
+                    for (var index = 0; index <= operation.A % 4; index++)
+                    {
+                        var candidate = operation.Fee < 3 && bulkRunning.Count > 0 ? bulkRunning[(operation.A + index) % bulkRunning.Count].PlanId.Value
+                            : operation.Fee == 3 && bulkCreated.Count > 0 && operation.Unallocated ? bulkCreated[(operation.A + index) % bulkCreated.Count].Id
+                            : Guid.CreateVersion7();
+                        if (!bulkPlans.Contains(candidate))
+                        {
+                            bulkPlans.Add(candidate);
+                        }
+                    }
+
+                    var bulkFrom = CurrentMonth.AddMonths((operation.B % 6) - 2);
+                    YearMonth? bulkTo = operation.OtherUnits % 3 == 0 ? null : bulkFrom.AddMonths((int)(operation.OtherUnits % 4) - 1);
+                    return new PausePlans(
+                        Derived(operation.IdSeed, 1),
+                        bulkFrom,
+                        bulkTo,
+                        operation.Units % 2 == 0 ? Contracts.V1.Plans.PauseMode.Shift : Contracts.V1.Plans.PauseMode.Skip,
+                        operation.DaysBack < 0 ? occurredOn : Today,
+                        [.. bulkPlans.Select((plan, index) => new PausePlansLine(plan, Derived(operation.IdSeed, (byte)(30 + index))))],
+                        null,
+                        []);
+                }
+
+                case Kind.ChangePlanPauses:
+                {
+                    // One to four distinct pauses (the validator keeps a pause to one line). Usually (Fee 0 and 1) pauses that exist, keeping
+                    // their first month and mode and ending last month, this month or later (a "resume all"); Fee 2 gives them new months and a
+                    // new mode; Fee 3 names pauses and plans that do not exist.
+                    var changeState = BudgetState.Replay(budget.Buckets, budget.Journal, Today);
+                    var pausesOfPlans = changeState.Plans.SelectMany(plan => plan.Pauses.Select(pause => (Plan: plan.PlanId.Value, Pause: pause))).ToList();
+                    var lines = new List<ChangePlanPausesLine>();
+                    for (var index = 0; index <= operation.A % 4; index++)
+                    {
+                        var lineId = Derived(operation.IdSeed, (byte)(30 + index));
+                        var lineFrom = CurrentMonth.AddMonths(((operation.B + index) % 6) - 2);
+                        YearMonth? lineTo = operation.OtherUnits % 3 == 0 ? null : lineFrom.AddMonths((int)(operation.OtherUnits % 4) - 1);
+                        var lineMode = operation.Units % 2 == 0 ? Contracts.V1.Plans.PauseMode.Shift : Contracts.V1.Plans.PauseMode.Skip;
+                        if (operation.Fee == 3 || pausesOfPlans.Count == 0)
+                        {
+                            lines.Add(new ChangePlanPausesLine(lineId, Guid.CreateVersion7(), Guid.CreateVersion7(), lineFrom, lineMode, lineTo));
+                            continue;
+                        }
+
+                        var (linePlan, existingPause) = pausesOfPlans[(operation.A + index) % pausesOfPlans.Count];
+                        if (lines.Exists(line => line.PauseId == existingPause.PauseId.Value))
+                        {
+                            continue;
+                        }
+
+                        if (operation.Fee == 2)
+                        {
+                            lines.Add(new ChangePlanPausesLine(lineId, linePlan, existingPause.PauseId.Value, lineFrom, lineMode, lineTo));
+                            continue;
+                        }
+
+                        var lineResume = CurrentMonth.AddMonths(((operation.B + index) % 3) - 1);
+                        lines.Add(new ChangePlanPausesLine(
+                            lineId, linePlan, existingPause.PauseId.Value, existingPause.From,
+                            existingPause.Mode == Domain.Plans.PauseMode.Shift ? Contracts.V1.Plans.PauseMode.Shift : Contracts.V1.Plans.PauseMode.Skip,
+                            lineResume < existingPause.From ? existingPause.From : lineResume));
+                    }
+
+                    return new ChangePlanPauses(Derived(operation.IdSeed, 1), operation.DaysBack < 0 ? occurredOn : Today, lines, null, []);
+                }
+
                 case Kind.WaiveShortfall:
                     // Usually (Fee 0 and 1) at most the plan's shortfall today, otherwise the generated amount.
                     var (waivedPlan, waivedState) = PickPlan(operation);
@@ -1428,7 +1506,7 @@ public class BudgetModelTests
                 default:
                     // A repeat of an earlier successful command that has a client ID (CreateBucket or an entry).
                     var repeatable = succeeded.Where(command => command is CreateBucket or CreateAccount or RecordAccountBalances or IBucketEntryCommand or AddTransfer or AddBorrow or AddRepayment or ReverseEntry
-                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or WaiveShortfall or SetBucketLimit or SetRepaymentPlan or AllocatePayment).ToList();
+                        or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or PausePlans or ChangePlanPauses or WaiveShortfall or SetBucketLimit or SetRepaymentPlan or AllocatePayment).ToList();
                     return repeatable.Count == 0
                         ? new CreateBucket(id, "Repeatable", Currency.Pln, Contract.BucketKind.Savings, null)
                         : repeatable[operation.A % repeatable.Count];
@@ -1805,6 +1883,8 @@ public class BudgetModelTests
                 SetPlanEnd end => new SetPlanEndHandler(writer).Handle(end, cancellation),
                 PausePlan pause => new PausePlanHandler(writer).Handle(pause, cancellation),
                 ChangePlanPause change => new ChangePlanPauseHandler(writer).Handle(change, cancellation),
+                PausePlans pauses => new PausePlansHandler(writer).Handle(pauses, cancellation),
+                ChangePlanPauses changes => new ChangePlanPausesHandler(writer).Handle(changes, cancellation),
                 WaiveShortfall waive => new WaiveShortfallHandler(writer).Handle(waive, cancellation),
                 SetBucketLimit limit => new SetBucketLimitHandler(writer).Handle(limit, cancellation),
                 SetRepaymentPlan schedule => new SetRepaymentPlanHandler(writer).Handle(schedule, cancellation),

@@ -44,6 +44,54 @@ internal static class PlanRules
             : Result.Ok();
 
     /// <summary>
+    /// The rules of a new pause (shared by <see cref="PausePlanHandler"/> and <see cref="PausePlansHandler"/>): the plan and its bucket
+    /// (<see cref="FindChangeable"/>), the plan not ended (<see cref="BudgetErrorCodes.PlanEnded"/>), and no other pause of it sharing
+    /// a month (<see cref="CheckOverlap"/>).
+    /// </summary>
+    public static Result CheckNewPause(PlanId planId, BudgetSnapshot snapshot, BudgetState state, PlanPause pause)
+    {
+        var found = FindChangeable(planId, snapshot, state);
+        if (found.IsFailed)
+        {
+            return found.ToResult();
+        }
+
+        if (state.StandingOf(found.Value).Status == PlanStatus.Ended)
+        {
+            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.PlanEnded));
+        }
+
+        return CheckOverlap(found.Value, pause);
+    }
+
+    /// <summary>The name of the error parameter that says which plan of a bulk command a refusal is about (plan 2 C12), the plan's ID in the standard form.</summary>
+    public static (string Name, object Value) PlanParameter(Guid planId) => ("planId", planId.ToString("D"));
+
+    /// <summary><paramref name="result"/> with the <c>planId</c> parameter added to each of its errors; a success is returned as it is.</summary>
+    public static Result WithPlan(Result result, Guid planId) =>
+        result.IsSuccess ? result : Result.Fail(result.Errors.Select(error => WithPlan(error, planId)));
+
+    /// <summary><paramref name="error"/> with the <c>planId</c> parameter added; an error that is not an <see cref="AppError"/> is returned as it is.</summary>
+    public static IError WithPlan(IError error, Guid planId)
+    {
+        if (error is not AppError appError)
+        {
+            return error;
+        }
+
+        (string Name, object Value)[] parameters = [.. appError.Parameters.Select(pair => (pair.Key, pair.Value)), PlanParameter(planId)];
+        return appError.Kind switch
+        {
+            ErrorKind.Validation => AppError.Validation(appError.Code, parameters),
+            ErrorKind.NotFound => AppError.NotFound(appError.Code, parameters),
+            ErrorKind.Conflict => AppError.Conflict(appError.Code, parameters),
+            ErrorKind.BusinessRule => AppError.BusinessRule(appError.Code, parameters),
+            ErrorKind.Unavailable => AppError.Unavailable(appError.Code, parameters),
+            _ => throw new ArgumentOutOfRangeException(nameof(error), appError.Kind, "Unknown error kind."),
+        };
+    }
+
+    /// <summary>
     /// The plan a change names: an effective plan (<see cref="BudgetErrorCodes.PlanNotFound"/>) whose bucket is not archived
     /// (<see cref="BudgetErrorCodes.BucketArchived"/>: an archived bucket accepts no change).
     /// </summary>

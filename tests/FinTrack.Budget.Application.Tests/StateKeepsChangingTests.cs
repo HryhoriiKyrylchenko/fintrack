@@ -51,7 +51,7 @@ public class StateKeepsChangingTests
     [
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
         "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
-        "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
+        "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "PausePlans", "ChangePlanPauses", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
         "GetAccounts", "GetReconciliation", "GetMonthlyReport", "CreateAccount", "RenameAccount", "ArchiveAccount", "UnarchiveAccount", "RecordAccountBalances",
     ];
 
@@ -114,6 +114,14 @@ public class StateKeepsChangingTests
                 new PausePlan(Guid.CreateVersion7(), Guid.CreateVersion7(), new YearMonth(2026, 1), null, Contracts.V1.Plans.PauseMode.Skip, today, null, []), Cancellation),
             "ChangePlanPause" => await new ChangePlanPauseHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
                 new ChangePlanPause(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), new YearMonth(2026, 1), null, Contracts.V1.Plans.PauseMode.Skip, today, null, []), Cancellation),
+            "PausePlans" => await new PausePlansHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
+                new PausePlans(
+                    Guid.CreateVersion7(), new YearMonth(2026, 1), null, Contracts.V1.Plans.PauseMode.Skip, today,
+                    [new(Guid.CreateVersion7(), Guid.CreateVersion7()), new(Guid.CreateVersion7(), Guid.CreateVersion7())], null, []), Cancellation),
+            "ChangePlanPauses" => await new ChangePlanPausesHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
+                new ChangePlanPauses(
+                    Guid.CreateVersion7(), today,
+                    [new(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), new YearMonth(2026, 1), Contracts.V1.Plans.PauseMode.Skip, null)], null, []), Cancellation),
             "WaiveShortfall" => await new WaiveShortfallHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
                 new WaiveShortfall(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, "Reason", []), Cancellation),
             "PreviewAllocation" => await new PreviewAllocationHandler(loader, clock).Handle(
