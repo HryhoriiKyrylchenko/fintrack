@@ -5,10 +5,13 @@ using FinTrack.Api.Middleware;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Overview;
+using FinTrack.Budget.Contracts.V1.Plans;
+using FinTrack.Budget.Contracts.V1.Reports;
 using FinTrack.Budget.Contracts.V1.Settings;
 using FinTrack.Shared.Infrastructure.Health;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FluentResults;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -166,6 +169,50 @@ public sealed class JsonResponseTests : IDisposable
 
         response.Body.ShouldBe(
             """{"reportingCurrency":"PLN","asOf":"2026-01-15","totals":[],"reportingTotal":{"amount":null,"rateDate":null,"unavailableReason":"fx.rate_unavailable"},"buckets":[],"attention":[]}""");
+    }
+
+    [Fact]
+    public async Task MonthlyReport_HasTheV1Shape_WithAConversionAGapAndAPausedPlan()
+    {
+        var plan = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b");
+        var bucket = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c");
+        var zero = Money.From(0m, Currency.Eur);
+        var section = new MonthlyCurrencySectionDto(
+            Currency.Eur,
+            Money.From(2.00m, Currency.Eur),
+            Money.From(2.00m, Currency.Eur),
+            zero,
+            zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero,
+            new ConversionDto(Money.From(8.55m, Currency.Pln), 4.2735m, new DateOnly(2025, 12, 31)),
+            null,
+            [new MonthlyPlanDto(plan, bucket, "Holiday", zero, zero, zero, Money.From(100m, Currency.Eur), PauseMode.Skip)]);
+        var report = new MonthlyReportDto(
+            new YearMonth(2026, 1),
+            new DateOnly(2025, 12, 31),
+            new DateOnly(2026, 1, 15),
+            new DateOnly(2026, 1, 15),
+            Currency.Pln,
+            [section],
+            new MonthlyReportingSummaryDto(
+                new ConvertedTotalDto(Money.From(8.55m, Currency.Pln), new DateOnly(2025, 12, 31), null),
+                new ConvertedTotalDto(null, null, "fx.rate_unavailable"),
+                null));
+
+        var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(report)));
+
+        const string Eur0 = "{\"amount\":\"0.00\",\"currency\":\"EUR\"}";
+        const string Eur2 = "{\"amount\":\"2.00\",\"currency\":\"EUR\"}";
+        response.Body.ShouldBe(
+            "{\"month\":\"2026-01\",\"startDay\":\"2025-12-31\",\"endDay\":\"2026-01-15\",\"knownOn\":\"2026-01-15\",\"reportingCurrency\":\"PLN\","
+            + "\"currencies\":[{\"currency\":\"EUR\",\"netWorthStart\":" + Eur2 + ",\"netWorthEnd\":" + Eur2 + ",\"netWorthChange\":" + Eur0
+            + ",\"income\":" + Eur0 + ",\"openingBalances\":" + Eur0 + ",\"spends\":" + Eur0 + ",\"transfersIn\":" + Eur0 + ",\"transfersOut\":" + Eur0
+            + ",\"adjustmentsUp\":" + Eur0 + ",\"adjustmentsDown\":" + Eur0 + ",\"loansOpened\":" + Eur0 + ",\"loansOpenedToOutside\":" + Eur0
+            + ",\"loansRepaid\":" + Eur0 + ",\"loansRepaidFromOutside\":" + Eur0 + ",\"waived\":" + Eur0
+            + ",\"startConversion\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rate\":\"4.2735\",\"rateDate\":\"2025-12-31\"},\"endConversion\":null,"
+            + "\"plans\":[{\"planId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"bucketId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c\",\"bucketName\":\"Holiday\","
+            + "\"accrued\":" + Eur0 + ",\"contributed\":" + Eur0 + ",\"waived\":" + Eur0 + ",\"shortfallCarried\":{\"amount\":\"100.00\",\"currency\":\"EUR\"},\"paused\":\"Skip\"}]}],"
+            + "\"reporting\":{\"start\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rateDate\":\"2025-12-31\",\"unavailableReason\":null},"
+            + "\"end\":{\"amount\":null,\"rateDate\":null,\"unavailableReason\":\"fx.rate_unavailable\"},\"change\":null}}");
     }
 
     [Fact]

@@ -78,6 +78,7 @@ public sealed class ErrorTextTests : IDisposable
         "account.currency_mismatch",
         "reconciliation.balance_missing",
         "reconciliation.no_accounts",
+        "report.month_in_future",
         "bucket.limit_exceeded",
         "allocation.sum_mismatch",
         "input.lines_required",

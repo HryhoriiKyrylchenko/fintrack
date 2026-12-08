@@ -198,4 +198,7 @@ public static class BudgetErrorCodes
     /// not an error. No parameters.
     /// </summary>
     public const string ReconciliationNoAccounts = "reconciliation.no_accounts";
+
+    /// <summary>The month of a monthly report is after the current month in the owner's time zone (plan 2 C7, step 8). Never clamped. No parameters.</summary>
+    public const string ReportMonthInFuture = "report.month_in_future";
 }

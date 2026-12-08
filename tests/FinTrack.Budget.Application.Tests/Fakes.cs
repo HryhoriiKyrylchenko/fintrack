@@ -141,6 +141,8 @@ internal sealed class FakeFxRateProvider : IFxRateProvider
 {
     private readonly Dictionary<(Currency From, Currency To), FxRate> rates = [];
     private readonly List<(Currency From, Currency To)> requests = [];
+    private readonly List<RatesOnCall> ratesOnCalls = [];
+    private readonly Dictionary<DateOnly, (DateOnly RateDate, Dictionary<Currency, decimal> Units)> ratesOn = [];
 
     public IReadOnlyList<(Currency From, Currency To)> Requests
     {
@@ -171,13 +173,73 @@ internal sealed class FakeFxRateProvider : IFxRateProvider
             : Result.Fail<FxRate>(AppError.Unavailable(ErrorCodes.FxRateUnavailable)));
     }
 
-    // Nothing in Budget asks for past rates yet (plan 2 step 8 will).
+    /// <summary>Every <c>GetRatesOnAsync</c> call, in order: the distinct dates and the distinct currencies asked in each. A second call can never hide.</summary>
+    public IReadOnlyList<RatesOnCall> RatesOnCalls
+    {
+        get
+        {
+            lock (requests)
+            {
+                return [.. ratesOnCalls];
+            }
+        }
+    }
+
+    /// <summary>
+    /// The rates on <paramref name="date"/>: published for <paramref name="rateDate"/>, as units of each currency per one unit of a common
+    /// reference currency (the way the source quotes them; the reference itself is 1). A date that is not set up is a gap, as is one
+    /// whose set lacks an asked currency (all or nothing per date).
+    /// </summary>
+    public FakeFxRateProvider WithRatesOn(DateOnly date, DateOnly rateDate, params (Currency Currency, decimal UnitsPerReference)[] units)
+    {
+        ratesOn[date] = (rateDate, units.ToDictionary(pair => pair.Currency, pair => pair.UnitsPerReference));
+        return this;
+    }
+
+    /// <summary>Makes <paramref name="date"/> a gap again (the default for a date nobody set up).</summary>
+    public FakeFxRateProvider WithGapOn(DateOnly date)
+    {
+        ratesOn.Remove(date);
+        return this;
+    }
+
+    // As the real provider answers (IFxRateProvider.GetRatesOnAsync): one entry per distinct date; fewer than two distinct currencies is
+    // the identity on the date itself, with no lookup; otherwise the date's set, or a gap. Every call is recorded, also an identity one.
     public Task<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>> GetRatesOnAsync(
         IReadOnlyCollection<DateOnly> dates,
         IReadOnlyCollection<Currency> currencies,
-        CancellationToken cancellationToken) =>
-        throw new NotSupportedException("The fake has no past rates.");
+        CancellationToken cancellationToken)
+    {
+        var distinctDates = dates.Distinct().ToList();
+        var distinctCurrencies = currencies.Distinct().ToList();
+        lock (requests)
+        {
+            ratesOnCalls.Add(new RatesOnCall(distinctDates, distinctCurrencies));
+        }
+
+        var answer = new Dictionary<DateOnly, Result<FxRatesOn>>();
+        foreach (var date in distinctDates)
+        {
+            if (distinctCurrencies.Count < 2)
+            {
+                answer[date] = Result.Ok(new FxRatesOn(date, date, distinctCurrencies.ToDictionary(currency => currency, _ => 1m)));
+            }
+            else if (ratesOn.TryGetValue(date, out var set) && distinctCurrencies.All(set.Units.ContainsKey))
+            {
+                answer[date] = Result.Ok(new FxRatesOn(date, set.RateDate, distinctCurrencies.ToDictionary(currency => currency, currency => set.Units[currency])));
+            }
+            else
+            {
+                answer[date] = Result.Fail<FxRatesOn>(AppError.Unavailable(ErrorCodes.FxRateUnavailable));
+            }
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>>(answer);
+    }
 }
+
+/// <summary>One call of <c>GetRatesOnAsync</c>: the distinct dates and the distinct currencies it asked for.</summary>
+internal sealed record RatesOnCall(IReadOnlyList<DateOnly> Dates, IReadOnlyList<Currency> Currencies);
 
 /// <summary>Builds accounts as the database returns them (through the private constructor, as the mapping does).</summary>
 internal static class StoredAccounts

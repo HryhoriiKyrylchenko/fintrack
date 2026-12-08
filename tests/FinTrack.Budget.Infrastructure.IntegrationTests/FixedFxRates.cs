@@ -5,8 +5,8 @@ using FluentResults;
 namespace FinTrack.Budget.Infrastructure.IntegrationTests;
 
 /// <summary>
-/// The exchange rates of the Budget integration tests, without network or database: EUR to PLN only (an
-/// invented rate); every other pair fails with <c>fx.rate_unavailable</c>, as the real provider does when
+/// The exchange rates of the Budget integration tests, without network or database: EUR and PLN only (an
+/// invented rate); every other currency or pair fails with <c>fx.rate_unavailable</c>, as the real provider does when
 /// it has nothing stored. The provider itself is tested in the shared infrastructure tests.
 /// </summary>
 internal sealed class FixedFxRates : IFxRateProvider
@@ -24,10 +24,27 @@ internal sealed class FixedFxRates : IFxRateProvider
             ? Result.Ok(EurToPln)
             : Result.Fail<FxRate>(AppError.Unavailable(ErrorCodes.FxRateUnavailable)));
 
-    // Nothing in Budget asks for past rates yet (plan 2 step 8 will).
+    // Every date is answered from the same invented EUR to PLN rate, published for the date itself (no weekends, no gaps). Only EUR and PLN are
+    // known: a set with any other currency is a gap on every date. Fewer than two distinct currencies: identity, without a lookup.
     public Task<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>> GetRatesOnAsync(
         IReadOnlyCollection<DateOnly> dates,
         IReadOnlyCollection<Currency> currencies,
-        CancellationToken cancellationToken) =>
-        throw new NotSupportedException("The fixed rates have no past rates.");
+        CancellationToken cancellationToken)
+    {
+        var distinctDates = dates.Distinct().ToList();
+        var distinctCurrencies = currencies.Distinct().ToList();
+
+        var units = new Dictionary<Currency, decimal> { [EurToPln.From] = 1m, [EurToPln.To] = EurToPln.Rate };
+        var answer = new Dictionary<DateOnly, Result<FxRatesOn>>();
+        foreach (var date in distinctDates)
+        {
+            answer[date] = distinctCurrencies.Count < 2
+                ? Result.Ok(new FxRatesOn(date, date, distinctCurrencies.ToDictionary(currency => currency, _ => 1m)))
+                : distinctCurrencies.All(units.ContainsKey)
+                    ? Result.Ok(new FxRatesOn(date, date, distinctCurrencies.ToDictionary(currency => currency, currency => units[currency])))
+                    : Result.Fail<FxRatesOn>(AppError.Unavailable(ErrorCodes.FxRateUnavailable));
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>>(answer);
+    }
 }
