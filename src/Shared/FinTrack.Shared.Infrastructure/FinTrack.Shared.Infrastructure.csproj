@@ -16,5 +16,7 @@
   <ItemGroup>
     <!-- Lets the integration tests inspect stored outbox messages and create indexes on their own collections. -->
     <InternalsVisibleTo Include="FinTrack.Shared.Infrastructure.IntegrationTests" />
+    <!-- Lets the unit tests check the FX coverage rule, a pure function, without MongoDB. -->
+    <InternalsVisibleTo Include="FinTrack.Shared.Tests" />
   </ItemGroup>
 </Project>

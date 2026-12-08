@@ -170,6 +170,13 @@ internal sealed class FakeFxRateProvider : IFxRateProvider
             ? Result.Ok(rate)
             : Result.Fail<FxRate>(AppError.Unavailable(ErrorCodes.FxRateUnavailable)));
     }
+
+    // Nothing in Budget asks for past rates yet (plan 2 step 8 will).
+    public Task<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>> GetRatesOnAsync(
+        IReadOnlyCollection<DateOnly> dates,
+        IReadOnlyCollection<Currency> currencies,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The fake has no past rates.");
 }
 
 /// <summary>Builds accounts as the database returns them (through the private constructor, as the mapping does).</summary>

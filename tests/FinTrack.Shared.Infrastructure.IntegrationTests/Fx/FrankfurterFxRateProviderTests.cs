@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using FinTrack.Shared.Infrastructure.Fx;
 using FinTrack.Shared.Infrastructure.IntegrationTests.Outbox;
 using FinTrack.Shared.Infrastructure.Mongo;
@@ -29,10 +27,11 @@ public sealed class FrankfurterFxRateProviderTests(MongoDatabaseFixture fixture)
     private static readonly string[] RateTexts = ["4.2135", "1.0912", "4.2301", "1.0954", "4,2135", "4,2301"];
 
     private readonly FakeClock clock = new();
-    private readonly FakeHandler handler = new();
+    private readonly FakeFrankfurter handler = new();
     private readonly CapturingLoggerFactory logs = new();
     private readonly string collectionName = $"ref_it_{Guid.NewGuid():N}";
     private ReferenceCollection<FxRateSet> rates = null!;
+    private ReferenceCollection<FxRateRange> ranges = null!;
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
@@ -217,6 +216,27 @@ public sealed class FrankfurterFxRateProviderTests(MongoDatabaseFixture fixture)
         logs.Lines.ShouldAllBe(line => !RateTexts.Any(text => line.Contains(text, StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task AfterASeriesFetch_CurrentTotalsStillUseTheNewestRateDate()
+    {
+        // Wednesday's rates were fetched at 08:00; at 09:30 a series fetch stores older days with a newer
+        // fetch time. None of them counts as "fetched today": the newest rate date does.
+        clock.Set(new DateTimeOffset(2026, 1, 15, 8, 0, 0, TimeSpan.Zero));
+        handler.Answer(Wednesday);
+        await GetAsync(Currency.Eur, Currency.Pln);
+        clock.Set(FakeClock.DefaultStart);
+        // The series answer (a late source: it stops at Tuesday) leaves Wednesday's set as it was.
+        handler.Answer("""{"amount":1.0,"base":"EUR","start_date":"2026-01-09","end_date":"2026-01-13","rates":{"2026-01-09":{"PLN":4.1501,"USD":1.0401},"2026-01-12":{"PLN":4.1602,"USD":1.0502},"2026-01-13":{"PLN":4.1703,"USD":1.0603}}}""");
+        var past = await Provider().GetRatesOnAsync([new DateOnly(2026, 1, 9)], [Currency.Eur, Currency.Pln], Cancellation);
+        past[new DateOnly(2026, 1, 9)].Value.RateDate.ShouldBe(new DateOnly(2026, 1, 9));
+
+        var rate = (await GetAsync(Currency.Eur, Currency.Pln)).Value;
+
+        rate.ShouldBe(new FxRate(Currency.Eur, Currency.Pln, 4.2135m, new DateOnly(2026, 1, 14)));
+        handler.Requests.Count.ShouldBe(2);
+        (await StoredAsync()).Select(document => document["date"].AsString).ShouldBe(["2026-01-09", "2026-01-12", "2026-01-13", "2026-01-14"]);
+    }
+
     /// <summary>
     /// The one call to the real service, run by hand (<c>--filter-method "*AgainstTheRealService*"</c>)
     /// and recorded in the plan's Result note; it is never part of a normal run.
@@ -225,16 +245,40 @@ public sealed class FrankfurterFxRateProviderTests(MongoDatabaseFixture fixture)
     public async Task AgainstTheRealService()
     {
         using var http = new HttpClient { BaseAddress = new Uri("https://api.frankfurter.dev/v1/"), Timeout = TimeSpan.FromSeconds(5) };
-        var provider = new FrankfurterFxRateProvider(http, rates, new SystemClock(), logs.CreateLogger<FrankfurterFxRateProvider>());
+        var provider = new FrankfurterFxRateProvider(http, rates, ranges, new SystemClock(), logs.CreateLogger<FrankfurterFxRateProvider>());
 
         var rate = (await provider.GetRateAsync(Currency.Pln, Currency.Usd, Cancellation)).Value;
 
         rate.Rate.ShouldBeGreaterThan(0m);
         rate.Date.ShouldBeGreaterThan(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-7)));
         TestContext.Current.SendDiagnosticMessage($"Frankfurter answered with rate date {rate.Date:yyyy-MM-dd}.");
+
+        // The time series (plan 2 C5): Good Friday and the Sunday month end of Easter 2024, in one request up to today.
+        DateOnly[] easter = [new(2024, 3, 31), new(2024, 3, 29)];
+        var past = await provider.GetRatesOnAsync(easter, [Currency.Pln, Currency.Usd], Cancellation);
+
+        foreach (var asked in easter)
+        {
+            var ratesOn = past[asked].Value;
+            ratesOn.RateDate.ShouldBe(new DateOnly(2024, 3, 28));
+            ratesOn.Rate(Currency.Pln, Currency.Usd).Rate.ShouldBeGreaterThan(0m);
+        }
+
+        // A long range comes back day by day (not sampled): a full week of 2025 without holidays is stored whole.
+        var week = await fixture.Database.GetCollection<BsonDocument>(collectionName)
+            .Find(new BsonDocument("date", new BsonDocument { { "$gte", "2025-06-02" }, { "$lte", "2025-06-06" } }))
+            .ToListAsync(Cancellation);
+        week.Count.ShouldBe(5);
+        TestContext.Current.SendDiagnosticMessage("The time series answered Easter 2024 with rate date 2024-03-28.");
     }
 
-    public async ValueTask InitializeAsync() => rates = await NewCollectionAsync();
+    public async ValueTask InitializeAsync()
+    {
+        rates = await NewCollectionAsync();
+        var rangesName = $"ref_it_{Guid.NewGuid():N}";
+        await FxRateRangeIndexInitializer.CreateIndexAsync(fixture.Database, rangesName, Cancellation);
+        ranges = new ReferenceCollection<FxRateRange>(fixture.Database, rangesName);
+    }
 
     public ValueTask DisposeAsync()
     {
@@ -250,7 +294,7 @@ public sealed class FrankfurterFxRateProviderTests(MongoDatabaseFixture fixture)
     private FrankfurterFxRateProvider Provider()
     {
         var http = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri("https://frankfurter.test/v1/"), Timeout = TimeSpan.FromMilliseconds(500) };
-        return new FrankfurterFxRateProvider(http, rates, clock, logs.CreateLogger<FrankfurterFxRateProvider>());
+        return new FrankfurterFxRateProvider(http, rates, ranges, clock, logs.CreateLogger<FrankfurterFxRateProvider>());
     }
 
     private async Task<ReferenceCollection<FxRateSet>> NewCollectionAsync()
@@ -261,39 +305,4 @@ public sealed class FrankfurterFxRateProviderTests(MongoDatabaseFixture fixture)
 
     private Task<List<BsonDocument>> StoredAsync() =>
         fixture.Database.GetCollection<BsonDocument>(collectionName).Find(FilterDefinition<BsonDocument>.Empty).Sort(new BsonDocument("date", 1)).ToListAsync(Cancellation);
-
-    /// <summary>
-    /// Answers each request with the next queued answer: a JSON body, <c>status:NNN</c>,
-    /// <c>network</c> (the connection fails) or <c>timeout</c> (no answer within the client's time).
-    /// </summary>
-    private sealed class FakeHandler : HttpMessageHandler
-    {
-        private readonly Queue<string> answers = new();
-
-        public List<string> Requests { get; } = [];
-
-        /// <summary>Runs when a request arrives, before it is answered.</summary>
-        public Action? OnSend { get; set; }
-
-        public void Answer(string answer) => answers.Enqueue(answer);
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(request.RequestUri!.ToString());
-            OnSend?.Invoke();
-            var answer = answers.Dequeue();
-            switch (answer)
-            {
-                case "network":
-                    throw new HttpRequestException("No connection.");
-                case "timeout":
-                    await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken);
-                    throw new InvalidOperationException("The client should have given up.");
-                case var status when status.StartsWith("status:", StringComparison.Ordinal):
-                    return new HttpResponseMessage((HttpStatusCode)int.Parse(status["status:".Length..], System.Globalization.CultureInfo.InvariantCulture));
-                default:
-                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
-            }
-        }
-    }
 }

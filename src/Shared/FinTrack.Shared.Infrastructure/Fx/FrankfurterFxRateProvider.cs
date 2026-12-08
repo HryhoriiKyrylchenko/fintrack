@@ -12,13 +12,15 @@ namespace FinTrack.Shared.Infrastructure.Fx;
 
 /// <summary>
 /// <see cref="IFxRateProvider"/> on the Frankfurter API (central-bank reference rates, free, no key)
-/// with the rates stored in <c>ref_fx_rates</c> (ARCHITECTURE 3, plan 1a D8).
+/// with the rates stored in <c>ref_fx_rates</c> (ARCHITECTURE 3, plan 1a D8) and the fetched ranges in
+/// <c>ref_fx_rate_ranges</c> (plan 2 C5).
 /// </summary>
 /// <remarks>
-/// <para>For a pair of currencies:</para>
+/// <para>Current rates (<see cref="GetRateAsync"/>), for a pair of currencies:</para>
 /// <list type="number">
 /// <item><description>the same currency is rate 1, without a call;</description></item>
-/// <item><description>if the set fetched most recently was fetched today (UTC; rates have no owner, so no owner's time zone), it is used;</description></item>
+/// <item><description>if the set with the newest rate date was fetched today (UTC; rates have no owner, so no owner's
+/// time zone), it is used;</description></item>
 /// <item><description>otherwise Frankfurter is asked for every registered currency against EUR, within the HTTP client's
 /// time limit (5 s), and a valid answer is stored by its rate date and used;</description></item>
 /// <item><description>when that fails (no connection, time-out, an error status, an answer that is not exactly the
@@ -27,20 +29,49 @@ namespace FinTrack.Shared.Infrastructure.Fx;
 /// </list>
 /// <para>
 /// On weekends and before the day's publication Frankfurter answers with an earlier rate date; that
-/// answer still counts as fetched today. A cross rate goes through EUR and is the quotient of the
-/// two EUR rates, unrounded. The caller's cancellation is passed on, never treated as a failure of
-/// the source. Logs name the kind of failure and the rate date, never a rate or an amount.
+/// answer still counts as fetched today.
+/// </para>
+/// <para>Rates on past days (<see cref="GetRatesOnAsync"/>), never invented (ARCHITECTURE 13.4):</para>
+/// <list type="number">
+/// <item><description>the recorded ranges around the asked dates are read first, then the stored sets (plus the set with the
+/// newest rate date when a date is today or later): in that order, every range read has its sets visible;</description></item>
+/// <item><description>a date more than 7 days after today is a gap without any request (no rate date is after today);</description></item>
+/// <item><description>each date is answered by <see cref="FxRateCoverage"/> when it is covered;</description></item>
+/// <item><description>when any date is not covered, Frankfurter's time series is asked once, from the earliest of them to
+/// today, for every registered currency against EUR, within the same time limit. The answer is read strictly
+/// (anything but the expected shape is refused whole). Every returned day is stored as its own set, insert-only: the
+/// rates of a set already stored are never changed. Only the newest returned day's <c>fetchedAt</c> is set to now,
+/// as the current path does for the latest day, so it counts as fetched today. Then the range it proves complete is recorded
+/// (<see cref="FxRateCoverage.RangeOf"/>), unless the recorded ranges already contain it (one more query, for the ranges
+/// overlapping it, in <c>RecordRangeAsync</c>). An answer with two consecutive
+/// days more than 6 days apart (thinned) is refused whole;</description></item>
+/// <item><description>every date is answered again by the same rule; one still not covered, or one whose set lacks an asked
+/// currency, is a gap (<c>Unavailable</c> <see cref="ErrorCodes.FxRateUnavailable"/>). The newest-stored fallback of
+/// current rates never applies here.</description></item>
+/// </list>
+/// <para>
+/// A cross rate goes through EUR and is the quotient of the two EUR rates, unrounded. The caller's
+/// cancellation is passed on, never treated as a failure of the source. Logs name the kind of failure,
+/// the HTTP status, the rate date or the requested range and the number of gaps, never a rate or an amount.
 /// </para>
 /// </remarks>
 public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
 {
+    // The most days two consecutive days of a time-series answer may be apart. The whole history from 1999-01-04
+    // to 2026-12-07 (one real request, 7 Dec 2026) has at most 5 between publications (Easter: Thursday to
+    // Tuesday); 6 leaves one day of slack. An answer thinned to weekly points (7) would make a recorded range
+    // claim days it does not hold, so it is refused whole.
+    private const int MaxDaysBetweenPublications = 6;
+
     private static readonly Currency Base = Currency.Eur;
     private static readonly BsonDocument BaseFilter = new("base", Base.Code);
-    private static readonly BsonDocument MostRecentlyFetched = new("fetchedAt", -1);
     private static readonly BsonDocument NewestRateDate = new("date", -1);
+    private static readonly BsonDocument OldestRateDate = new("date", 1);
+    private static readonly BsonDocument EarliestFrom = new("from", 1);
 
     private readonly HttpClient http;
     private readonly ReferenceCollection<FxRateSet> rates;
+    private readonly ReferenceCollection<FxRateRange> ranges;
     private readonly IClock clock;
     private readonly ILogger<FrankfurterFxRateProvider> logger;
 
@@ -48,15 +79,22 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
     /// A provider on <paramref name="http"/>, whose base address is Frankfurter's <c>/v1/</c> and whose
     /// time-out is the limit for one request; <see cref="FxRateServiceCollectionExtensions.AddFxRates"/> sets both.
     /// </summary>
-    public FrankfurterFxRateProvider(HttpClient http, ReferenceCollection<FxRateSet> rates, IClock clock, ILogger<FrankfurterFxRateProvider> logger)
+    public FrankfurterFxRateProvider(
+        HttpClient http,
+        ReferenceCollection<FxRateSet> rates,
+        ReferenceCollection<FxRateRange> ranges,
+        IClock clock,
+        ILogger<FrankfurterFxRateProvider> logger)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentNullException.ThrowIfNull(rates);
+        ArgumentNullException.ThrowIfNull(ranges);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
 
         this.http = http;
         this.rates = rates;
+        this.ranges = ranges;
         this.clock = clock;
         this.logger = logger;
     }
@@ -77,10 +115,12 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
             return Result.Ok(new FxRate(from, to, 1m, DateOnly.FromDateTime(now.UtcDateTime)));
         }
 
-        var lastFetched = await rates.FindFirstAsync(BaseFilter, MostRecentlyFetched, cancellationToken).ConfigureAwait(false);
-        if (lastFetched is not null && lastFetched.FetchedAt.UtcDateTime.Date == now.UtcDateTime.Date)
+        // The set with the newest rate date: a time-series fetch stores older days with the same fetch
+        // time, so the most recently fetched set may be an old one (plan 2 C5).
+        var newestDate = await rates.FindFirstAsync(BaseFilter, NewestRateDate, cancellationToken).ConfigureAwait(false);
+        if (newestDate is not null && newestDate.FetchedAt.UtcDateTime.Date == now.UtcDateTime.Date)
         {
-            return Cross(lastFetched, from, to);
+            return Cross(newestDate, from, to);
         }
 
         var fetched = await FetchAsync(now, cancellationToken).ConfigureAwait(false);
@@ -99,6 +139,170 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
 
         LogUsingStoredRates(newest.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         return Cross(newest, from, to);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>> GetRatesOnAsync(
+        IReadOnlyCollection<DateOnly> dates,
+        IReadOnlyCollection<Currency> currencies,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dates);
+        ArgumentNullException.ThrowIfNull(currencies);
+        foreach (var currency in currencies)
+        {
+            ArgumentNullException.ThrowIfNull(currency, nameof(currencies));
+        }
+
+        var asked = dates.Distinct().Order().ToList();
+        var askedCurrencies = currencies.Distinct().ToList();
+        var answers = new Dictionary<DateOnly, Result<FxRatesOn>>();
+
+        if (asked.Count == 0)
+        {
+            return answers;
+        }
+
+        if (askedCurrencies.Count < 2)
+        {
+            foreach (var date in asked)
+            {
+                answers.Add(date, Result.Ok(new FxRatesOn(date, date, askedCurrencies.ToDictionary(currency => currency, _ => 1m))));
+            }
+
+            return answers;
+        }
+
+        var now = clock.UtcNow;
+        var today = DayOf(now);
+        var windowStart = asked[0].AddDays(-FxRateCoverage.MaxDaysWithoutPublication);
+        var latest = asked[^1];
+
+        // Ranges first, then sets: a range is written only after its sets, so every range read here has its sets
+        // already stored and visible to the read after it. The other order could see a concurrent fetch's range
+        // without its sets, and answer a past date with an older set.
+        var recorded = await ReadRangesAsync(windowStart, latest, cancellationToken).ConfigureAwait(false);
+        var known = await ReadSetsAsync(windowStart, latest, withNewest: latest >= today, cancellationToken).ConfigureAwait(false);
+        var stamps = known.Values.ToDictionary(set => set.Date, set => new StoredRateDate(set.Date, DayOf(set.FetchedAt)));
+
+        // A date too far after today can never be covered: it stays a gap without asking the source.
+        var uncovered = asked
+            .Where(date => FxRateCoverage.CanBeCovered(date, today) && FxRateCoverage.RateDateFor(date, today, stamps.Values, recorded) is null)
+            .ToList();
+        if (uncovered.Count > 0)
+        {
+            // A date after today is asked from today: the source has nothing later.
+            var start = uncovered[0] < today ? uncovered[0] : today;
+            var fetched = await FetchSeriesAsync(start, today, uncovered.Count, now, cancellationToken).ConfigureAwait(false);
+            if (fetched is not null)
+            {
+                await rates.InsertMissingAsync(fetched, set => KeyOf(set), cancellationToken).ConfigureAwait(false);
+
+                // The newest returned day was just returned by the source: refresh only its fetch time (never its
+                // rates), as the current path's upsert does, so "fetched today" holds for later calls today.
+                await rates.SetAsync(KeyOf(fetched[^1]), new BsonDocument("fetchedAt", new BsonDateTime(now.UtcDateTime)), cancellationToken).ConfigureAwait(false);
+
+                // Only after its sets are stored: the range claims they are.
+                if (FxRateCoverage.RangeOf(fetched[0].Date, fetched[^1].Date, today, today) is { } range)
+                {
+                    await RecordRangeAsync(range, now, cancellationToken).ConfigureAwait(false);
+                    recorded.Add(range);
+                }
+
+                foreach (var set in fetched)
+                {
+                    // A set stored before keeps its values and fetch time (a past set is final); a new one has
+                    // the fetch time, as stored.
+                    if (known.TryAdd(set.Date, set))
+                    {
+                        stamps[set.Date] = new StoredRateDate(set.Date, today);
+                    }
+                }
+
+                // As stored above: the newest returned day counts as fetched today.
+                stamps[fetched[^1].Date] = new StoredRateDate(fetched[^1].Date, today);
+            }
+        }
+
+        foreach (var date in asked)
+        {
+            answers.Add(date, FxRateCoverage.RateDateFor(date, today, stamps.Values, recorded) is { } rateDate
+                ? RatesOn(date, known[rateDate], askedCurrencies)
+                : Gap());
+        }
+
+        return answers;
+    }
+
+    private static DateOnly DayOf(DateTimeOffset instant) => DateOnly.FromDateTime(instant.UtcDateTime);
+
+    private static string Text(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    // The rates on a date from one set, for every asked currency or none (a gap).
+    private static Result<FxRatesOn> RatesOn(DateOnly date, FxRateSet set, IReadOnlyList<Currency> currencies)
+    {
+        var unitsPerEur = new Dictionary<Currency, decimal>();
+        foreach (var currency in currencies)
+        {
+            if (!TryEurRate(set, currency, out var units))
+            {
+                return Gap();
+            }
+
+            unitsPerEur.Add(currency, units);
+        }
+
+        return Result.Ok(new FxRatesOn(date, set.Date, unitsPerEur));
+    }
+
+    private static Result<FxRatesOn> Gap() => Result.Fail<FxRatesOn>(AppError.Unavailable(ErrorCodes.FxRateUnavailable));
+
+    // The stored sets dated from first through last, plus (when asked) the set with the newest rate date,
+    // which the rule for today and later reads; by rate date.
+    private async Task<Dictionary<DateOnly, FxRateSet>> ReadSetsAsync(DateOnly first, DateOnly last, bool withNewest, CancellationToken cancellationToken)
+    {
+        var filter = new BsonDocument
+        {
+            { "base", Base.Code },
+            { "date", new BsonDocument { { "$gte", Text(first) }, { "$lte", Text(last) } } },
+        };
+        var sets = (await rates.FindManyAsync(filter, OldestRateDate, cancellationToken).ConfigureAwait(false))
+            .ToDictionary(set => set.Date);
+
+        if (withNewest && await rates.FindFirstAsync(BaseFilter, NewestRateDate, cancellationToken).ConfigureAwait(false) is { } newest)
+        {
+            sets.TryAdd(newest.Date, newest);
+        }
+
+        return sets;
+    }
+
+    // Records the range unless the recorded ranges already contain all of it, so repeated fetches (a date far after
+    // the newest publication is fetched on every call) do not add a document each time. Two concurrent fetches may
+    // still both record it; overlapping ranges are harmless.
+    private async Task RecordRangeAsync(RecordedRange range, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var overlapping = await ReadRangesAsync(range.From, range.To, cancellationToken).ConfigureAwait(false);
+        if (FxRateCoverage.Contains(overlapping, range.From, range.To))
+        {
+            return;
+        }
+
+        var document = new FxRateRange(Guid.CreateVersion7(now), FxRateRange.CurrentSchemaVersion, Base, range.From, range.To, now);
+        await ranges.InsertAsync(document, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The recorded ranges that overlap first through last.
+    private async Task<List<RecordedRange>> ReadRangesAsync(DateOnly first, DateOnly last, CancellationToken cancellationToken)
+    {
+        var filter = new BsonDocument
+        {
+            { "base", Base.Code },
+            { "from", new BsonDocument("$lte", Text(last)) },
+            { "to", new BsonDocument("$gte", Text(first)) },
+        };
+        var stored = await ranges.FindManyAsync(filter, EarliestFrom, cancellationToken).ConfigureAwait(false);
+        return [.. stored.Select(range => new RecordedRange(range.From, range.To))];
     }
 
     private static Result<FxRate> Cross(FxRateSet set, Currency from, Currency to) =>
@@ -171,6 +375,121 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
         }
     }
 
+    // Every published day from start through end (Frankfurter's time series), sorted by rate date, or null
+    // (logged, nothing stored) when they cannot be had; gaps is only for the log.
+    private async Task<IReadOnlyList<FxRateSet>?> FetchSeriesAsync(DateOnly start, DateOnly end, int gaps, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var quoted = Quoted;
+        var request = $"{Text(start)}..{Text(end)}?base={Base.Code}&symbols={string.Join(',', quoted.Select(currency => currency.Code))}";
+
+        try
+        {
+            using var response = await http.GetAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                LogSeriesRequestFailed("status", (int)response.StatusCode, Text(start), Text(end), gaps);
+                return null;
+            }
+
+            var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using (body.ConfigureAwait(false))
+            {
+                using var json = await JsonDocument.ParseAsync(body, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var sets = ParseSeries(json.RootElement, quoted, end, now, out var failure);
+                if (sets is null)
+                {
+                    LogSeriesRequestFailed(failure, (int)response.StatusCode, Text(start), Text(end), gaps);
+                }
+
+                return sets;
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogSeriesRequestFailed("time-out", 0, Text(start), Text(end), gaps);
+            return null;
+        }
+        catch (HttpRequestException)
+        {
+            LogSeriesRequestFailed("no connection", 0, Text(start), Text(end), gaps);
+            return null;
+        }
+        catch (JsonException)
+        {
+            LogSeriesRequestFailed("malformed answer", 0, Text(start), Text(end), gaps);
+            return null;
+        }
+    }
+
+    // Exactly { base: "EUR", rates: { "yyyy-MM-dd": { <every quoted code>: number above zero }, ... } } with at
+    // least one day, none after end, none twice and no two consecutive days more than MaxDaysBetweenPublications
+    // apart; amount, start_date, end_date and more currencies are
+    // ignored. Anything else is no answer at all (failure names why, for the log).
+    private static List<FxRateSet>? ParseSeries(JsonElement root, IReadOnlyList<Currency> quoted, DateOnly end, DateTimeOffset now, out string failure)
+    {
+        failure = "malformed answer";
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("base", out var baseCode) || baseCode.ValueKind != JsonValueKind.String || baseCode.GetString() != Base.Code
+            || !root.TryGetProperty("rates", out var days) || days.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var sets = new List<FxRateSet>();
+        var seen = new HashSet<DateOnly>();
+        foreach (var day in days.EnumerateObject())
+        {
+            if (!DateOnly.TryParseExact(day.Name, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                || Text(date) != day.Name
+                || date > end
+                || !seen.Add(date)
+                || day.Value.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            var setRates = new Dictionary<string, decimal>(StringComparer.Ordinal);
+            foreach (var currency in quoted)
+            {
+                if (!TryPositiveNumber(day.Value, currency.Code, out var rate))
+                {
+                    return null;
+                }
+
+                setRates.Add(currency.Code, rate);
+            }
+
+            sets.Add(new FxRateSet(Guid.CreateVersion7(now), FxRateSet.CurrentSchemaVersion, Base, date, setRates, now));
+        }
+
+        if (sets.Count == 0)
+        {
+            failure = "empty answer";
+            return null;
+        }
+
+        sets.Sort((first, second) => first.Date.CompareTo(second.Date));
+        for (var index = 1; index < sets.Count; index++)
+        {
+            if (sets[index].Date.DayNumber - sets[index - 1].Date.DayNumber > MaxDaysBetweenPublications)
+            {
+                failure = "sparse answer";
+                return null;
+            }
+        }
+
+        return sets;
+    }
+
+    private static bool TryPositiveNumber(JsonElement rates, string code, out decimal rate)
+    {
+        rate = 0m;
+        return rates.TryGetProperty(code, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetDecimal(out rate)
+            && rate > 0m;
+    }
+
     // Exactly { base: "EUR", date: "yyyy-MM-dd", rates: { <every quoted code>: number above zero } };
     // other elements (amount, more currencies) are ignored. Anything else is no answer at all.
     private static FxRateSet? Parse(JsonElement root, IReadOnlyList<Currency> quoted, DateTimeOffset now)
@@ -203,6 +522,9 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "FX rate request failed ({Failure}, HTTP status {StatusCode}).")]
     private partial void LogRequestFailed(string failure, int statusCode);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "FX rate series request failed ({Failure}, HTTP status {StatusCode}, range {Start}..{End}); {Gaps} dates left as gaps.")]
+    private partial void LogSeriesRequestFailed(string failure, int statusCode, string start, string end, int gaps);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Using the stored FX rates of {RateDate}.")]
     private partial void LogUsingStoredRates(string rateDate);
