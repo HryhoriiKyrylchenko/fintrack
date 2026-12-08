@@ -94,6 +94,191 @@ public sealed class ReferenceCollectionTests(MongoDatabaseFixture fixture)
         (await raw.Indexes.List(Cancellation).ToListAsync(Cancellation)).ShouldContain(index => index["name"] == "base_date_unique" && index["unique"] == true);
     }
 
+    [Fact]
+    public async Task FindMany_ReturnsEveryMatch_InTheGivenOrder()
+    {
+        var (rates, _) = await NewRatesAsync();
+        foreach (var day in new[] { 16, 12, 14, 13 })
+        {
+            var set = Set(new DateOnly(2026, 1, day), 4.2m, FakeClock.DefaultStart);
+            await rates.UpsertAsync(KeyOf(set), set, Cancellation);
+        }
+
+        var found = await rates.FindManyAsync(
+            new BsonDocument { { "base", "EUR" }, { "date", new BsonDocument { { "$gte", "2026-01-13" }, { "$lte", "2026-01-16" } } } },
+            new BsonDocument("date", -1),
+            Cancellation);
+
+        found.Select(set => set.Date.Day).ShouldBe([16, 14, 13]);
+        (await rates.FindManyAsync(new BsonDocument("base", "USD"), new BsonDocument("date", 1), Cancellation)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task InsertMissing_StoresNewKeys_AndLeavesStoredOnesExactlyAsTheyAre()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var stored = Set(Friday, 4.2m, FakeClock.DefaultStart);
+        await rates.UpsertAsync(KeyOf(stored), stored, Cancellation);
+        var before = (await raw.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Cancellation)).Single();
+        var later = FakeClock.DefaultStart.AddDays(3);
+
+        await rates.InsertMissingAsync([Set(Friday, 9.9m, later), Set(Friday.AddDays(3), 4.3m, later)], set => KeyOf(set), Cancellation);
+
+        var after = await raw.Find(FilterDefinition<BsonDocument>.Empty).Sort(new BsonDocument("date", 1)).ToListAsync(Cancellation);
+        after.Count.ShouldBe(2);
+        after[0].ShouldBe(before);
+        after[1]["rates"]["PLN"].ShouldBe(new BsonDecimal128(4.3m));
+        after[1]["fetchedAt"].ToUniversalTime().ShouldBe(later.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task InsertMissing_StoresTheSameShape_AsAnUpsert()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var set = Set(Friday, 4.2345m, FakeClock.DefaultStart);
+
+        await rates.InsertMissingAsync([set], document => KeyOf(document), Cancellation);
+
+        var stored = (await raw.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Cancellation)).ShouldHaveSingleItem();
+        ByName(stored).ShouldBe(ByName(new BsonDocument
+        {
+            { "_id", new BsonBinaryData(set.Id, GuidRepresentation.Standard) },
+            { "schemaVersion", 1 },
+            { "base", "EUR" },
+            { "date", "2026-01-16" },
+            { "rates", new BsonDocument { { "PLN", new BsonDecimal128(4.2345m) }, { "USD", new BsonDecimal128(1.1m) } } },
+            { "fetchedAt", new BsonDateTime(FakeClock.DefaultStart.UtcDateTime) },
+        }));
+    }
+
+    [Fact]
+    public async Task InsertMissing_OfNothing_WritesNothing()
+    {
+        var (rates, raw) = await NewRatesAsync();
+
+        await rates.InsertMissingAsync([], set => KeyOf(set), Cancellation);
+
+        (await raw.CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Cancellation)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task InsertMissing_FromConcurrentWriters_StoresEachKeyOnce_WithoutAFailure()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var days = Enumerable.Range(0, 30).Select(day => new DateOnly(2025, 12, 1).AddDays(day)).ToList();
+
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(writer =>
+            rates.InsertMissingAsync([.. days.Select(day => Set(day, 4m + writer, FakeClock.DefaultStart))], set => KeyOf(set), Cancellation)));
+
+        var stored = await raw.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Cancellation);
+        stored.Select(document => document["date"].AsString).ShouldBe(days.Select(day => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Set_ChangesOnlyTheGivenFields_OfTheMatchingDocument()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var friday = Set(Friday, 4.2m, FakeClock.DefaultStart);
+        var thursday = Set(Friday.AddDays(-1), 4.1m, FakeClock.DefaultStart);
+        await rates.UpsertAsync(KeyOf(friday), friday, Cancellation);
+        await rates.UpsertAsync(KeyOf(thursday), thursday, Cancellation);
+        var before = await raw.Find(FilterDefinition<BsonDocument>.Empty).Sort(new BsonDocument("date", 1)).ToListAsync(Cancellation);
+        var later = FakeClock.DefaultStart.AddDays(1);
+
+        await rates.SetAsync(KeyOf(friday), new BsonDocument("fetchedAt", new BsonDateTime(later.UtcDateTime)), Cancellation);
+
+        var after = await raw.Find(FilterDefinition<BsonDocument>.Empty).Sort(new BsonDocument("date", 1)).ToListAsync(Cancellation);
+        after[0].ShouldBe(before[0]);
+        var expected = before[1].DeepClone().AsBsonDocument;
+        expected["fetchedAt"] = new BsonDateTime(later.UtcDateTime);
+        after[1].ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Set_OfAKeyThatIsNotStored_InsertsNothing()
+    {
+        var (rates, raw) = await NewRatesAsync();
+
+        await rates.SetAsync(KeyOf(Set(Friday, 4.2m, FakeClock.DefaultStart)), new BsonDocument("fetchedAt", new BsonDateTime(FakeClock.DefaultStart.UtcDateTime)), Cancellation);
+
+        (await raw.CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Cancellation)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Set_NeverChangesTheId()
+    {
+        var (rates, _) = await NewRatesAsync();
+
+        await Should.ThrowAsync<ArgumentException>(() => rates.SetAsync(new BsonDocument("base", "EUR"), new BsonDocument("_id", Guid.CreateVersion7().ToString()), Cancellation));
+    }
+
+    [Fact]
+    public async Task ARange_IsStoredAndReadInItsExplicitShape()
+    {
+        var name = $"ref_it_{Guid.NewGuid():N}";
+        await FxRateRangeIndexInitializer.CreateIndexAsync(fixture.Database, name, Cancellation);
+        var ranges = new ReferenceCollection<FxRateRange>(fixture.Database, name);
+        var raw = fixture.Database.GetCollection<BsonDocument>(name);
+        var range = new FxRateRange(Guid.CreateVersion7(FakeClock.DefaultStart), FxRateRange.CurrentSchemaVersion, Currency.Eur, new DateOnly(2025, 11, 28), new DateOnly(2026, 1, 14), FakeClock.DefaultStart);
+
+        await ranges.InsertAsync(range, Cancellation);
+
+        (await raw.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Cancellation)).ShouldHaveSingleItem().ShouldBe(new BsonDocument
+        {
+            { "_id", new BsonBinaryData(range.Id, GuidRepresentation.Standard) },
+            { "schemaVersion", 1 },
+            { "base", "EUR" },
+            { "from", "2025-11-28" },
+            { "to", "2026-01-14" },
+            { "recordedAt", new BsonDateTime(FakeClock.DefaultStart.UtcDateTime) },
+        });
+        (await ranges.FindManyAsync(new BsonDocument("base", "EUR"), new BsonDocument("from", 1), Cancellation)).ShouldHaveSingleItem().ShouldBe(range);
+        (await raw.Indexes.List(Cancellation).ToListAsync(Cancellation)).ShouldContain(index => index["name"] == "base_from" && index["key"] == new BsonDocument { { "base", 1 }, { "from", 1 } });
+    }
+
+    [Fact]
+    public void ARange_EndingBeforeItStarts_IsRefused()
+    {
+        Should.Throw<ArgumentException>(() => new FxRateRange(Guid.CreateVersion7(), FxRateRange.CurrentSchemaVersion, Currency.Eur, new DateOnly(2026, 1, 14), new DateOnly(2026, 1, 13), FakeClock.DefaultStart));
+        new FxRateRange(Guid.CreateVersion7(), FxRateRange.CurrentSchemaVersion, Currency.Eur, new DateOnly(2026, 1, 14), new DateOnly(2026, 1, 14), FakeClock.DefaultStart).To.ShouldBe(new DateOnly(2026, 1, 14));
+    }
+
+    [Theory]
+    [InlineData("schemaVersion")]
+    [InlineData("base")]
+    [InlineData("from")]
+    [InlineData("recordedAt")]
+    public async Task Reading_ARangeWithoutAnElement_Fails_NamingIt(string element)
+    {
+        var ranges = await StoredRangeWithoutAsync(element);
+
+        var failure = await Should.ThrowAsync<FormatException>(() => ranges.FindManyAsync(new BsonDocument(), new BsonDocument("_id", 1), Cancellation));
+
+        failure.Message.ShouldContain($"Required element '{element}'");
+    }
+
+    [Fact]
+    public async Task Reading_ARangeWithoutTo_Fails()
+    {
+        // "to" has its own property (it checks the range does not end before it starts), and the driver then
+        // reports the missing element as a creator it cannot match rather than by name.
+        var ranges = await StoredRangeWithoutAsync("to");
+
+        var failure = await Should.ThrowAsync<BsonSerializationException>(() => ranges.FindManyAsync(new BsonDocument(), new BsonDocument("_id", 1), Cancellation));
+
+        failure.Message.ShouldContain("No matching creator found for class FinTrack.Shared.Infrastructure.Fx.FxRateRange");
+    }
+
+    private async Task<ReferenceCollection<FxRateRange>> StoredRangeWithoutAsync(string element)
+    {
+        var name = $"ref_it_{Guid.NewGuid():N}";
+        var ranges = new ReferenceCollection<FxRateRange>(fixture.Database, name);
+        var raw = fixture.Database.GetCollection<BsonDocument>(name);
+        await ranges.InsertAsync(new FxRateRange(Guid.CreateVersion7(), FxRateRange.CurrentSchemaVersion, Currency.Eur, new DateOnly(2025, 11, 28), new DateOnly(2026, 1, 14), FakeClock.DefaultStart), Cancellation);
+        await raw.UpdateOneAsync(FilterDefinition<BsonDocument>.Empty, new BsonDocument("$unset", new BsonDocument(element, string.Empty)), cancellationToken: Cancellation);
+        return ranges;
+    }
+
     private async Task<(ReferenceCollection<FxRateSet> Rates, IMongoCollection<BsonDocument> Raw)> NewRatesAsync()
     {
         var name = $"ref_it_{Guid.NewGuid():N}";

@@ -14,15 +14,26 @@ namespace FinTrack.Shared.Infrastructure.Fx;
 /// <remarks>
 /// Stored shape, mapped by hand: <c>{ _id, schemaVersion, base: "EUR", date: "yyyy-MM-dd",
 /// rates: { PLN: Decimal128, USD: Decimal128 }, fetchedAt }</c>. <c>date</c> sorts as a string in
-/// date order. <c>fetchedAt</c> is when the source last returned this date, which decides whether
-/// the rates count as fetched today. Rates are kept as published (units per EUR), not rounded.
+/// date order. Rates are kept as published (units per EUR), not rounded.
+/// <para>
+/// Two paths store sets in the same shape. A current-rate fetch upserts the one set of its rate date
+/// (rates and <c>fetchedAt</c> replaced). A time-series fetch (plan 2 C5) inserts sets of dates not stored
+/// yet, all with the fetch time, and never changes the rates of a stored set (a past set is final); of a
+/// stored set it refreshes only <c>fetchedAt</c>, and only for the newest day it returned.
+/// </para>
+/// <para>
+/// So <c>fetchedAt</c> is when the source last returned this date on the current-rate path or as the newest
+/// day of a time-series answer, or, for an older day first stored by a time-series fetch, when that fetch was
+/// made. The current rule reads it only on the set with the newest rate date ("fetched today"), never to find
+/// the most recently fetched set, because a time-series fetch stores old dates with a recent <c>fetchedAt</c>.
+/// </para>
 /// </remarks>
 /// <param name="Id">Server-generated version 7 UUID.</param>
 /// <param name="SchemaVersion">The stored shape's version.</param>
 /// <param name="Base">The base currency; EUR.</param>
 /// <param name="Date">The rate date.</param>
 /// <param name="Rates">Units of each currency (by code) per unit of <paramref name="Base"/>; every rate above zero.</param>
-/// <param name="FetchedAt">When the source last returned this rate date.</param>
+/// <param name="FetchedAt">When the source last returned this rate date as its latest (current-rate path or the newest day of a time series), or when a time-series fetch first stored it.</param>
 public sealed record FxRateSet(
     Guid Id,
     int SchemaVersion,

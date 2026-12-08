@@ -12,7 +12,8 @@ public static class FxRateServiceCollectionExtensions
 {
     /// <summary>
     /// Registers <see cref="FrankfurterFxRateProvider"/> as <see cref="IFxRateProvider"/>, its stored rates
-    /// in <c>ref_fx_rates</c> with their index, and its HTTP client. Needs
+    /// in <c>ref_fx_rates</c> and its recorded ranges in <c>ref_fx_rate_ranges</c>, each with its index, and
+    /// its HTTP client. Needs
     /// <see cref="MongoServiceCollectionExtensions.AddFinTrackMongo"/> and an <c>IClock</c>.
     /// </summary>
     /// <remarks>
@@ -36,6 +37,8 @@ public static class FxRateServiceCollectionExtensions
 
         services.AddMongoIndexInitializer<FxRateIndexInitializer>();
         services.TryAddSingleton(provider => new ReferenceCollection<FxRateSet>(provider.GetRequiredService<IMongoDatabase>(), FxRateSet.CollectionName));
+        services.AddMongoIndexInitializer<FxRateRangeIndexInitializer>();
+        services.TryAddSingleton(provider => new ReferenceCollection<FxRateRange>(provider.GetRequiredService<IMongoDatabase>(), FxRateRange.CollectionName));
 
         services.AddHttpClient<IFxRateProvider, FrankfurterFxRateProvider>((provider, client) =>
         {

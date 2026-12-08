@@ -53,7 +53,7 @@ FinTrack (internal working name) is a personal finance tracker: budget planning 
 11. **Time**: use `IClock` (UTC, whole milliseconds, because instants are stored as BSON dates). No `DateTime.Now` / `UtcNow` in Domain or Application. Entries carry `OccurredOn` and `RecordedAt`.
 12. **Business rule failures return `Result.Fail`**, not exceptions. Exceptions are for bugs and infrastructure faults.
 13. **Imports and any automated source create drafts**; only a user confirmation writes to the journal.
-14. **The repository is public.** Never commit financial data, database dumps, secrets, API keys or connection strings. Use user secrets and environment variables. Keep `local.settings.json` out of git; maintain `local.settings.example.json`. Tests, fixtures, seed data, screenshots and docs use invented numbers only.
+14. **The repository is public.** Never commit financial data, database dumps, secrets, API keys or connection strings. Use user secrets and environment variables. Keep `local.settings.json` out of git; maintain `local.settings.example.json`. Tests, fixtures, seed data, screenshots and docs use invented numbers only; public reference data (central-bank FX rates, later public prices) may be used as published, since it says nothing about an owner.
 
 ## Domain invariants
 

@@ -23,4 +23,11 @@ internal sealed class FixedFxRates : IFxRateProvider
         Task.FromResult(from == EurToPln.From && to == EurToPln.To
             ? Result.Ok(EurToPln)
             : Result.Fail<FxRate>(AppError.Unavailable(ErrorCodes.FxRateUnavailable)));
+
+    // Nothing in Budget asks for past rates yet (plan 2 step 8 will).
+    public Task<IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>> GetRatesOnAsync(
+        IReadOnlyCollection<DateOnly> dates,
+        IReadOnlyCollection<Currency> currencies,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("The fixed rates have no past rates.");
 }

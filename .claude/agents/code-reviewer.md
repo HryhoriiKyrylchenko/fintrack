@@ -52,7 +52,7 @@ You review one FinTrack change (a plan step or a single task) the way the develo
 - The step reports 3–5 hand mutations caught; check they are plausible for the changed code.
 
 **Repository hygiene**
-- No financial data, dumps, secrets, connection strings, `local.settings.json`; invented numbers only. No new package without a licence check (MIT/Apache-2.0/BSD; Inter under OFL is the only exception) and the developer's OK; never MediatR or FluentAssertions.
+- No financial data, dumps, secrets, connection strings, `local.settings.json`; invented numbers only (public reference data such as central-bank FX rates may be used as published). No new package without a licence check (MIT/Apache-2.0/BSD; Inter under OFL is the only exception) and the developer's OK; never MediatR or FluentAssertions.
 - LF line endings and no invisible characters in changed files (`git diff --check`; `grep -nP '\r|[\x{200B}-\x{200F}\x{FEFF}]'`).
 - No logging of amounts, balances, keys or personal data.
 - Spec, `CLAUDE.md`, `docs/CONVENTIONS.md` and `DESIGN.md` updated when a decision changed; the step's Result note says what was and was not verified.
