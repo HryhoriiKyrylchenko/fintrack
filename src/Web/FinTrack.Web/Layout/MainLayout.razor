@@ -3,6 +3,7 @@
 @inject IStringLocalizer<SharedResource> L
 @inject ThemePreference Preference
 @inject OwnerSettingsState Settings
+@inject NavigationManager Navigation
 
 <MudThemeProvider @ref="themeProvider" Theme="FinTrackTheme.Theme" IsDarkMode="isDarkMode" />
 <MudPopoverProvider />
@@ -55,16 +56,33 @@
         </MudContainer>
     </MudMainContent>
 
+    @* Phones (plan 2 C10): four items and More; More opens a sheet with the rest and is highlighted exactly when the drawer would
+       highlight one of them. The sheet closes on a tap outside, Escape, choosing an item (any navigation) or More again. *@
     <MudHidden Breakpoint="Breakpoint.MdAndUp">
-        <nav class="fintrack-bottom-nav" aria-label="@L["Nav.Label"]">
-            @foreach (var item in NavigationItems.All)
+        <nav class="fintrack-bottom-nav" aria-label="@L["Nav.Label"]" @onkeydown="CloseMoreOnEscape">
+            @foreach (var item in NavigationItems.Bar)
             {
                 <NavLink href="@item.Href" Match="item.Match" class="fintrack-bottom-nav__item" ActiveClass="fintrack-bottom-nav__item--active">
                     <MudIcon Icon="@item.Icon" />
                     <MudText Typo="Typo.caption" HtmlTag="span">@L[item.LabelKey]</MudText>
                 </NavLink>
             }
+            <button type="button" class="@MoreClass" aria-current="@(MoreIsActive ? "page" : null)" aria-expanded="@(moreOpen ? "true" : "false")" aria-controls="@MoreSheetId" @onclick="ToggleMore">
+                <MudIcon Icon="@Icons.Material.Outlined.MoreHoriz" />
+                <MudText Typo="Typo.caption" HtmlTag="span">@L["Nav.More"]</MudText>
+            </button>
         </nav>
+
+        <MudDrawer @bind-Open="moreOpen" Anchor="Anchor.Bottom" Variant="DrawerVariant.Temporary" Elevation="1" id="@MoreSheetId" Class="fintrack-more-sheet">
+            <div @onkeydown="CloseMoreOnEscape">
+                <MudNavMenu aria-label="@L["Nav.More.Label"]">
+                    @foreach (var item in NavigationItems.More)
+                    {
+                        <MudNavLink Href="@item.Href" Match="item.Match" Icon="@item.Icon">@L[item.LabelKey]</MudNavLink>
+                    }
+                </MudNavMenu>
+            </div>
+        </MudDrawer>
     </MudHidden>
     }
 </MudLayout>
@@ -75,7 +93,37 @@
     private bool drawerOpen = true;
     private bool followsSystem = true;
 
+    private const string MoreSheetId = "fintrack-more-sheet";
+
+    private bool moreOpen;
+
     private string ThemeSwitchLabel => isDarkMode ? L["Theme.SwitchToLight"] : L["Theme.SwitchToDark"];
+
+    // Highlighted, and announced as holding the current page (as the bar's links are), exactly when the drawer highlights one of its items.
+    private bool MoreIsActive => NavigationItems.IsMoreActive(Navigation.ToBaseRelativePath(Navigation.Uri));
+
+    private string MoreClass => MoreIsActive
+        ? "fintrack-bottom-nav__item fintrack-bottom-nav__item--active"
+        : "fintrack-bottom-nav__item";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    // Choosing an item (or any other navigation) closes the sheet, and the More item follows the new address.
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        moreOpen = false;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleMore() => moreOpen = !moreOpen;
+
+    private void CloseMoreOnEscape(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            moreOpen = false;
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -112,6 +160,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Navigation.LocationChanged -= OnLocationChanged;
         if (themeProvider is not null)
         {
             await themeProvider.DisposeAsync();

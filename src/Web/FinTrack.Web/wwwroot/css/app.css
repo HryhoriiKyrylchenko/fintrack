@@ -192,6 +192,12 @@ h1:focus {
     gap: 2px;
     color: var(--mud-palette-text-secondary);
     text-decoration: none;
+    /* "More" is a button: no button look, the same text as the links. */
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
 }
 
 .fintrack-bottom-nav__item--active {
@@ -201,6 +207,68 @@ h1:focus {
 .fintrack-bottom-nav__item:focus-visible {
     outline: 2px solid var(--mud-palette-primary);
     outline-offset: -4px;
+}
+
+/* The "More" sheet (plan 2 C10): above the bottom bar, its items at least 48 px tall, clear of the phone's home indicator. */
+.fintrack-more-sheet {
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+}
+
+.fintrack-more-sheet .mud-nav-link {
+    min-height: 48px;
+    align-items: center;
+}
+
+/* Reports (plan 2 step 9): a figure's label on the left, its amount on the right on the same row at every width. */
+.fintrack-report-lines {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 16px;
+    align-items: baseline;
+    margin: 0;
+}
+
+.fintrack-report-lines dt {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fintrack-report-lines dd {
+    margin: 0;
+    text-align: end;
+}
+
+.fintrack-report-lines .fintrack-report-part {
+    padding-inline-start: 16px;
+    color: var(--mud-palette-text-secondary);
+}
+
+/* The month bar of the monthly report: previous, the picker and next stay on one row; the export at the end wraps below on phones. */
+.fintrack-month-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.fintrack-month-bar__month {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.fintrack-month-bar .mud-icon-button {
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.fintrack-month-bar__picker {
+    flex: 0 1 240px;
+    min-width: 0;
 }
 
 /* Before .NET starts: a thin bar that fills with the download progress, in the text colour. */
