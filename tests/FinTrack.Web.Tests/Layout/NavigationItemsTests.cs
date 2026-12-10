@@ -22,6 +22,8 @@ public class NavigationItemsTests
         ["allocate"] = "Overview (Allocate a payment) and the Repay form (Split the payment instead)",
         ["entries/new"] = "Overview (Add an entry), plan pages (Contribute) and Reconcile (Resolve with an adjustment)",
         ["not-found"] = "the router, for an unknown address",
+        ["plans/pause"] = "Plans (Pause plans)",
+        ["plans/resume"] = "Plans (Resume all, shown while a pause can be resumed)",
         ["plans/{IdText}"] = "Plans (each plan), the Overview's needs-attention list and the monthly report",
         ["reconcile"] = "Overview (Reconcile) and Buckets (Accounts tab: Reconcile)",
         ["settings/status"] = "Settings (System status)",
@@ -143,6 +145,15 @@ public class NavigationItemsTests
         NavigationItems.All.Select(item => item.Href).Where(href => !routes.Contains(href)).ShouldBeEmpty();
         LinkedPages.Keys.Where(route => !routes.Contains(route)).ShouldBeEmpty();
         LinkedPages.Keys.Where(route => NavigationItems.All.Any(item => item.Href == route)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TheBulkPageAddresses_AreTheRealRoutes()
+    {
+        var routes = Routes();
+
+        routes.ShouldContain(FinTrack.Web.Plans.BulkScope.PausePage);
+        routes.ShouldContain(FinTrack.Web.Plans.BulkScope.ResumePage);
     }
 
     private static HashSet<string> Routes() =>

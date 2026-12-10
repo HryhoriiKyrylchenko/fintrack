@@ -1,0 +1,294 @@
+@page "/plans/pause"
+@using FinTrack.Budget.Contracts.V1.Plans
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+@inject PlansClient Plans
+@inject BucketsClient Buckets
+@inject OwnerSettingsState Settings
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+@* "Pause plans" (plan 2 step 11, C12): one set of months, one mode and today's date for the ticked plans of a scope, written as one
+   group, all or nothing. A summary names every plan before anything is written (DESIGN 1.6). The rules, the IDs and the request are
+   BulkPauseForm's; the scope is kept in the address (?bucket=). *@
+
+<PageTitle>@L["Plans.Bulk.Pause.PageTitle"]</PageTitle>
+
+<div class="fintrack-narrow">
+    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing && form is not null ? form.SummaryTitle(L) : L["Plans.Bulk.Pause.PageTitle"].Value)</MudText>
+
+    @if (loadError is not null)
+    {
+        <ErrorAlert Error="loadError" Class="mb-4" />
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RetryAsync">@L["Common.Retry"]</MudButton>
+    }
+    else if (groups is null || (form is null && groups.Count > 0))
+    {
+        <TableSkeleton Rows="4" />
+    }
+    else if (groups.Count == 0)
+    {
+        <EmptyState Icon="@Icons.Material.Outlined.EventRepeat" Title="@L["Plans.Bulk.Pause.Empty.Title"]" Text="@L["Plans.Bulk.Pause.Empty.Text"]">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="plans">@L["Plans.BackToList"]</MudButton>
+        </EmptyState>
+    }
+    else if (form is not null)
+    {
+        @if (!reviewing)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Plans.Bulk.Pause.Description"]</MudText>
+            var errors = showErrors ? form.Errors : null;
+            <MudCard Elevation="0" Outlined="true">
+                <MudCardContent>
+                    <MudStack Spacing="4">
+                        <MudSelect T="string" Label="@L["Plans.Bulk.Scope"]" Value="ScopeText" ValueChanged="ScopeChanged" Variant="Variant.Outlined" Disabled="busy">
+                            <MudSelectItem T="string" Value="@string.Empty">@L["Plans.Bulk.Scope.All"]</MudSelectItem>
+                            @foreach (var group in groups)
+                            {
+                                <MudSelectItem T="string" Value="@group.BucketId.ToString("D")">@group.Name(L)</MudSelectItem>
+                            }
+                        </MudSelect>
+
+                        <MonthField Label="@L["Plans.Field.PauseFrom"]" Value="form.From" ValueChanged="@((YearMonth? month) => form.From = month ?? form.From)" Disabled="busy"
+                                    ErrorText="@Message(errors, PlanField.From)" />
+                        <MonthField Label="@L["Plans.Field.PauseTo"]" Value="form.To" ValueChanged="@((YearMonth? month) => form.To = month)" AllowNone="true"
+                                    NoneLabel="@L["Plans.Field.UntilChanged"]" WhenSet="form.From" Disabled="busy" ErrorText="@Message(errors, PlanField.To)" />
+                        <div>
+                            <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Plans.Field.Mode"]</MudText>
+                            <MudRadioGroup T="PauseMode" Value="form.Mode" ValueChanged="@((PauseMode value) => form.Mode = value)" Disabled="busy">
+                                <MudRadio T="PauseMode" Value="PauseMode.Shift" Color="Color.Primary">@L["Plans.PauseMode.Shift"]</MudRadio>
+                                <MudRadio T="PauseMode" Value="PauseMode.Skip" Color="Color.Primary">@L["Plans.PauseMode.Skip"]</MudRadio>
+                            </MudRadioGroup>
+                        </div>
+
+                        <dl class="fintrack-summary">
+                            <dt>@L["Plans.Bulk.Field.Date"]</dt>
+                            <dd>@form.Today.ToString("d", CultureInfo.CurrentCulture)</dd>
+                        </dl>
+
+                        <MudTextField T="string" Value="form.Note" ValueChanged="@((string? value) => form.Note = value)" Immediate="true" Variant="Variant.Outlined" Lines="2"
+                                      Sizing="InputSizing.Auto" Disabled="busy" Label="@L["Plans.Field.Note"]" Counter="EntryFormModel.MaxNoteLength"
+                                      Error="@(Message(errors, PlanField.Note) is not null)" ErrorText="@Message(errors, PlanField.Note)" />
+
+                        <div>
+                            <MudText Typo="Typo.subtitle2" HtmlTag="h2" Class="mb-1">@L["Plans.Bulk.PlansPause"]</MudText>
+                            @foreach (var bucketItems in form.Items.GroupBy(item => item.Row.Plan.BucketId))
+                            {
+                                <div role="group" aria-labelledby="@HeadingId(bucketItems.Key)">
+                                <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mt-2" id="@HeadingId(bucketItems.Key)">@bucketItems.First().Row.BucketName(L)</MudText>
+                                @foreach (var item in bucketItems)
+                                {
+                                    var captured = item;
+                                    <div class="fintrack-bulk-line">
+                                        <MudCheckBox T="bool" Value="item.IsTicked" ValueChanged="@((bool ticked) => Tick(captured, ticked))" Color="Color.Primary"
+                                                     Disabled="@(busy || !item.IsEligible)" Label="@item.Row.ShortLine(L, CultureInfo.CurrentCulture)" />
+                                        @if (!item.IsEligible)
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="fintrack-bulk-reason">@item.NotPausedCaption(L)</MudText>
+                                        }
+                                        @if (form.Refusal?.PlanId == item.Row.Plan.Id)
+                                        {
+                                            <RefusedMark />
+                                        }
+                                    </div>
+                                }
+                                </div>
+                            }
+                            @if (errors is not null && errors.TryGetValue(PlanField.Plans, out var plansError))
+                            {
+                                <ErrorAlert Error="plansError" Class="mt-2" />
+                            }
+                        </div>
+
+                        <RefusalAlert Refusal="form.Refusal" Rows="@(form.Candidates.Select(candidate => candidate.Row))" />
+
+                        <div class="fintrack-form-actions">
+                            <MudButton Variant="Variant.Text" Href="plans" Disabled="busy">@L["Common.Cancel"]</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="Review" Disabled="busy">@L["Plans.Dialog.Review"]</MudButton>
+                        </div>
+                    </MudStack>
+                </MudCardContent>
+            </MudCard>
+        }
+        else
+        {
+            <MudCard Elevation="0" Outlined="true">
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-2">@L["Plans.Dialog.SummaryIntro"]</MudText>
+                    <dl class="fintrack-summary">
+                        @foreach (var line in form.Summary(L))
+                        {
+                            <dt>@L[line.LabelKey]</dt>
+                            <dd class="fintrack-note">@line.Value</dd>
+                        }
+                        <dt>@L["Plans.Bulk.Summary.Plans"]</dt>
+                        <dd>
+                            @foreach (var bucketItems in form.Ticked.GroupBy(item => item.Row.Plan.BucketId))
+                            {
+                                <MudText Typo="Typo.subtitle2" HtmlTag="p" Class="mt-1">@bucketItems.First().Row.BucketName(L)</MudText>
+                                <ul class="fintrack-plain-list">
+                                    @foreach (var item in bucketItems)
+                                    {
+                                        <li>
+                                            @item.Row.ShortLine(L, CultureInfo.CurrentCulture)
+                                            @if (form.Refusal?.PlanId == item.Row.Plan.Id)
+                                            {
+                                                <RefusedMark />
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            @if (form.NotPausedLines(L) is { Count: > 0 } notPaused)
+                            {
+                                <ul class="fintrack-plain-list">
+                                    @foreach (var text in notPaused)
+                                    {
+                                        <li><MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@text</MudText></li>
+                                    }
+                                </ul>
+                            }
+                        </dd>
+                    </dl>
+
+                    <RefusalAlert Refusal="form.Refusal" Rows="@(form.Candidates.Select(candidate => candidate.Row))" Class="mt-4" />
+                </MudCardContent>
+                <MudCardActions Class="fintrack-review-actions">
+                    <MudButton Variant="Variant.Text" OnClick="Back" Disabled="busy">@L["Plans.Dialog.Back"]</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ConfirmAsync" Disabled="@(busy || !form.CanConfirm)">
+                        @L["Plans.Bulk.Confirm.Pause"]
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<PlanGroup>? groups;
+    private readonly Dictionary<Guid, IReadOnlyList<PlanPauseDto>> pauses = [];
+    private BulkPauseForm? form;
+    private ErrorInfo? loadError;
+    private bool reviewing;
+    private bool showErrors;
+    private bool busy;
+    private bool started;
+
+    /// <summary>The scope from <c>?bucket=&lt;id&gt;</c>; every plan when absent or not a bucket with plans.</summary>
+    [SupplyParameterFromQuery(Name = "bucket")]
+    public string? BucketQuery { get; set; }
+
+    private string ScopeText => form?.Scope?.ToString("D") ?? string.Empty;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!started)
+        {
+            started = true;
+            await LoadAsync();
+            return;
+        }
+
+        if (form is not null && groups is not null && BulkScope.Parse(BucketQuery, groups) != form.Scope)
+        {
+            form.Scope = BulkScope.Parse(BucketQuery, groups);
+            await EnsureDetailsAsync();
+        }
+    }
+
+    private static string HeadingId(Guid bucketId) => "pause-bucket-" + bucketId.ToString("D");
+
+    private string? Message(IReadOnlyDictionary<string, ErrorInfo>? errors, string field) =>
+        errors is not null && errors.TryGetValue(field, out var error) ? SharedResource.ErrorText(L, error, CultureInfo.CurrentCulture) : null;
+
+    private Task RetryAsync() => form is null ? LoadAsync() : EnsureDetailsAsync();
+
+    private async Task LoadAsync()
+    {
+        loadError = null;
+        groups = null;
+        form = null;
+
+        // Archived buckets too: a plan's bucket may be archived, and then the plan is listed with the reason.
+        var bucketsTask = Buckets.ListAsync(includeArchived: true, CancellationToken.None);
+        var plansTask = Plans.ListAsync(includeEnded: false, CancellationToken.None);
+        await Task.WhenAll(bucketsTask, plansTask);
+        var bucketList = await bucketsTask;
+        var plans = await plansTask;
+        if (bucketList.Value is not { } allBuckets)
+        {
+            loadError = ErrorInfo.From(bucketList);
+            return;
+        }
+
+        if (plans.Value is not { } planList)
+        {
+            loadError = ErrorInfo.From(plans);
+            return;
+        }
+
+        var loaded = PlanRow.Group(planList, allBuckets);
+        var scope = BulkScope.Parse(BucketQuery, loaded);
+
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        pauses.Clear();
+        groups = loaded;
+        form = BulkPauseForm.Create([], today, CultureInfo.CurrentCulture, scope);
+        await EnsureDetailsAsync();
+    }
+
+    // The list carries no pauses: each plan of the scope is read once, in parallel; a wider scope reads only the plans not read yet.
+    private async Task EnsureDetailsAsync()
+    {
+        loadError = null;
+        var rows = groups!.SelectMany(group => group.Rows).ToList();
+        var missing = rows.Where(row => form!.Scope is not { } bucketId || row.Plan.BucketId == bucketId).Where(row => !pauses.ContainsKey(row.Plan.Id)).ToList();
+        var answers = await Task.WhenAll(missing.Select(row => Plans.GetAsync(row.Plan.Id, CancellationToken.None)));
+        for (var index = 0; index < missing.Count; index++)
+        {
+            if (answers[index].Value is { } detail)
+            {
+                pauses[missing[index].Plan.Id] = detail.Pauses;
+            }
+            else
+            {
+                loadError ??= ErrorInfo.From(answers[index]);
+            }
+        }
+
+        form!.SetCandidates([.. rows.Where(row => pauses.ContainsKey(row.Plan.Id)).Select(row => new BulkPauseCandidate(row, pauses[row.Plan.Id]))]);
+    }
+
+    private void ScopeChanged(string value) =>
+        Navigation.NavigateTo(BulkScope.Href(BulkScope.PausePage, Guid.TryParse(value, out var id) ? id : null), replace: true);
+
+    private void Tick(BulkPauseItem item, bool ticked) => form!.SetTicked(item.Row.Plan.Id, ticked);
+
+    private void Review()
+    {
+        showErrors = true;
+        reviewing = form!.IsValid;
+    }
+
+    private void Back() => reviewing = false;
+
+    private async Task ConfirmAsync()
+    {
+        if (busy || form is null)
+        {
+            return;
+        }
+
+        // Set before the first await: a second click finds the button disabled, and would send the same IDs anyway.
+        busy = true;
+        var accepted = await form.SubmitAsync(Plans, CancellationToken.None);
+        busy = false;
+        if (accepted)
+        {
+            Snackbar.Add(L["Plans.Bulk.Done.Paused"], Severity.Success);
+            Navigation.NavigateTo("plans");
+        }
+    }
+}

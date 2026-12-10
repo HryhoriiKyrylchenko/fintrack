@@ -106,6 +106,14 @@ public sealed class PlanRow(PlanDto plan, BucketDto? bucket)
         return localizer["Plans.Line", BucketName(localizer), MoneyFormatter.Format(Plan.Amount, culture), MonthText.Format(Plan.ValidFrom, culture)];
     }
 
+    /// <summary>The plan without its bucket, for a list under the bucket's own heading: amount a month and first month.</summary>
+    public string ShortLine(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        return localizer["Plans.Bulk.PlanLine", MoneyFormatter.Format(Plan.Amount, culture), MonthText.Format(Plan.ValidFrom, culture)];
+    }
+
     /// <summary>The months the plan accrues in, as defined: "November 2026 to March 2027", or "from November 2026, no end".</summary>
     public string MonthsText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
     {

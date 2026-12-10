@@ -118,6 +118,50 @@ public class PlansClientTests
     }
 
     [Fact]
+    public async Task PausePlans_PostsToTheBulkRoute_WithThePinnedBody()
+    {
+        var group = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a30");
+        var request = new PausePlansRequest(group, M(2026, 12), PauseMode.Skip, Day, [new PausePlanLine(PlanId, PauseId)], M(2027, 1), "Quiet");
+        var open = request with { To = null, Note = null };
+
+        (await Client(sent).PausePlansAsync(request, Cancellation)).IsSuccess.ShouldBeTrue();
+        await Client(sent).PausePlansAsync(open, Cancellation);
+
+        sent[0].ShouldBe((HttpMethod.Post, Base + "v1/plans/pauses",
+            "{\"groupId\":\"" + group + "\",\"from\":\"2026-12\",\"mode\":\"Skip\",\"occurredOn\":\"2026-11-29\",\"lines\":[{\"planId\":\"" + PlanText + "\",\"pauseId\":\"" + PauseText
+            + "\"}],\"to\":\"2027-01\",\"note\":\"Quiet\",\"tags\":null}"));
+        sent[1].Body.ShouldBe(
+            "{\"groupId\":\"" + group + "\",\"from\":\"2026-12\",\"mode\":\"Skip\",\"occurredOn\":\"2026-11-29\",\"lines\":[{\"planId\":\"" + PlanText + "\",\"pauseId\":\"" + PauseText
+            + "\"}],\"to\":null,\"note\":null,\"tags\":null}");
+    }
+
+    [Fact]
+    public async Task ChangePauses_PostsToTheBulkChangesRoute_WithThePinnedBody()
+    {
+        var group = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a30");
+        var request = new ChangePlanPausesRequest(group, Day, [new PlanPauseChangeLine(EntryId, PlanId, PauseId, M(2026, 10), PauseMode.Shift, M(2026, 10))]);
+
+        (await Client(sent).ChangePausesAsync(request, Cancellation)).IsSuccess.ShouldBeTrue();
+
+        sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Post, Base + "v1/plans/pauses/changes",
+            "{\"groupId\":\"" + group + "\",\"occurredOn\":\"2026-11-29\",\"lines\":[{\"id\":\"" + EntryText + "\",\"planId\":\"" + PlanText + "\",\"pauseId\":\"" + PauseText
+            + "\",\"from\":\"2026-10\",\"mode\":\"Shift\",\"to\":\"2026-10\"}],\"note\":null,\"tags\":null}"));
+    }
+
+    [Fact]
+    public async Task ABulkRefusal_KeepsTheCode_AndThePlanIdParameter()
+    {
+        var problem = "{\"type\":\"urn:fintrack:error:plan.past_period_changed\",\"title\":\"plan.past_period_changed\",\"status\":422,"
+            + "\"code\":\"plan.past_period_changed\",\"params\":{\"month\":\"2026-10\",\"planId\":\"" + PlanText + "\"},\"errors\":[]}";
+
+        var result = await Client(sent, problem: problem).PausePlansAsync(
+            new PausePlansRequest(Guid.CreateVersion7(), M(2026, 10), PauseMode.Skip, Day, [new PausePlanLine(PlanId, PauseId)]), Cancellation);
+
+        result.ErrorCode.ShouldBe("plan.past_period_changed");
+        result.ErrorParams["planId"].GetString().ShouldBe(PlanText);
+    }
+
+    [Fact]
     public async Task AFailure_KeepsTheApisCode_AndItsParameters()
     {
         var problem = "{\"type\":\"urn:fintrack:error:plan.past_period_changed\",\"title\":\"plan.past_period_changed\",\"status\":422,"

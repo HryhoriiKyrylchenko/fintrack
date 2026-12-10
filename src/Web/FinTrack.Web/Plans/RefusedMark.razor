@@ -1,0 +1,7 @@
+@* The mark on the plan a bulk write was refused for: an icon and the word, never colour alone (DESIGN 10). *@
+@inject IStringLocalizer<SharedResource> L
+
+<span class="fintrack-refused">
+    <MudIcon Icon="@Icons.Material.Outlined.ErrorOutline" Color="Color.Error" Size="Size.Small" />
+    <MudText Typo="Typo.caption" Color="Color.Error" HtmlTag="span" Class="fintrack-strong">@L["Plans.Bulk.Refused"]</MudText>
+</span>

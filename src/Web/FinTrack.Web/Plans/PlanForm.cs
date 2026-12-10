@@ -30,6 +30,9 @@ public static class PlanField
 
     /// <summary>The note, or the reason of a waiver.</summary>
     public const string Note = "note";
+
+    /// <summary>The ticked plans of a bulk pause or resume.</summary>
+    public const string Plans = "plans";
 }
 
 /// <summary>The server's codes the plan forms check before sending (the Api still judges everything).</summary>

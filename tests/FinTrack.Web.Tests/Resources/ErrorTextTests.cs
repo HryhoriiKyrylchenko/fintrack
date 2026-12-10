@@ -107,6 +107,8 @@ public sealed class ErrorTextTests : IDisposable
         "currency.unknown",
         "input.balances_empty",
         "input.balance_negative",
+        "input.plans_none",
+        "input.plans_too_many",
     ];
 
     [Theory]
@@ -213,6 +215,15 @@ public sealed class ErrorTextTests : IDisposable
         SharedResource.ErrorText(Localizer, "input.lines_required").ShouldBe("Add at least one line to say where the money goes.");
         SharedResource.ErrorText(Localizer, "input.remainder_required").ShouldBe("Choose where the rest of the payment goes.");
         SharedResource.ErrorText(Localizer, "input.target_required").ShouldBe("Choose one from the list.");
+    }
+
+    [Fact]
+    public void TooManyPlans_NamesTheLimit_AndTheNeededCodesSayWhatToDo()
+    {
+        var error = new ErrorInfo("input.plans_too_many", new Dictionary<string, string> { ["max"] = "50" });
+
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("at most 50");
+        SharedResource.ErrorText(Localizer, "input.plans_none").ShouldBe("Tick at least one plan.");
     }
 
     [Fact]
