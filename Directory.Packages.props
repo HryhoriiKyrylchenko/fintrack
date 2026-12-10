@@ -22,10 +22,10 @@
     <!-- Apache-2.0 -->
     <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
     <!-- MIT (checked 16 Nov 2026; Microsoft.Extensions.Http re-read 17 Nov 2026) -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Azure Functions (all MIT)">
@@ -39,9 +39,9 @@
     <!-- MIT -->
     <PackageVersion Include="MudBlazor" Version="9.14.0" />
     <!-- MIT (checked 16 Nov 2026); .NET 10 LTS line, not 11 -->
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" />
-    <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
@@ -55,6 +55,6 @@
     <!-- Apache-2.0 -->
     <PackageVersion Include="CsCheck" Version="5.0.2" />
     <!-- MIT; builds service providers in integration tests -->
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
   </ItemGroup>
 </Project>
