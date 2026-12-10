@@ -1,0 +1,28 @@
+@* The alert of a bulk pause or resume that was not accepted (plan 2 step 11): "Nothing was written. Refused for <plan>." and the
+   code's text. A failure of the connection gets the text alone, since it says nothing about the write. *@
+@inject IStringLocalizer<SharedResource> L
+
+@if (Refusal is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="@Class" role="alert">
+        @if (Refusal.Heading(Rows, L, CultureInfo.CurrentCulture) is { } heading)
+        {
+            <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-strong">@heading</MudText>
+        }
+        <MudText Typo="Typo.body2" HtmlTag="p">@Refusal.Text(L, CultureInfo.CurrentCulture)</MudText>
+    </MudAlert>
+}
+
+@code {
+    /// <summary>What the Api answered; nothing is shown for <c>null</c>.</summary>
+    [Parameter]
+    public BulkRefusal? Refusal { get; set; }
+
+    /// <summary>The loaded plans, to name the refused one.</summary>
+    [Parameter, EditorRequired]
+    public IEnumerable<PlanRow> Rows { get; set; } = [];
+
+    /// <summary>More classes, for example spacing.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+}

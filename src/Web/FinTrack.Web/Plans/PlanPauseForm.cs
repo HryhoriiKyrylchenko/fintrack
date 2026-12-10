@@ -183,6 +183,6 @@ public sealed class PlanPauseForm : PlanForm
     }
 
     // Two month ranges share a month; a missing end lasts forever.
-    private static bool Overlaps(PlanPauseDto other, YearMonth from, YearMonth? to) =>
+    internal static bool Overlaps(PlanPauseDto other, YearMonth from, YearMonth? to) =>
         (to is null || other.From <= to) && (other.To is null || other.To >= from);
 }

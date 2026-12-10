@@ -36,6 +36,14 @@ public sealed class PlansClient(ApiClient api)
     public Task<ApiResult> ChangePauseAsync(Guid planId, Guid pauseId, ChangePlanPauseRequest request, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{planId:D}/pauses/{pauseId:D}", request, cancellationToken);
 
+    /// <summary>Pauses several plans in one group, all or nothing (<c>POST v1/plans/pauses</c>); repeating the same request changes nothing.</summary>
+    public Task<ApiResult> PausePlansAsync(PausePlansRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/pauses", request, cancellationToken);
+
+    /// <summary>Changes or resumes several pauses in one group, all or nothing (<c>POST v1/plans/pauses/changes</c>).</summary>
+    public Task<ApiResult> ChangePausesAsync(ChangePlanPausesRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/pauses/changes", request, cancellationToken);
+
     /// <summary>Writes off part of the plan's shortfall; no money moves.</summary>
     public Task<ApiResult> WaiveAsync(Guid planId, WaiveShortfallRequest request, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{planId:D}/waivers", request, cancellationToken);

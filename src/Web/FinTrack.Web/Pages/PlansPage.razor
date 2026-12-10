@@ -19,9 +19,23 @@
     <MudText Typo="Typo.h5" HtmlTag="h1">@L["Plans.Title"]</MudText>
     @if (groups is { Count: > 0 })
     {
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
-            @L["Plans.Create"]
-        </MudButton>
+        <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+            @if (BulkPauseForm.AnyPausable(groups.SelectMany(group => group.Rows)))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PauseCircle" Href="@BulkScope.PausePage">
+                    @L["Plans.Bulk.Pause"]
+                </MudButton>
+            }
+            @if (BulkResumeForm.AnyResumable(groups.SelectMany(group => group.Rows), current))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.PlayCircle" Href="@BulkScope.ResumePage">
+                    @L["Plans.Bulk.ResumeAll"]
+                </MudButton>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" OnClick="CreateAsync">
+                @L["Plans.Create"]
+            </MudButton>
+        </MudStack>
     }
 </MudStack>
 <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Plans.Description"]</MudText>

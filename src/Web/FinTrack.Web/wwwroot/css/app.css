@@ -445,3 +445,24 @@ h1:focus {
     text-align: end;
     white-space: nowrap;
 }
+
+/* Bulk pause and resume (plan 2 step 11): one plan per line, with its reason or its refusal under the tick box. */
+.fintrack-bulk-line {
+    min-height: 44px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 16px;
+}
+
+.fintrack-bulk-reason {
+    flex-basis: 100%;
+    margin: -8px 0 8px 40px;
+}
+
+.fintrack-refused {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: 8px;
+}

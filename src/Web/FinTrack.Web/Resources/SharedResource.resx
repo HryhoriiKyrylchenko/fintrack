@@ -2701,4 +2701,145 @@
   <data name="Reports.Csv.Note.ChangeUnavailable" xml:space="preserve">
     <value>Not available: it is given when both totals are.</value>
   </data>
+  <data name="Plans.Bulk.Pause" xml:space="preserve">
+    <value>Pause plans</value>
+  </data>
+  <data name="Plans.Bulk.ResumeAll" xml:space="preserve">
+    <value>Resume all</value>
+  </data>
+  <data name="Plans.Bulk.Pause.PageTitle" xml:space="preserve">
+    <value>Pause plans</value>
+  </data>
+  <data name="Plans.Bulk.Pause.Description" xml:space="preserve">
+    <value>Pause several plans for the same months. Nothing is saved until you confirm.</value>
+  </data>
+  <data name="Plans.Bulk.Resume.PageTitle" xml:space="preserve">
+    <value>Resume plans</value>
+  </data>
+  <data name="Plans.Bulk.Resume.Description" xml:space="preserve">
+    <value>End the pauses that cover this month, so the plans pay again. Nothing is saved until you confirm.</value>
+  </data>
+  <data name="Plans.Bulk.Scope" xml:space="preserve">
+    <value>Plans of</value>
+  </data>
+  <data name="Plans.Bulk.Scope.All" xml:space="preserve">
+    <value>All plans</value>
+  </data>
+  <data name="Plans.Bulk.PlansPause" xml:space="preserve">
+    <value>Plans to pause</value>
+  </data>
+  <data name="Plans.Bulk.PlansResume" xml:space="preserve">
+    <value>Pauses to resume</value>
+  </data>
+  <data name="Plans.Bulk.Field.Date" xml:space="preserve">
+    <value>Date of the entries</value>
+  </data>
+  <data name="Plans.Bulk.Summary.Date" xml:space="preserve">
+    <value>Date</value>
+  </data>
+  <data name="Plans.Bulk.Summary.Plans" xml:space="preserve">
+    <value>Plans</value>
+  </data>
+  <data name="Plans.Bulk.Summary.Title.One" xml:space="preserve">
+    <value>Pause 1 plan</value>
+  </data>
+  <data name="Plans.Bulk.Summary.Title.Other" xml:space="preserve">
+    <value>Pause {0} plans</value>
+  </data>
+  <data name="Plans.Bulk.Resume.Summary.Title.One" xml:space="preserve">
+    <value>Resume 1 plan</value>
+  </data>
+  <data name="Plans.Bulk.Resume.Summary.Title.Other" xml:space="preserve">
+    <value>Resume {0} plans</value>
+  </data>
+  <data name="Plans.Bulk.Summary.NotPaused" xml:space="preserve">
+    <value>Not paused: {0} ({1})</value>
+  </data>
+  <data name="Plans.Bulk.Resume.Detail" xml:space="preserve">
+    <value>{0}. Pays again from {1}.</value>
+  </data>
+  <data name="Plans.Bulk.PlanLine" xml:space="preserve">
+    <value>{0} a month from {1}</value>
+  </data>
+  <data name="Plans.Bulk.Mode.Shift" xml:space="preserve">
+    <value>Shift: each plan's last month moves later by the paused months.</value>
+  </data>
+  <data name="Plans.Bulk.Mode.Skip" xml:space="preserve">
+    <value>Skip: the paused months are dropped, each plan's last month stays.</value>
+  </data>
+  <data name="Plans.Bulk.Reason.BucketUnknown" xml:space="preserve">
+    <value>its bucket is not in your list</value>
+  </data>
+  <data name="Plans.Bulk.Reason.BucketArchived" xml:space="preserve">
+    <value>its bucket is archived</value>
+  </data>
+  <data name="Plans.Bulk.Reason.Ended" xml:space="preserve">
+    <value>the plan has ended</value>
+  </data>
+  <data name="Plans.Bulk.Reason.Overlaps" xml:space="preserve">
+    <value>it is already paused in some of these months</value>
+  </data>
+  <data name="Plans.Bulk.Reason.BucketUnknown.Caption" xml:space="preserve">
+    <value>Its bucket is not in your list.</value>
+  </data>
+  <data name="Plans.Bulk.Reason.BucketArchived.Caption" xml:space="preserve">
+    <value>Its bucket is archived.</value>
+  </data>
+  <data name="Plans.Bulk.Reason.Ended.Caption" xml:space="preserve">
+    <value>The plan has ended.</value>
+  </data>
+  <data name="Plans.Bulk.Reason.Overlaps.Caption" xml:space="preserve">
+    <value>It is already paused in some of these months.</value>
+  </data>
+  <data name="Plans.Bulk.Reason.Unticked.Caption" xml:space="preserve">
+    <value>Left unticked.</value>
+  </data>
+  <data name="Plans.Bulk.Reason.Unticked" xml:space="preserve">
+    <value>left unticked</value>
+  </data>
+  <data name="Plans.Bulk.RefusedFor" xml:space="preserve">
+    <value>Nothing was written. Refused for {0}.</value>
+  </data>
+  <data name="Plans.Bulk.NothingWritten" xml:space="preserve">
+    <value>Nothing was written.</value>
+  </data>
+  <data name="Plans.Bulk.UnknownPlan" xml:space="preserve">
+    <value>Unknown plan</value>
+  </data>
+  <data name="Plans.Bulk.Refused" xml:space="preserve">
+    <value>Refused</value>
+  </data>
+  <data name="Plans.Bulk.Confirm.Pause" xml:space="preserve">
+    <value>Pause these plans</value>
+  </data>
+  <data name="Plans.Bulk.Confirm.Resume" xml:space="preserve">
+    <value>Resume these plans</value>
+  </data>
+  <data name="Plans.Bulk.Done.Paused" xml:space="preserve">
+    <value>Plans paused.</value>
+  </data>
+  <data name="Plans.Bulk.Done.Resumed" xml:space="preserve">
+    <value>Plans resumed.</value>
+  </data>
+  <data name="Plans.Bulk.Pause.Empty.Title" xml:space="preserve">
+    <value>No plans to pause</value>
+  </data>
+  <data name="Plans.Bulk.Pause.Empty.Text" xml:space="preserve">
+    <value>Create a plan first. Then you can pause several at once.</value>
+  </data>
+  <data name="Plans.Bulk.Resume.Empty.Title" xml:space="preserve">
+    <value>No pauses to resume</value>
+  </data>
+  <data name="Plans.Bulk.Resume.Empty.Text" xml:space="preserve">
+    <value>None of these plans has a pause that covers this month and can be resumed.</value>
+  </data>
+  <data name="Error.input.plans_none" xml:space="preserve">
+    <value>Tick at least one plan.</value>
+  </data>
+  <data name="Error.input.plans_too_many" xml:space="preserve">
+    <value>Too many plans for one change. Untick some, or choose one bucket.</value>
+  </data>
+  <data name="Error.input.plans_too_many.WithParams" xml:space="preserve">
+    <value>Too many plans for one change: at most {max} can be changed together. Untick some, or choose one bucket.</value>
+  </data>
 </root>

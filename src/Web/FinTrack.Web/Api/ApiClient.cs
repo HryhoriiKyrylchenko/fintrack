@@ -24,6 +24,9 @@ public sealed class ApiClient(HttpClient http)
     /// <summary>The server answered with something that is not the expected JSON.</summary>
     public const string UnexpectedResponse = "client.unexpected_response";
 
+    /// <summary>The Api's code for an unexpected failure on its side (HTTP 500); whether anything was written is unknown.</summary>
+    public const string ServerError = "server.error";
+
     private const string JsonMediaType = "application/json";
     private const string ProblemMediaType = "application/problem+json";
 
