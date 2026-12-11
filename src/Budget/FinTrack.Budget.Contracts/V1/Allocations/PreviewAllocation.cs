@@ -23,10 +23,14 @@ namespace FinTrack.Budget.Contracts.V1.Allocations;
 /// <c>ExactlyOneTarget</c> at <c>lines[i]</c>; both sources, rule <c>AtMostOneTarget</c> at <c>fromBucketId</c>; an empty ID,
 /// <c>NotEqualValidator</c>); <c>settings.not_found</c> (404) before the owner's first setup; <c>money.amount_not_positive</c> (400) for the amount or a line not above zero; <c>bucket.currency_mismatch</c>
 /// (422) for a line in another currency than the amount; <c>allocation.duplicate_line</c> (400) for a target named twice (the same plan,
-/// loan, bucket or <c>Unallocated</c> bucket, by its currency or its ID; a plan and its bucket are two targets); the source: <c>bucket.not_found</c> (404),
+/// loan, bucket or <c>Unallocated</c> bucket, by its currency or its ID; a plan and its bucket are two targets; a <c>loansOfBucketId</c>
+/// line is its own target and also every open loan of that lender, so it collides with a line to one of those loans or with a second
+/// line to the same lender); the source: <c>bucket.not_found</c> (404),
 /// <c>bucket.archived</c>, <c>bucket.currency_mismatch</c> (422); then each line in order: <c>plan.not_found</c>, <c>loan.not_found</c>,
-/// <c>bucket.not_found</c> (404), <c>loan.closed</c>, <c>bucket.archived</c>, <c>bucket.currency_mismatch</c>, <c>repayment.from_lender</c>
-/// (the loan's lender is the source), <c>transfer.same_bucket</c> (the line's bucket is the source) (422 each); last,
+/// <c>bucket.not_found</c> (404, also for a <c>loansOfBucketId</c> that is not a bucket of the owner), <c>loan.closed</c>,
+/// <c>bucket.archived</c>, <c>bucket.currency_mismatch</c>, <c>repayment.from_lender</c>
+/// (the loan's lender, or the <c>loansOfBucketId</c> lender, is the source), <c>transfer.same_bucket</c> (the line's bucket is the source)
+/// (422 each); last,
 /// <c>bucket.insufficient_funds</c> (422, parameter <c>date</c>: today) when a savings source does not hold the amount today.
 /// </para>
 /// </remarks>
@@ -44,15 +48,22 @@ public sealed record PreviewAllocation(
     public const int MaxLines = 50;
 }
 
-/// <summary>One requested line of <see cref="PreviewAllocation"/>: exactly one target and what it asks.</summary>
+/// <summary>
+/// One requested line of <see cref="PreviewAllocation"/>: exactly one of five targets and what it asks. A line to
+/// <paramref name="LoansOfBucketId"/> (plan 2 C13) asks to repay all open loans of one lender in proportion to their outstanding
+/// principals: the answer lists each loan's share (<see cref="AllocationPreviewLineDto.Loans"/>), and the owner confirms the shares
+/// above zero as ordinary loan lines of <c>POST /api/v1/allocations</c>.
+/// </summary>
 /// <param name="Amount">What the line asks, above zero, in the payment's currency.</param>
 /// <param name="PlanId">A contribution plan (the money goes to its bucket, linked to the plan), or <c>null</c>.</param>
 /// <param name="LoanId">A loan to repay (the ID of its borrow), or <c>null</c>.</param>
 /// <param name="BucketId">A bucket for a one-time contribution, or <c>null</c>.</param>
 /// <param name="Unallocated">The currency whose <c>Unallocated</c> bucket receives the money, or <c>null</c>.</param>
+/// <param name="LoansOfBucketId">A lender bucket: repay all its open loans in proportion to what is outstanding on each, or <c>null</c>.</param>
 public sealed record PreviewAllocationLine(
     Money Amount,
     Guid? PlanId = null,
     Guid? LoanId = null,
     Guid? BucketId = null,
-    Currency? Unallocated = null);
+    Currency? Unallocated = null,
+    Guid? LoansOfBucketId = null);

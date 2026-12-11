@@ -22,8 +22,18 @@ internal sealed record AllocationRequest(Money Amount, Guid? FromBucketId, Curre
     public bool FromABucket => FromBucketId is not null || FromUnallocated is not null;
 }
 
-/// <summary>One line: exactly one target (the validators require it), the amount and, for the command, an optional raise.</summary>
-internal sealed record AllocationRequestLine(Guid? PlanId, Guid? LoanId, Guid? BucketId, Currency? Unallocated, Money Amount, RaiseLimit? Raise);
+/// <summary>
+/// One line: exactly one target (the validators require it), the amount and, for the command, an optional raise. The fifth target,
+/// <paramref name="LoansOfBucketId"/> (plan 2 C13: all open loans of one lender), is the preview's only; the command passes none.
+/// </summary>
+internal sealed record AllocationRequestLine(
+    Guid? PlanId,
+    Guid? LoanId,
+    Guid? BucketId,
+    Currency? Unallocated,
+    Money Amount,
+    RaiseLimit? Raise,
+    Guid? LoansOfBucketId = null);
 
 /// <summary>An allocation that passed the rules, with what each line names.</summary>
 /// <param name="Source">The source bucket; <c>null</c> from outside, or for an <c>Unallocated</c> source not created yet (it holds nothing).</param>
@@ -34,8 +44,9 @@ internal sealed record CheckedAllocation(Bucket? Source, IReadOnlyList<CheckedAl
 /// <param name="Request">The line as asked.</param>
 /// <param name="Plan">The plan of a plan line.</param>
 /// <param name="Loan">The loan of a loan line.</param>
-/// <param name="Bucket">The bucket that receives the money: the plan's, the line's, or <c>Unallocated</c> (<c>null</c> when not created yet, and for a loan line).</param>
-internal sealed record CheckedAllocationLine(AllocationRequestLine Request, Plan? Plan, Loan? Loan, Bucket? Bucket);
+/// <param name="Bucket">The bucket that receives the money: the plan's, the line's, or <c>Unallocated</c> (<c>null</c> when not created yet, and for a loan line or a line to all loans of a lender).</param>
+/// <param name="LenderLoans">For a line to all loans of a lender: its open loans today, in the order of <see cref="BudgetState.Loans"/> (possibly none); otherwise <c>null</c>.</param>
+internal sealed record CheckedAllocationLine(AllocationRequestLine Request, Plan? Plan, Loan? Loan, Bucket? Bucket, IReadOnlyList<Loan>? LenderLoans = null);
 
 /// <summary>
 /// The rules of an allocation (plan 1b B16) that the preview (<c>PreviewAllocation</c>) and the command (<c>AllocatePayment</c>) share,
@@ -46,13 +57,17 @@ internal sealed record CheckedAllocationLine(AllocationRequestLine Request, Plan
 /// <item>every line in the payment's currency (<see cref="BudgetErrorCodes.BucketCurrencyMismatch"/>);</item>
 /// <item>for the command, the lines summing exactly to the payment (<see cref="BudgetErrorCodes.AllocationSumMismatch"/>, 400);</item>
 /// <item>no target named twice (<see cref="BudgetErrorCodes.AllocationDuplicateLine"/>, 400): the same plan, loan or bucket, or one
-/// <c>Unallocated</c> bucket, whether named by its currency or by its ID (the only part read from the state);</item>
+/// <c>Unallocated</c> bucket, whether named by its currency or by its ID (read from the state, which also tells the Unallocated bucket by ID
+/// and the open loans of a lender); a preview line to all loans of a lender (<c>loansOfBucketId</c>) names the lender and each of its open
+/// loans, so it collides with a loan line of one of them and with a second line to the same lender;</item>
 /// <item>the source: a bucket of the owner (<see cref="BudgetErrorCodes.BucketNotFound"/>), active and in the payment's currency
 /// (<see cref="JournalWriteContext.CheckBucket"/>); an <c>Unallocated</c> source in the payment's currency;</item>
 /// <item>each line in order: its target (<see cref="BudgetErrorCodes.PlanNotFound"/>, <see cref="BudgetErrorCodes.LoanNotFound"/> and
 /// <see cref="BudgetErrorCodes.LoanClosed"/>, <see cref="BudgetErrorCodes.BucketNotFound"/>), the receiving bucket active and in the
 /// payment's currency (a loan in the payment's currency), not the source (<see cref="BudgetErrorCodes.TransferSameBucket"/>; a loan line
-/// not from its lender, <see cref="BudgetErrorCodes.RepaymentFromLender"/>), then its raise (<see cref="LimitRules.CheckTarget"/>, and one
+/// not from its lender, <see cref="BudgetErrorCodes.RepaymentFromLender"/>; a preview line to all loans of a lender: the lender is a bucket
+/// of the owner, <see cref="BudgetErrorCodes.BucketNotFound"/>, active and in the payment's currency, <see cref="JournalWriteContext.CheckBucket"/>,
+/// and not the source, <see cref="BudgetErrorCodes.RepaymentFromLender"/>; a lender with no open loan is not refused), then its raise (<see cref="LimitRules.CheckTarget"/>, and one
 /// raise per receiving bucket: <c>validation.failed</c>, rule <see cref="AllocatePaymentValidator.OneRaisePerBucket"/>).</item>
 /// </list>
 /// Everything that needs the replay with the new entries (invariants 1 and 4, the limit, invariant 6) is the writer's.
@@ -86,7 +101,8 @@ internal static class AllocationRules
             return Fail(AppError.Validation(BudgetErrorCodes.AllocationSumMismatch));
         }
 
-        if (request.Lines.Select(line => TargetKey(line, snapshot)).Distinct().Count() != request.Lines.Count)
+        var named = new HashSet<string>();
+        if (request.Lines.SelectMany(line => TargetKeys(line, snapshot, state)).Any(key => !named.Add(key)))
         {
             return Fail(AppError.Validation(BudgetErrorCodes.AllocationDuplicateLine));
         }
@@ -121,6 +137,17 @@ internal static class AllocationRules
 
     // A line's target: a plan, a loan, a bucket, or the Unallocated bucket of a currency, also when a bucket line names it by its ID
     // (an unknown bucket ID stays a bucket of its own; its line fails later with bucket.not_found).
+    // A line to all loans of a lender names the lender and each of its open loans, so it collides with a loan line of one of them and
+    // with a second line to the same lender.
+    private static IEnumerable<string> TargetKeys(AllocationRequestLine line, BudgetSnapshot snapshot, BudgetState state) =>
+        line.LoansOfBucketId is { } lender
+            ? [$"lender:{lender}", .. OpenLoansOf(state, lender).Select(loan => $"loan:{loan.LoanId}")]
+            : [TargetKey(line, snapshot)];
+
+    // The lender's loans open today, in the replay order of their borrows.
+    private static List<Loan> OpenLoansOf(BudgetState state, Guid lender) =>
+        [.. state.Loans.Where(loan => loan.LenderBucketId.Value == lender && loan.Status == LoanStatus.Open)];
+
     private static string TargetKey(AllocationRequestLine line, BudgetSnapshot snapshot) =>
         line.PlanId is { } plan ? $"plan:{plan}"
         : line.LoanId is { } loan ? $"loan:{loan}"
@@ -169,6 +196,12 @@ internal static class AllocationRules
         if (line.LoanId is { } loanId)
         {
             return CheckLoan(request, state.FindLoan(LoanId.From(loanId)), line.Amount).Map(loan => new CheckedAllocationLine(line, null, loan, null));
+        }
+
+        if (line.LoansOfBucketId is { } lenderId)
+        {
+            return CheckLender(request, snapshot.FindBucket(lenderId), line.Amount)
+                .Map(lender => new CheckedAllocationLine(line, null, null, null, OpenLoansOf(state, lenderId)));
         }
 
         if (line.BucketId is { } bucketId)
@@ -228,6 +261,26 @@ internal static class AllocationRules
         return request.FromBucketId == loan.LenderBucketId.Value
             ? Result.Fail<Loan>(AppError.BusinessRule(BudgetErrorCodes.RepaymentFromLender))
             : Result.Ok(loan);
+    }
+
+    // The lender of a line to all its loans: a bucket of the owner, active and in the payment's currency, not the source. One with no
+    // open loan (an investment or Unallocated bucket never lends) is not refused: the line is then capped to zero.
+    private static Result<Bucket> CheckLender(AllocationRequest request, Bucket? lender, Money amount)
+    {
+        if (lender is null)
+        {
+            return Result.Fail<Bucket>(AppError.NotFound(BudgetErrorCodes.BucketNotFound));
+        }
+
+        var rules = JournalWriteContext.CheckBucket(lender, amount);
+        if (rules.IsFailed)
+        {
+            return rules.ToResult<Bucket>();
+        }
+
+        return request.FromBucketId == lender.Id
+            ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.RepaymentFromLender))
+            : Result.Ok(lender);
     }
 
     // A raise (the command only): on a plan or bucket line (the validator keeps it there), the raise's own rules (as RaiseLimit's), and

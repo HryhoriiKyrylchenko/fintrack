@@ -44,9 +44,9 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
         JsonSerializer.Serialize(preview, FinTrackJson.Options).ShouldBe(
             "{\"amount\":{\"amount\":\"2000.00\",\"currency\":\"PLN\"},\"lines\":["
             + "{\"planId\":\"" + plan + "\",\"loanId\":null,\"bucketId\":null,\"unallocated\":null,\"requested\":{\"amount\":\"800.00\",\"currency\":\"PLN\"},"
-            + "\"proposed\":{\"amount\":\"700.00\",\"currency\":\"PLN\"},\"cappedBy\":\"PlanDue\"},"
+            + "\"proposed\":{\"amount\":\"700.00\",\"currency\":\"PLN\"},\"cappedBy\":\"PlanDue\",\"loansOfBucketId\":null,\"loans\":null},"
             + "{\"planId\":null,\"loanId\":\"" + loan + "\",\"bucketId\":null,\"unallocated\":null,\"requested\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},"
-            + "\"proposed\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"cappedBy\":null}],"
+            + "\"proposed\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"cappedBy\":null,\"loansOfBucketId\":null,\"loans\":null}],"
             + "\"remainder\":{\"amount\":\"300.00\",\"currency\":\"PLN\"}}");
 
         var (group, toPlan, toLoan, rest) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
@@ -82,6 +82,45 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
             "{\"id\":\"" + rest + "\",\"type\":\"Deposit\"," + head + "\"bucketId\":\"" + unallocated + "\",\"amount\":{\"amount\":\"300.00\",\"currency\":\"PLN\"},"
             + "\"fromBucketId\":null,\"toBucketId\":null,\"fromAmount\":null,\"toAmount\":null," + Rest
             + "\"loanId\":null,\"planId\":null,\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":null}");
+    }
+
+    [Fact]
+    public async Task ALoansOfBucketLine_IsPreviewedAsOneItemPerLoan_AndItsItemsAreAllocatedAsOneRepaymentEach()
+    {
+        var (_, _, large) = await PreparedAsync();
+        var cushion = (await StateAsync()).Buckets.Single(bucket => bucket.Name == "Cushion").Id;
+        var small = Guid.CreateVersion7();
+        await OkAsync<AddBorrowFunction>($$"""{"id":"{{small}}","lenderBucketId":"{{cushion}}","principal":{"amount":"500","currency":"PLN"},"occurredOn":"{{Day(0)}}"}""");
+
+        // 1 100 and 500 outstanding: a payment of 800 is shared 550.00 and 250.00.
+        var preview = (await PreviewAsync($$"""{"amount":{"amount":"800","currency":"PLN"},"lines":[{"amount":{"amount":"900","currency":"PLN"},"loansOfBucketId":"{{cushion}}"}]}"""))
+            .ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<AllocationPreviewDto>();
+        JsonSerializer.Serialize(preview, FinTrackJson.Options).ShouldBe(
+            "{\"amount\":{\"amount\":\"800.00\",\"currency\":\"PLN\"},\"lines\":["
+            + "{\"planId\":null,\"loanId\":null,\"bucketId\":null,\"unallocated\":null,\"requested\":{\"amount\":\"900.00\",\"currency\":\"PLN\"},"
+            + "\"proposed\":{\"amount\":\"800.00\",\"currency\":\"PLN\"},\"cappedBy\":\"PaymentUsedUp\",\"loansOfBucketId\":\"" + cushion + "\",\"loans\":["
+            + "{\"loanId\":\"" + large + "\",\"proposed\":{\"amount\":\"550.00\",\"currency\":\"PLN\"}},"
+            + "{\"loanId\":\"" + small + "\",\"proposed\":{\"amount\":\"250.00\",\"currency\":\"PLN\"}}]}],"
+            + "\"remainder\":{\"amount\":\"0.00\",\"currency\":\"PLN\"}}");
+
+        var group = Guid.CreateVersion7();
+        var body = $$"""
+            {"groupId":"{{group}}","amount":{"amount":"800","currency":"PLN"},"occurredOn":"{{Day(0)}}","lines":[
+            {"id":"{{Guid.CreateVersion7()}}","amount":{"amount":"550","currency":"PLN"},"loanId":"{{large}}"},
+            {"id":"{{Guid.CreateVersion7()}}","amount":{"amount":"250","currency":"PLN"},"loanId":"{{small}}"}]}
+            """;
+        (await AllocateAsync(body)).ShouldBeOfType<NoContentResult>();
+        var written = (await JournalAsync()).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<JournalPageDto>().Entries.Where(entry => entry.GroupId == group).ToList();
+        written.Select(entry => (entry.Type, entry.LoanId)).ShouldBe([(JournalEntryType.Repayment, (Guid?)large), (JournalEntryType.Repayment, (Guid?)small)], ignoreOrder: true);
+
+        // Refusals: the line's own, then one more with a loan of that lender.
+        Code(await PreviewAsync($$"""{"amount":{"amount":"8","currency":"PLN"},"lines":[{"amount":{"amount":"8","currency":"PLN"},"loansOfBucketId":"{{cushion}}"}],"fromBucketId":"{{cushion}}"}"""), 422)
+            .ShouldBe("repayment.from_lender");
+        Code(await PreviewAsync($$"""{"amount":{"amount":"8","currency":"PLN"},"lines":[{"amount":{"amount":"4","currency":"PLN"},"loansOfBucketId":"{{cushion}}"},{"amount":{"amount":"4","currency":"PLN"},"loanId":"{{small}}"}]}"""), 400)
+            .ShouldBe("allocation.duplicate_line");
+        Code(await PreviewAsync($$"""{"amount":{"amount":"8","currency":"PLN"},"lines":[{"amount":{"amount":"8","currency":"PLN"},"loansOfBucketId":"{{Guid.CreateVersion7()}}"}]}"""), 404)
+            .ShouldBe("bucket.not_found");
+        Rule(await PreviewAsync($$"""{"amount":{"amount":"8","currency":"PLN"},"lines":[{"amount":{"amount":"8","currency":"PLN"},"loansOfBucketId":"{{cushion}}","bucketId":"{{cushion}}"}]}""")).ShouldBe(("lines[0]", "ExactlyOneTarget"));
     }
 
     [Fact]

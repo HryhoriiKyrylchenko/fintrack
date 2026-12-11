@@ -388,10 +388,10 @@ public class AllocationFormModelTests
 
         json.ShouldBe(
             "{\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"lines\":["
-            + "{\"amount\":{\"amount\":\"800.00\",\"currency\":\"PLN\"},\"planId\":\"" + CarPlan.Id + "\",\"loanId\":null,\"bucketId\":null,\"unallocated\":null},"
-            + "{\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":\"" + CushionLoan.Id + "\",\"bucketId\":null,\"unallocated\":null},"
-            + "{\"amount\":{\"amount\":\"5.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":\"" + Car.Id + "\",\"unallocated\":null},"
-            + "{\"amount\":{\"amount\":\"1.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":null,\"unallocated\":\"PLN\"}],"
+            + "{\"amount\":{\"amount\":\"800.00\",\"currency\":\"PLN\"},\"planId\":\"" + CarPlan.Id + "\",\"loanId\":null,\"bucketId\":null,\"unallocated\":null,\"loansOfBucketId\":null},"
+            + "{\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":\"" + CushionLoan.Id + "\",\"bucketId\":null,\"unallocated\":null,\"loansOfBucketId\":null},"
+            + "{\"amount\":{\"amount\":\"5.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":\"" + Car.Id + "\",\"unallocated\":null,\"loansOfBucketId\":null},"
+            + "{\"amount\":{\"amount\":\"1.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":null,\"unallocated\":\"PLN\",\"loansOfBucketId\":null}],"
             + "\"fromBucketId\":null,\"fromUnallocated\":null}");
     }
 
