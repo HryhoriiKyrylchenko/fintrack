@@ -119,6 +119,16 @@ public class AllocationValidatorTests
     }
 
     [Fact]
+    public void ALoansOfBucketLine_IsAFifthTarget_AloneItIsValid_WithAnotherTargetOrAnEmptyIDItIsNot()
+    {
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), LoansOfBucketId: Car)])).ShouldBeEmpty();
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), LoansOfBucketId: Car), new(Pln(5m), LoanId: Car)])).ShouldBeEmpty();
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), LoansOfBucketId: Car, BucketId: Car)])).ShouldBe([("Lines[0]", PreviewAllocationValidator.ExactlyOneTarget)]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), LoansOfBucketId: Car, Unallocated: Currency.Pln)])).ShouldBe([("Lines[0]", PreviewAllocationValidator.ExactlyOneTarget)]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), LoansOfBucketId: Guid.Empty)])).ShouldBe([("Lines[0].LoansOfBucketId", "NotEqualValidator")]);
+    }
+
+    [Fact]
     public void TwoRaises_ForDifferentBuckets_OrAfterALineWithoutARaise_AreValid()
     {
         var other = Guid.CreateVersion7();

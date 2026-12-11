@@ -82,6 +82,7 @@ public class BudgetModelTests
         RaiseLimitDeposit,
         SetRepaymentPlan,
         Allocate,
+        AllocateLoans,
         Reverse,
         Archive,
         Unarchive,
@@ -124,6 +125,7 @@ public class BudgetModelTests
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
         (4, Gen.Const(Kind.Allocate)),
+        (8, Gen.Const(Kind.AllocateLoans)),
         (3, Gen.OneOf(Gen.Const(Kind.CreateAccount), Gen.Const(Kind.RecordAccountBalances))));
 
     private static readonly Gen<Operation> Operations =
@@ -161,11 +163,16 @@ public class BudgetModelTests
                 foreach (var operation in operations)
                 {
                     var (kind, result) = run.Execute(operation);
+                    if (kind is null)
+                    {
+                        // Nothing was sent (a LoansOfBucket preview with nothing to confirm): neither accepted nor refused.
+                        continue;
+                    }
 
                     // CsCheck runs samples on several threads.
                     lock (accepted)
                     {
-                        (result.IsSuccess ? accepted : rejected).Add(kind);
+                        (result.IsSuccess ? accepted : rejected).Add(kind.Value);
                     }
                 }
             },
@@ -191,10 +198,15 @@ public class BudgetModelTests
             saved.IsSuccess.ShouldBeTrue();
         }
 
-        public (Kind Kind, Result Result) Execute(Operation operation)
+        // The kind is null when nothing was sent (a LoansOfBucket preview that left nothing to confirm), so it counts nowhere.
+        public (Kind? Kind, Result Result) Execute(Operation operation)
         {
             clock.Advance(TimeSpan.FromSeconds(1));
             var command = Interpret(operation);
+            if (command is NothingToConfirm)
+            {
+                return (null, Result.Ok());
+            }
 
             // Only the very command object taken from the history is a repeat (commands are records, so an
             // equal new command, for example the same rename after another one, is not); with nothing to
@@ -1444,6 +1456,9 @@ public class BudgetModelTests
                 case Kind.Allocate:
                     return Allocation(operation, occurredOn, active, all);
 
+                case Kind.AllocateLoans:
+                    return AllocationOfLoans(operation, occurredOn, active, all);
+
                 case Kind.Reverse:
                     var journal = budget.Journal;
                     var target = journal.Count == 0 ? Guid.CreateVersion7() : journal[operation.A % journal.Count].Id;
@@ -1684,7 +1699,8 @@ public class BudgetModelTests
             }
 
             var preview = answer.Value;
-            again.Value.Lines.ShouldBe(preview.Lines);
+            again.Value.Lines.Select(line => line with { Loans = null }).ShouldBe(preview.Lines.Select(line => line with { Loans = null }));
+            again.Value.Lines.Select(Items).ShouldBe(preview.Lines.Select(Items));
             again.Value.Remainder.ShouldBe(preview.Remainder);
             (preview.Lines.Sum(line => line.Proposed.Amount) + preview.Remainder.Amount).ShouldBe(query.Amount.Amount, "invariant 9: the split does not sum to the payment");
             preview.Remainder.Amount.ShouldBeGreaterThanOrEqualTo(0m);
@@ -1727,6 +1743,144 @@ public class BudgetModelTests
             }
 
             return answer;
+        }
+
+        // A line's per-loan items as one comparable string (a list inside a record has no value equality), "-" when it has none.
+        private static string Items(Contracts.V1.Allocations.AllocationPreviewLineDto line) =>
+            line.Loans is null ? "-" : string.Join(";", line.Loans.Select(item => $"{item.LoanId}:{item.Proposed.Amount}"));
+
+        // A preview the model sent that was refused, standing for the command the owner could not confirm (plan 2 step 12): it writes nothing.
+        private sealed record RefusedPreview(IError Error);
+
+        // A preview that answered but left nothing to confirm: the operation is skipped, counted neither as accepted nor as refused.
+        private sealed record NothingToConfirm;
+
+        // An allocation with a line to all loans of a lender (plan 2 C13, step 12): previewed, and when the preview answers, its items
+        // above zero are confirmed as ordinary loan lines of AllocatePayment (with the lines before them as proposed, and the remainder to
+        // Unallocated when that is possible); a refused preview is the refusal the owner would see. Usually (Fee 0 to 2) the lender is a
+        // bucket with an open loan (any bucket when none has one, so that the line capped to zero is also confirmed); Fee 1 pays from a savings bucket that holds money, Fee 2 half the time from Unallocated; Fee 3 takes
+        // any bucket or an unknown one as the lender, may pay from the lender itself, name another currency, or add a loan line of the
+        // lender (a duplicate). The items are checked here against the journal without the handler's code: the open loans of the lender,
+        // largest outstanding first, in the order of their borrows at a tie, the shares summing exactly to the line's proposal, none above
+        // its loan, each within one minor unit of its exact proportional share, and the proposal capped at the total outstanding.
+        private object AllocationOfLoans(Operation operation, DateOnly occurredOn, List<Bucket> active, IReadOnlyList<Bucket> all)
+        {
+            var state = BudgetState.Replay(all, budget.Journal, Today);
+            var openLoans = state.Loans.Where(loan => loan.Status == LoanStatus.Open).ToList();
+            var lenders = openLoans.Select(loan => loan.LenderBucketId.Value).Distinct().ToList();
+            var several = lenders.Where(candidate => openLoans.Count(loan => loan.LenderBucketId.Value == candidate) > 1).ToList();
+            if (several.Count > 0 && operation.A % 4 != 0)
+            {
+                lenders = several;
+            }
+
+            var lender = operation.Fee < 3 && lenders.Count > 0 ? lenders[operation.A % lenders.Count]
+                : all.Count > 0 && (operation.Fee < 3 || operation.B % 2 == 0) ? all[operation.A % all.Count].Id
+                : Guid.CreateVersion7();
+            var lenderBucket = all.FirstOrDefault(bucket => bucket.Id == lender);
+            var currency = lenderBucket is not null && operation.B % 7 != 0 ? lenderBucket.Currency : Currencies[operation.A % 3];
+
+            Guid? fromBucket = null;
+            Currency? fromUnallocated = null;
+            var payment = operation.Units / 100m;
+            if (operation.Fee == 1)
+            {
+                var funded = active.Where(bucket => bucket.Currency == currency && bucket.Kind == BucketKind.Savings && bucket.SystemRole == BucketSystemRole.None
+                    && bucket.Id != lender && state.BalanceOf(bucket.BucketId).Available.Amount > 0m).ToList();
+                if (funded.Count > 0)
+                {
+                    var picked = funded[operation.B % funded.Count];
+                    fromBucket = picked.Id;
+                    payment = Math.Max(0.01m, Math.Min(payment, state.BalanceOf(picked.BucketId).Available.Amount));
+                }
+            }
+            else if (operation.Fee == 2 && operation.B % 2 == 0)
+            {
+                fromUnallocated = currency;
+            }
+            else if (operation.Fee == 3 && lenderBucket is not null && operation.B % 3 != 0)
+            {
+                fromBucket = lender;
+            }
+
+            var lines = new List<PreviewAllocationLine>();
+            var before = active.Where(bucket => bucket.Currency == currency && bucket.SystemRole == BucketSystemRole.None && bucket.Id != lender && bucket.Id != fromBucket).ToList();
+            if (operation.OtherUnits % 3 == 0 && before.Count > 0)
+            {
+                lines.Add(new PreviewAllocationLine(Money.From((operation.OtherUnits % 5_000 + 1) / 100m, currency), BucketId: before[operation.B % before.Count].Id));
+            }
+
+            lines.Add(new PreviewAllocationLine(Money.From((operation.OtherUnits * 7 % 300_000 + 1) / 100m, currency), LoansOfBucketId: lender));
+            if (operation.Fee == 3 && operation.B % 5 == 0 && state.Loans.FirstOrDefault(loan => loan.LenderBucketId.Value == lender && loan.Status == LoanStatus.Open) is { } own)
+            {
+                lines.Add(new PreviewAllocationLine(Money.From(0.01m, currency), LoanId: own.LoanId.Value));
+            }
+
+            var answer = Preview(new PreviewAllocation(Money.From(payment, currency), lines, fromBucket, fromUnallocated));
+            if (answer.IsFailed)
+            {
+                return new RefusedPreview(answer.Errors[0]);
+            }
+
+            var preview = answer.Value;
+            var itemsLine = preview.Lines.Single(line => line.LoansOfBucketId is not null);
+            CheckExpandedLoans(itemsLine, lender);
+
+            var confirmed = new List<AllocationLine>();
+            for (var index = 0; index < lines.Count; index++)
+            {
+                var dto = preview.Lines[index];
+                if (dto.Loans is { } items)
+                {
+                    confirmed.AddRange(items.Where(item => item.Proposed.Amount > 0m)
+                        .Select(item => new AllocationLine(Derived(operation.IdSeed, (byte)(2 + confirmed.Count)), item.Proposed, null, item.LoanId, null, null)));
+                }
+                else if (dto.Proposed.Amount > 0m)
+                {
+                    confirmed.Add(new AllocationLine(Derived(operation.IdSeed, (byte)(2 + confirmed.Count)), dto.Proposed, dto.PlanId, dto.LoanId, dto.BucketId, dto.Unallocated));
+                }
+            }
+
+            var sourceIsUnallocated = fromUnallocated == currency || (fromBucket is { } sourceId && all.Any(bucket => bucket.Id == sourceId && bucket.SystemRole == BucketSystemRole.Unallocated));
+            var amount = confirmed.Sum(line => line.Amount.Amount);
+            if (preview.Remainder.Amount > 0m && !sourceIsUnallocated)
+            {
+                confirmed.Add(new AllocationLine(Derived(operation.IdSeed, (byte)(2 + confirmed.Count)), preview.Remainder, null, null, null, currency));
+                amount += preview.Remainder.Amount;
+            }
+
+            return confirmed.Count == 0
+                ? new NothingToConfirm()
+                : new AllocatePayment(Derived(operation.IdSeed, 1), Money.From(amount, currency), occurredOn, confirmed, fromBucket, fromUnallocated, null, []);
+        }
+
+        // The expanded line of a preview, against the journal alone (plan 2 C13).
+        private void CheckExpandedLoans(Contracts.V1.Allocations.AllocationPreviewLineDto line, Guid lender)
+        {
+            var journal = budget.Journal.ToList();
+            var reversed = BudgetState.ReversedEntryIds(journal);
+            var effective = ReplayOrder.Sort(journal.Where(entry => entry is not Reversal && !reversed.Contains(entry.Id))).ToList();
+            var open = effective.OfType<Borrow>().Where(borrow => borrow.LenderBucketId.Value == lender)
+                .Select(borrow => (Loan: borrow.Id, Outstanding: borrow.Principal.Amount - effective.OfType<Repayment>().Where(repayment => repayment.LoanId.Value == borrow.Id).Sum(repayment => repayment.Amount.Amount)))
+                .Where(loan => loan.Outstanding > 0m)
+                .OrderByDescending(loan => loan.Outstanding)
+                .ToList();
+            var total = open.Sum(loan => loan.Outstanding);
+            var items = line.Loans.ShouldNotBeNull();
+
+            items.Select(item => item.LoanId).ShouldBe(open.Select(loan => loan.Loan));
+            items.Sum(item => item.Proposed.Amount).ShouldBe(line.Proposed.Amount, "the items do not sum to the line");
+            line.Proposed.Amount.ShouldBeLessThanOrEqualTo(total);
+            if (line.Requested.Amount > total)
+            {
+                line.CappedBy.ShouldNotBeNull();
+            }
+
+            for (var index = 0; index < open.Count; index++)
+            {
+                items[index].Proposed.Amount.ShouldBeInRange(0m, open[index].Outstanding);
+                Math.Abs((items[index].Proposed.Amount * total) - (line.Proposed.Amount * open[index].Outstanding)).ShouldBeLessThan(0.01m * total);
+            }
         }
 
         // The preview and the command share their rules (B16): a request the preview refused for a reason other than the source's
@@ -1889,6 +2043,7 @@ public class BudgetModelTests
                 SetBucketLimit limit => new SetBucketLimitHandler(writer).Handle(limit, cancellation),
                 SetRepaymentPlan schedule => new SetRepaymentPlanHandler(writer).Handle(schedule, cancellation),
                 AllocatePayment allocation => new AllocatePaymentHandler(writer).Handle(allocation, cancellation),
+                RefusedPreview refused => ValueTask.FromResult(Result.Fail(refused.Error)),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),
                 CreateAccount create => new CreateAccountHandler(loader, budget, owner).Handle(create, cancellation),
                 RenameAccount rename => new RenameAccountHandler(loader, budget).Handle(rename, cancellation),
