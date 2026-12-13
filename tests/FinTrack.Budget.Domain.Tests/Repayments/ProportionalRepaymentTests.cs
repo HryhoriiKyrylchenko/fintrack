@@ -80,6 +80,20 @@ public class ProportionalRepaymentTests
     }
 
     [Fact]
+    public void TheRemainingMinorUnit_GoesToTheLargestOutstanding_EvenWhenItsExactShareIsWhole()
+    {
+        // Exact shares 0.03, 0.01, 0.005 and 0.005: cut to 0.03, 0.01, 0.00 and 0.00; C13 gives the cent left to the largest outstanding,
+        // so its share is exactly one minor unit above its exact share (the property tests allow at most one).
+        var fourth = LoanId.From(Guid.CreateVersion7());
+        var shares = ProportionalRepayment.Distribute(
+            Pln(0.05m),
+            [Open(First, 0.06m), Open(Second, 0.02m), Open(Third, 0.01m), Open(fourth, 0.01m)]);
+
+        shares.Select(share => (share.LoanId, share.Amount))
+            .ShouldBe([(First, Pln(0.04m)), (Second, Pln(0.01m)), (Third, Pln(0m)), (fourth, Pln(0m))]);
+    }
+
+    [Fact]
     public void ANegativePayment_Throws() =>
         Should.Throw<ArgumentException>(() => ProportionalRepayment.Distribute(Pln(-0.01m), [Open(First, 5m)]));
 

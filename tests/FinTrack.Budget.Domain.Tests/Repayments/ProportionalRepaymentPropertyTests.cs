@@ -7,8 +7,9 @@ namespace FinTrack.Budget.Domain.Tests.Repayments;
 /// <summary>
 /// Property-based tests of <see cref="ProportionalRepayment"/> (plan 2 C13, step 12): for any open loans and any payment up to their
 /// total, the shares sum exactly to the payment, none is above its loan's outstanding, the result is (for distinct
-/// outstanding principals) independent of the input order, a larger outstanding never gets a smaller share, and each share is within one
-/// minor unit of its exact proportional share. Amounts are in PLN, the registered currencies all having two decimal places.
+/// outstanding principals) independent of the input order, a larger outstanding never gets a smaller share, and each share is less than
+/// one minor unit below and at most one above its exact proportional share. Amounts are in PLN, the registered currencies all having
+/// two decimal places.
 /// </summary>
 public class ProportionalRepaymentPropertyTests
 {
@@ -98,8 +99,14 @@ public class ProportionalRepaymentPropertyTests
             var payment = Pln(@case.PaymentCents).Amount;
             var outstanding = loans.ToDictionary(loan => loan.LoanId, loan => loan.Outstanding.Amount);
 
-            // |share - payment * outstanding / total| < one unit, multiplied by the total so that no division rounds.
-            return shares.All(share => Math.Abs(share.Amount.Amount * total - payment * outstanding[share.LoanId]) < Unit * total);
+            // share - payment * outstanding / total is never a full unit below and at most one unit above (multiplied by the total so
+            // that no division rounds). Exactly one unit above happens: the units left after the cut go largest outstanding first (C13),
+            // also to a loan whose exact share is whole.
+            return shares.All(share =>
+            {
+                var deviation = share.Amount.Amount * total - payment * outstanding[share.LoanId];
+                return deviation > -Unit * total && deviation <= Unit * total;
+            });
         });
 
     private static List<LoanBalance> Loans(Case @case) =>
