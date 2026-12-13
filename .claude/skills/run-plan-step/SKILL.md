@@ -7,6 +7,14 @@ description: Orchestrate one FinTrack stage-plan step end to end with subagents 
 
 The plan index is `docs/plans/stage-<phase>-plan.md`, with "Rules for every step" and the Steps table. Each step is one file, `docs/plans/stage-<phase>/NN-short-name.md`. Decisions are in `docs/plans/stage-<phase>/decisions.md`, and the scenario rows are in `scenario.md` next to them.
 
+## Keep the orchestrator's context small
+
+You run on the most expensive model, and every turn re-reads your whole context, so your context is the main cost of a step (`docs/plans/token-usage.md`: about 70 % in step 13). Subagents do the reading and the long-running work; you decide and check.
+- **Read narrowly.** Read the step file, the decisions it names, and the parts of the code a decision depends on. Find those parts with grep (`-n`, a few lines of context) or Read with offset and limit. Do not read whole source files "for background": the implementer reads code. Do not read other steps' notes unless the step file points to them.
+- **Never read the same thing twice.** Note what you need from a file the first time you read it. Read a diff once, as `git diff --stat` first and then per file, only for the files you need to check.
+- **Keep output short.** Cut long command output with `head`, `tail` or `cut -c1-200`. Builds and test runs report their last lines only; read the full log only when something fails. Grep a long-lined file (DECISIONS, the plans) with `cut` so a match does not return a whole table row.
+- **Look at images sparingly.** Each screenshot stays in your context for the rest of the session.
+
 ## 1. Prepare
 
 - Read the plan index ("Rules for every step" and the table) and the step file. Read only the decisions the step file names.
@@ -25,7 +33,7 @@ Use the agent from the step's **Agent** field:
 | Kernel, `Shared.Infrastructure`, work across contexts, upcasters, auth | `senior-implementer` | opus |
 | Web | `frontend-implementer` | sonnet |
 | Mechanical copies | `scaffolder` | haiku |
-| Tests after the fact, mutation testing | `test-writer` | sonnet |
+| Tests after the fact, mutation testing, the verification run (e2e and hand mutations, section 3) | `test-writer` | sonnet |
 | Bugs, failing builds or tests | `debugger` | sonnet; it stops when the fix touches an invariant or the write path, and the fix goes to `budget-ledger` |
 | Docs-only (R) steps | you, the orchestrator | — |
 
@@ -51,7 +59,22 @@ While it works:
 - Before the review, run the **whole** suite (Release, as CI does), not only the touched project. In plan 2 step 12, a contract change broke three pinned Web tests that only the full run caught.
   - Count tests from the runner's "total:" line, not from the agent's report.
   - If an unexplained failure appears, find the test in the runner's log; do not only note it.
-- Then the end-to-end run (skill `e2e-run`) and the hand mutations (skill `finish-step`). Never run the mutation harness while the reviewer is reading the files it edits.
+
+**Handover.** Once the code is checked and the full suite is green, write a "Handover" block at the end of the step file. It is the session's state:
+- what was built (files) and each decision taken during the step;
+- the test total;
+- what is left: the verification run, the review, the Result note, the PR.
+
+Then stop and tell the developer: "Good point to `/compact`, or to start a new session with: *Continue step N from its handover note (skill run-plan-step, section 3)*." You cannot compact yourself. A new session reads the step file and `git diff --stat`, not the history. Replace the Handover block with the Result note at the end.
+
+**Verification run, delegated.** Hand the end-to-end run (skill `e2e-run`) and the hand mutations (skill `finish-step`, item 2) to a `test-writer` subagent (Sonnet). Its logs and screenshots then stay out of your context. Brief it with:
+- the step file and the scenario rows;
+- the throwaway database name and the edge cases to try;
+- the mutations to make (3 to 5, in the new code, each with the test project expected to catch it);
+- the scripts of earlier steps to copy;
+- the report wanted: the checks run and their results, every failure or oddity seen (also in screenshots), each mutation and how many tests caught it, and each screenshot's path with one line on what it shows.
+
+Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 1280 px light, and any it flags), and read the stored journal summary it reports. A finding from the run is a fix for the implementer, as in a review. Never run the mutation harness while the reviewer is reading the files it edits.
 - Run `code-reviewer` with the step file path and the branch. Tell it:
   - Give a verdict on each decision taken during the step.
   - Check the docs against the code and against each other.
@@ -76,4 +99,5 @@ While it works:
      - If a test fails on `main` that passed on the PR, find the cause before calling it flaky.
   5. Delete the branch on GitHub and locally, and pull `main`.
   6. Confirm that CI passes on `main` and ran the full test count (`gh run view <id> --log | grep "total:"`).
+- After the merge, measure the step: `node scripts/dev/token-usage.mjs --session <this session's id prefix>`, plus the earlier session when the step was split at the handover. Add a block to `docs/plans/token-usage.md` in the next step's branch. Get the id from `--list --grep <step branch>`.
 - Stop after each step. Do not start the next one without the developer's word.

@@ -53,6 +53,9 @@ dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget
 dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests -c Release --no-build --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed
                                 # replay timing on a generated journal (explicit; MongoDB; Release build first);
                                 # figures recorded in docs/plans/test-audit.md, "Replay speed"
+node scripts/dev/token-usage.mjs --list [--grep <text>] | --session <id> [--sources]
+                                # Claude Code token usage of a session and its subagents, from the local transcripts;
+                                # per-step figures in docs/plans/token-usage.md
 ```
 
 ## Solution layout
