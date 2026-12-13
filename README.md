@@ -4,7 +4,7 @@ A personal finance tracker for planning savings and tracking investments. Money 
 
 FinTrack runs entirely on your own machine. The cloud deployment is optional.
 
-> **Status:** phase 1b, the Budget core, is complete. Built so far: buckets in several currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal and adjustment; monthly contribution plans with carry-over of shortfalls, pauses and waivers; bucket limits; loans from your own savings with repayment plans; splitting one payment across plans, loans and buckets; an overview with totals in your reporting currency and what needs attention; and the journal. It is meant to be used next to your existing spreadsheet for now. Phase 2 (accounts and reconciliation, reports and charts, and more) is next; it is not planned in detail yet. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
+> **Status:** phase 1b, the Budget core, is complete. Built so far: buckets in several currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal and adjustment; monthly contribution plans with carry-over of shortfalls, pauses and waivers; bucket limits; loans from your own savings with repayment plans; splitting one payment across plans, loans and buckets; an overview with totals in your reporting currency and what needs attention; and the journal. Stage 2a of phase 2 is complete too: accounts and reconciliation with your bank balances, a monthly report with CSV export, pausing and resuming several plans at once, repaying all loans of a bucket in proportion, and a backup script. It is meant to be used next to your existing spreadsheet for now. Stage 2b is next: charts, goals with a date, priorities and automatic allocation. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 
 ## Principles
 
@@ -20,14 +20,18 @@ Built:
 - Buckets in any currency, totals in a reporting currency of your choice
 - Monthly contribution plans with carry-over of shortfalls, pauses and limits
 - Self-loans between buckets with repayment plans
-- Splitting one payment across plans, loans and buckets, with a proposal you confirm
+- Splitting one payment across plans, loans and buckets, with a proposal you confirm; repaying all loans of a bucket in proportion
+- Accounts and reconciliation with your bank balances
+- A monthly report per currency with CSV export
+- Pausing and resuming several plans at once
+- Backups of the local database with a script
 
 Planned:
 
-- Accounts and reconciliation with your bank balances; automatic allocation; goals with a date
+- Automatic allocation by priority; goals with a date
 - Crypto portfolio: sections (core, active, reserve), positions, average price, profit and loss, target levels
 - Stocks and ETFs
-- Charts and reports: net worth over time, plan versus actual, portfolio value versus amount invested
+- Charts: net worth over time, plan versus actual, bucket history, allocation, portfolio value versus amount invested
 - Later: read-only imports, AI-assisted analysis of your own portfolio
 
 The full specification is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). UI rules are in [docs/DESIGN.md](docs/DESIGN.md).
