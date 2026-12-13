@@ -1,0 +1,32 @@
+# Token usage per plan step
+
+How much a plan step costs in Claude Code tokens, so a change to the guidance or the workflow can be measured. Measured with `node scripts/dev/token-usage.mjs --session <id> [--sources]` from the repository root; it reads the local transcripts only.
+
+How to read the figures:
+- Every turn re-reads the whole context from the prompt cache, so **cache reads** dominate the cost. They grow with the number of turns times the size of the context.
+- The orchestrator ("main", Opus) costs the most: its context only grows during a session. The lever is a smaller main context, not fewer subagent calls.
+- Compare steps of similar kind (Web with Web, back end with back end). Totals also depend on the amount of work.
+
+## Baseline (k = thousand tokens)
+
+| Step | Agent | Model | Turns | Context at start | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|---|---|
+| 11 (Web, M), before the guidance split | main | Opus | 120 | 57.0k | 129.6k | 313.3k | 25,551k | 79.6k |
+| | frontend-implementer | Sonnet | 56 | 18.9k | - | 212.9k | 7,915k | 92.3k |
+| | code-reviewer (review) | Opus | 28 | 19.0k | - | 138.8k | 2,462k | 23.2k |
+| | code-reviewer (re-review) | Opus | 12 | 18.5k | - | 98.1k | 657k | 13.6k |
+| | **total** | | 216 | | | | 36,584k | 208.6k |
+| 13 (Web, R), after the split (PR #92, #93) | main | Opus | 169 | 52.9k | 138.5k | 346.5k | 41,552k | 80.8k |
+| | frontend-implementer | Sonnet | 43 | 19.2k | - | 170.7k | 4,660k | 61.3k |
+| | code-reviewer (review) | Opus | 19 | 19.5k | - | 112.9k | 1,504k | 17.5k |
+| | code-reviewer (flaky model test fix, extra work) | Opus | 18 | 18.3k | - | 81.1k | 860k | 13.0k |
+| | **total** | | 249 | | | | 48,576k | 172.6k |
+
+Findings (13 Dec 2026):
+- The split of the plan worked where it was aimed: the implementer's cache reads fell by 41 % and its peak context by 20 %; the first review's cache reads fell by 39 %.
+- The orchestrator grew: 169 turns at a context of up to 346k, never compacted. It read code and the notes of earlier steps before delegating (139k at the first delegation), read some files twice (a 26 KB page, the e2e script, two git diffs of about 20k characters), and kept e2e logs and 21 screenshots in its context.
+- Rules added to the skill `run-plan-step` as a result: a handover with a fresh session or `/compact` after the implementation, no broad code reading by the orchestrator, no repeated reads, and the e2e run and the mutations in a Sonnet subagent.
+
+## Later steps
+
+Add a row block per measured step, with the session's first 8 characters, and one line on what changed.

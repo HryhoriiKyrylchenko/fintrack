@@ -1,0 +1,162 @@
+// Token usage of a Claude Code session and its subagents, read from the local transcripts that Claude Code
+// keeps under ~/.claude/projects/<this repository>/. Used to compare plan steps (docs/plans/token-usage.md).
+// Reads local files only; prints counts, never transcript text. No npm package.
+//
+// Usage:
+//   node scripts/dev/token-usage.mjs --list [--grep <text>]   sessions, newest first: start, size, mentions of <text>
+//   node scripts/dev/token-usage.mjs --session <id prefix or path to a .jsonl> [--sources]
+//
+// The session table has one row per agent (the orchestrator is "main"):
+//   first ctx      context of the agent's first turn (system prompt, CLAUDE.md, agent file, the brief)
+//   ctx at Agent   the orchestrator's context when it first delegates (what it read while planning)
+//   peak ctx       the largest context of any turn
+//   cache read     tokens re-read from the prompt cache over all turns: the main cost driver, since
+//                  every turn re-reads the whole context (at a fraction of the input price)
+// --sources adds, for the orchestrator, the tool results by tool (characters, images) and the largest ones.
+
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+
+const args = parseArgs(process.argv.slice(2));
+const projectDir = join(homedir(), ".claude", "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
+
+if (args.list) {
+    list();
+} else if (args.session) {
+    report(resolveSession(args.session), Boolean(args.sources));
+} else {
+    console.error("Usage: node scripts/dev/token-usage.mjs --list [--grep <text>] | --session <id or path> [--sources]; run it from the repository root.");
+    process.exit(1);
+}
+
+function list() {
+    if (!existsSync(projectDir)) fail(`No transcripts in ${projectDir}; run from the repository root.`);
+    const files = readdirSync(projectDir).filter(f => f.endsWith(".jsonl"))
+        .map(f => ({ f, mtime: statSync(join(projectDir, f)).mtimeMs })).sort((a, b) => b.mtime - a.mtime);
+    for (const { f } of files) {
+        const text = readFileSync(join(projectDir, f), "utf8");
+        const start = (text.match(/"timestamp":"([^"]+)"/) ?? [])[1] ?? "?";
+        const hits = args.grep ? ` ${args.grep}: ${text.split(args.grep).length - 1}` : "";
+        console.log(`${f.slice(0, 8)}  ${start.slice(0, 16)}  ${Math.round(text.length / 1024)} KB${hits}`);
+    }
+}
+
+function resolveSession(s) {
+    if (s.endsWith(".jsonl") && existsSync(s)) return s;
+    const match = existsSync(projectDir) ? readdirSync(projectDir).filter(f => f.startsWith(s) && f.endsWith(".jsonl")) : [];
+    if (match.length !== 1) fail(`${match.length} sessions match "${s}" in ${projectDir}.`);
+    return join(projectDir, match[0]);
+}
+
+function report(file, sources) {
+    const rows = [["main", analyse(file)]];
+    const subDir = join(file.replace(/\.jsonl$/, ""), "subagents");
+    if (existsSync(subDir)) {
+        for (const f of readdirSync(subDir).filter(f => f.endsWith(".jsonl")).sort()) {
+            const meta = join(subDir, f.replace(/\.jsonl$/, ".meta.json"));
+            let name = f;
+            if (existsSync(meta)) {
+                const m = JSON.parse(readFileSync(meta, "utf8"));
+                name = `${m.agentType ?? "agent"}${m.description ? ` (${m.description})` : ""}`;
+            }
+            rows.push([name, analyse(join(subDir, f))]);
+        }
+    }
+    const k = n => `${(n / 1000).toFixed(1)}k`;
+    console.log(`Session ${basename(file, ".jsonl")}`);
+    console.log("agent | model | turns | first ctx | ctx at Agent | peak ctx | cache write | cache read | output | time (UTC)");
+    const total = { turns: 0, cacheWrite: 0, cacheRead: 0, output: 0, input: 0 };
+    for (const [name, t] of rows) {
+        for (const key of Object.keys(total)) total[key] += t[key];
+        console.log([name, t.model, t.turns, k(t.firstCtx), t.agentCtx === null ? "-" : k(t.agentCtx), k(t.peakCtx),
+            k(t.cacheWrite), k(t.cacheRead), k(t.output), `${t.from.slice(5, 16)} to ${t.to.slice(11, 16)}`].join(" | "));
+    }
+    console.log(["TOTAL", "", total.turns, "", "", "", k(total.cacheWrite), k(total.cacheRead), k(total.output),
+        `uncached input ${k(total.input)}`].join(" | "));
+    if (sources) printSources(file);
+}
+
+// One turn is one assistant message; a message is logged once per content block, so count each ID once.
+function analyse(file) {
+    const turns = new Map();
+    let agentCtx = null, from = "", to = "";
+    for (const o of readJsonl(file)) {
+        if (o.timestamp) { from ||= o.timestamp; to = o.timestamp; }
+        const m = o.message;
+        if (!m || m.role !== "assistant" || !m.usage || !m.id) continue;
+        turns.set(m.id, m);
+        const delegates = Array.isArray(m.content) && m.content.some(c => c.type === "tool_use" && (c.name === "Agent" || c.name === "Task"));
+        if (delegates && agentCtx === null) agentCtx = context(m.usage);
+    }
+    const t = { model: "", turns: 0, firstCtx: 0, agentCtx, peakCtx: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, from, to };
+    for (const m of turns.values()) {
+        const u = m.usage;
+        if (t.turns === 0) { t.firstCtx = context(u); t.model = m.model; }
+        t.turns++;
+        t.input += u.input_tokens ?? 0;
+        t.cacheWrite += u.cache_creation_input_tokens ?? 0;
+        t.cacheRead += u.cache_read_input_tokens ?? 0;
+        t.output += u.output_tokens ?? 0;
+        t.peakCtx = Math.max(t.peakCtx, context(u));
+    }
+    return t;
+}
+
+function context(u) {
+    return (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+}
+
+function printSources(file) {
+    const calls = new Map();
+    const byTool = new Map();
+    const results = [];
+    for (const o of readJsonl(file)) {
+        const content = o.message?.content;
+        if (!Array.isArray(content)) continue;
+        for (const p of content) {
+            if (p.type === "tool_use") {
+                const detail = p.input?.file_path ?? p.input?.description ?? p.input?.command ?? p.input?.pattern ?? "";
+                calls.set(p.id, [p.name, String(detail).replace(/\s+/g, " ").slice(0, 80)]);
+            } else if (p.type === "tool_result") {
+                const [tool, detail] = calls.get(p.tool_use_id) ?? ["?", ""];
+                const parts = Array.isArray(p.content) ? p.content : [{ type: "text", text: String(p.content ?? "") }];
+                let chars = 0, images = 0;
+                for (const q of parts) { if (q.type === "image") images++; else chars += (q.text ?? "").length; }
+                const t = byTool.get(tool) ?? { calls: 0, chars: 0, images: 0 };
+                t.calls++; t.chars += chars; t.images += images;
+                byTool.set(tool, t);
+                results.push([chars, tool, detail]);
+            }
+        }
+    }
+    console.log("\nOrchestrator tool results: tool | calls | characters (about tokens) | images");
+    for (const [tool, t] of [...byTool].sort((a, b) => b[1].chars - a[1].chars)) {
+        console.log(`${tool} | ${t.calls} | ${t.chars} (~${Math.round(t.chars / 4000)}k) | ${t.images}`);
+    }
+    console.log("\nLargest results: characters | tool | target");
+    for (const [chars, tool, detail] of results.sort((a, b) => b[0] - a[0]).slice(0, 12)) console.log(`${chars} | ${tool} | ${detail}`);
+}
+
+function* readJsonl(file) {
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+        if (!line.trim()) continue;
+        try { yield JSON.parse(line); } catch { /* a partly written last line */ }
+    }
+}
+
+function parseArgs(argv) {
+    const result = {};
+    for (let i = 0; i < argv.length; i++) {
+        if (!argv[i].startsWith("--")) continue;
+        const key = argv[i].slice(2);
+        const next = argv[i + 1];
+        if (next === undefined || next.startsWith("--")) result[key] = true; else { result[key] = next; i++; }
+    }
+    return result;
+}
+
+function fail(message) {
+    console.error(message);
+    process.exit(1);
+}
