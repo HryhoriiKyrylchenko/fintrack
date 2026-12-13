@@ -77,7 +77,7 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 - Prefer clarity over cleverness: this is financial code and must be easy to audit.
 - Before saying a task is done: build, run the tests, and state what was verified and what was not (skill `finish-step`).
 
-**Current phase: 2 (Budget extensions).** Plan index: `docs/plans/stage-2-plan.md` (approved 6 Dec 2026; decisions C1 to C20 in `docs/plans/stage-2/decisions.md`; steps in `docs/plans/stage-2/`, branches `stage-2/NN-short-name`). Stage 2a is steps 1 to 14, 2b steps 15 to 25. Snapshots and stored projections only when measured replay requires them (C9). Stage 0, 1a (D1–D17) and 1b (B1–B23) are complete and recorded in their plans. Using the app: `docs/GETTING-STARTED.md`.
+**Current phase: 2 (Budget extensions).** Plan index: `docs/plans/stage-2-plan.md` (approved 6 Dec 2026; decisions C1 to C20 in `docs/plans/stage-2/decisions.md`; steps in `docs/plans/stage-2/`, branches `stage-2/NN-short-name`). Stage 2a is steps 1 to 14 (complete), 2b steps 15 to 25. Snapshots and stored projections only when measured replay requires them (C9). Stage 0, 1a (D1–D17) and 1b (B1–B23) are complete and recorded in their plans. Using the app: `docs/GETTING-STARTED.md`.
 
 ## Agents
 

@@ -1,6 +1,6 @@
 # Getting started
 
-How to start using FinTrack next to your spreadsheet (as built through phase 1b, the Budget core). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
+How to start using FinTrack next to your spreadsheet (as built through stage 2a: the Budget core, accounts and reconciliation, and the monthly report). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
 ## Start the app
 
@@ -20,6 +20,8 @@ The first screen asks for three settings, prefilled from your browser:
 - **Number and date format**: how amounts and dates are written (`1 234,56 PLN` or `PLN 1,234.56`). The texts stay in English. Changing it later restarts the app.
 
 All three can be changed later under **Settings**. **Settings → System status** shows whether the app reaches its server and database.
+
+On a wide screen the pages are listed on the left: Overview, Buckets, Plans, Loans, Reports, Journal, Settings. On a phone the bar at the bottom holds Overview, Plans, Journal and Reports; **More** opens the rest (Buckets, Loans, Settings).
 
 ## Set up your buckets
 
@@ -43,6 +45,15 @@ Every entry shows a summary before it is saved; nothing is written until you con
 
 The **Overview** shows each bucket and the totals; the **Journal** lists every entry.
 
+## Your monthly routine
+
+Once a month, or whenever your bank statement arrives:
+
+1. Record what happened since last time (deposits, spends, transfers, plan payments).
+2. **Record balances**: what each bank account and your cash hold, as your bank shows it ([Accounts and bank balances](#accounts-and-bank-balances)).
+3. **Reconcile**: compare those balances with your buckets, and settle any difference with an adjustment ([Reconcile](#reconcile)).
+4. Read the **monthly report** and compare it with your spreadsheet ([Monthly report](#monthly-report)).
+
 ## Contribution plans
 
 A plan asks for a fixed amount for a bucket each month (for example 500,00 PLN a month for the car). Create one on **Plans** with *Create a plan*: the bucket, the amount a month, the first month and, if it has one, the last month. A plan may start in a past month, to catch up with your spreadsheet. A bucket can have several plans.
@@ -50,6 +61,7 @@ A plan asks for a fixed amount for a bucket each month (for example 500,00 PLN a
 - **What counts:** a deposit or a transfer into the bucket pays a plan when you choose the plan in the form (*Plan*; by default an entry is one-time and pays no plan). *Contribute* on a plan opens the deposit form with the plan chosen.
 - **Due now and shortfall:** every month asks for its amount on its first day. What you have paid settles the oldest month first; what is still open from earlier months is the **shortfall**, carried over until paid or waived. It is never a loan and never changes what a bucket holds. Paying more than is due prepays the next months.
 - **Changes:** *Change the amount* (from a month on), *Set the end*, *Pause* (from a month, until a month or until changed; *Shift* moves the plan's end later by the paused months, *Skip* keeps it) and *Change* or *Resume* a pause. A change can start in the current month at the earliest: months that have passed never change.
+- **Several plans at once:** *Pause plans* on **Plans** pauses many plans (up to 50) for the same months (all plans, or those of one bucket). It lists every plan, ticked when it can be paused; a plan that cannot (its bucket archived, the plan ended, already paused in some of those months) is shown unticked with the reason. The summary names each plan; all pauses are saved together, or none: if one is refused (for example a month that has passed), nothing is written and the alert names the plan. *Resume all* (shown while a pause covers this month) ends those pauses together, so the plans pay again from this month (from next month for a pause that began this month).
 - **Waive:** *Waive* writes off part of a shortfall with a reason, after a confirmation that names the plan and the amount. No money moves.
 - The plan's page shows every month with what it asked, what was paid and its state.
 
@@ -61,11 +73,15 @@ A bucket can have a limit, the most it should hold (a goal). *Set limit* on **Bu
 
 *Allocate a payment* on the **Overview** splits one payment (from outside, or from a bucket such as Unallocated) across plans, loans and buckets. Add a line for each, then *Preview*: the proposal caps each line at what the plan asks now, what the loan still owes or what the bucket's limit leaves, and asks where the rest goes. The summary shows every entry that will be saved; nothing is written until you confirm, and all its entries are saved together.
 
+A line can also be **All loans of <bucket>**: the payment is shared among that bucket's open loans in proportion to what each still owes, and the proposal shows each loan's share. A loan whose share comes to zero gets nothing and is not saved.
+
 ## Loans from your own savings
 
 When you take money from a savings bucket and mean to put it back, record it with **Add entry** as **Borrow**: choose the bucket it comes from and where it goes (another bucket of the same currency, or *Outside the app* when you spend it directly). The bucket's available money falls by the amount until it is repaid; the loan is not income and not a spend.
 
 Pay it back with **Repay a loan** (also from **Loans**, the *Repay* action): choose the loan, where the money comes from (a bucket, or *Outside the app* for new money), and the amount. A repayment can never be more than the loan still owes, which the form shows; it is not income. To pay more at once, use *Split the payment instead*: the loan takes what it owes and you choose where the rest goes. **Loans** lists open loans (paid-back ones with *Show paid-back loans*) with what was borrowed, repaid and is still owed, and each loan's history. *Repayment plan* sets how much you mean to repay each month, from a month on; the loan then shows what is expected by now and whether it is behind. A bucket that has lent money not yet paid back cannot be archived, and a loan with repayments or a repayment plan cannot be reversed until those are.
+
+When an active bucket has two or more open loans, **Loans** offers *Repay all loans of <bucket>*. It opens *Allocate a payment* with money from *Outside the app*, one line for all of that bucket's loans and the total still owed as the amount (change any of them). The payment is shared in proportion to what each loan still owes: 1 000,00 against loans that owe 1 500,00 and 500,00 repays 750,00 and 250,00. Nothing is written until you confirm the summary.
 
 ## Correct a balance
 
@@ -79,7 +95,42 @@ Entries are never edited or deleted. To correct one, reverse it in the **Journal
 
 The **Overview** shows, for each bucket, what it holds, the progress to its limit, what its plans ask now and any shortfall, and the money it has lent out. **Needs attention** above the cards lists plan shortfalls, loans behind their repayment plan, and buckets at their limit that still have an active plan (the goal is reached: consider ending the plan).
 
-The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans), marked "No money moved"; a switch hides them. *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
+The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans, recorded account balances), marked "No money moved"; the switch *Show entries that move no money* shows or hides them. A balance recorded with a wrong figure is reversed there like any entry (unarchive the account first if it is archived), and recorded again. *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
+
+## Accounts and bank balances
+
+Buckets say what your money is for; **accounts** say where it actually is (a bank account, cash). On **Buckets**, the **Accounts** tab lists them with their latest balance. *New account* asks for a name, a currency and a kind (*Bank account*, *Cash* or *Other*); the currency and kind cannot change later, the name can (*Rename*).
+
+*Record balances* (on the Accounts tab) has one line per active account and a day, today by default (any past day, never after today). Type what each account holds on that day, as your bank shows it. A blank line records nothing for that account; type 0 for an account that is really empty. The summary lists what will be saved and which accounts get no balance. A recorded balance moves no money: it only says what the account held that day.
+
+An account you have closed can be archived when it has no balance or its latest balance is zero (record 0 first); from then on it drops out of the reconciliation. *Show archived accounts* lists archived ones, and *Unarchive* makes one active again.
+
+## Reconcile
+
+*Reconcile* (on the Accounts tab and the Overview) compares, for each currency, what your savings buckets hold with what your accounts hold on one day (*As of*, today by default). Each account counts with its latest balance on or before that day. Investment buckets are not included, since an account holds their market value, which FinTrack does not track yet.
+
+Each currency shows the buckets' total, the accounts' total, each account's balance and its day, and the **difference**: *Accounts hold more*, *Accounts hold less*, or *Settled*. There is no difference to show when:
+
+- an account has no balance recorded on or before that day: record its balance, or archive the account if it is closed;
+- there is no account in that currency yet.
+
+"The balances are from different days" is only a reminder. A currency with no account and nothing in its buckets is not shown.
+
+*Resolve with an adjustment* settles a difference with one adjustment dated the day of the reconciliation. The amount and the direction come from the difference and cannot be changed there. Money the accounts hold beyond your buckets goes to Unallocated by default; for money missing, Unallocated is proposed only when it can bear the decrease (on that day and every day after), otherwise you choose the bucket that lost it. The reason is prefilled ("Reconciliation on <day>") and can be changed. Use **Add entry** instead when the difference has a known cause, such as a forgotten spend or deposit.
+
+## Monthly report
+
+**Reports** shows one month (*Previous month* and *Next month* move between months; a future month is not offered). For each currency, it shows:
+
+- net worth at the start and at the end of the month, and the change. Net worth is everything the buckets hold, investment buckets at what you put in, without money lent to the outside;
+- what moved in the month: income (deposits), spends, transfers in and out, loans opened and repaid (with how much went to or came from outside the app), opening balances, and adjustments up and down;
+- each plan's month: what it asked (*Accrued*), what was paid, what was waived, what is carried over, and whether it was paused.
+
+A card above the currencies converts net worth into your reporting currency with the rates of the day at the start and at the end. When no rate is known for one of those days (offline before rates were fetched), that total shows *Not available*; the figures per currency stay complete.
+
+The report is "as known today": entries dated back into a month, and reversals, change its figures. The current month runs from its first day through today.
+
+*Export CSV* saves the month as a file for a spreadsheet: one row per figure, with the month, the currency, the item, the bucket, the day, the amount and its currency, the rate date of a converted figure, and a note. With a comma as your decimal separator (as in `pl-PL`), fields are separated by semicolons, so Excel opens it as columns.
 
 ## Exchange rates
 
@@ -139,4 +190,4 @@ pwsh scripts/backup-local.ps1 -Restore "D:\Backups\FinTrack\2026-12-06_2130"
 
 ## Not there yet
 
-Everything above is built (phases 1a and 1b, and the backup script of phase 2). Not yet: accounts and reconciliation with your bank balances, automatic splitting of a payment, pausing all plans at once, goals with a date, reports and charts (phase 2); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.
+Everything above is built (phases 1a and 1b, and stage 2a of phase 2). Not yet: charts (net worth over time, plan versus actual, bucket history, allocation), goals with a date, priorities and a payment split for you by them (stage 2b); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.
