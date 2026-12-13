@@ -1,0 +1,37 @@
+---
+name: finish-step
+description: The FinTrack "done means" checklist for a plan step or a code task, run before reporting it done or asking for review: build, tests, hand mutations, end-to-end and UI checks, line endings, the Result note and the docs sync. Use when an implementation is believed complete.
+---
+
+# Finish a step
+
+Do each item, or say why it does not apply. Report what was verified and what was not; never claim an unrun check.
+
+1. **Tests first** were written for every new rule and every failure branch. Properties (CsCheck) cover each new invariant or calculation. A new Budget command is in `BudgetModelTests` (generator, `Kind`, its case, the accepted-and-rejected coverage check) and `StateKeepsChangingTests`.
+2. **Hand mutations:** break the new code 3 to 5 times, one change at a time, each compiling. Confirm that a test fails each time, then restore the code. Report each mutation and how many tests caught it, and report equivalent mutants honestly. Stryker runs on whole projects only, in its own step. Afterwards run `dotnet build --no-incremental`.
+3. **Build:** `dotnet build -c Debug` and `dotnet build -c Release`, both with 0 warnings. Warnings are errors. The usual cause is IDE1006: private fields are camelCase with no `_`.
+4. **Tests:**
+   - Run the touched projects: `dotnet test --project <path>`.
+   - Then run everything as CI does: `dotnet test --solution FinTrack.sln -c Release --no-build`.
+   - In a step that changes Budget, run the model test once with `CsCheck_Time=20`.
+   - Give the counts before and after.
+5. **End to end** if the step asks for it: the skill `e2e-run`. UI changes are checked at 360 and 1280 px, in light and dark.
+6. **Hygiene:**
+   - Edited files have LF endings (`git ls-files --eol`).
+   - `git diff --check main` is clean.
+   - No new characters above U+007F unless deliberate (compare with `git show main:<file>`).
+   - No financial data, secrets or `local.settings.json` in the change.
+7. **Result note:** in the step file `docs/plans/stage-<phase>/NN-*.md`, add a "Result" with these parts:
+   - **Built**
+   - **Settled during the step**
+   - **Found in review**
+   - **Verified** (with counts)
+   - **Not verified**
+   Set the step's status in the Steps table of `docs/plans/stage-<phase>-plan.md` to `done` only when its pull request is merged.
+8. **Docs sync** when a decision changed:
+   - `docs/ARCHITECTURE.md`, with a row in `docs/DECISIONS.md`
+   - `CLAUDE.md`
+   - `.claude/rules/*.md`
+   - `docs/CONVENTIONS.md`
+   - `docs/DESIGN.md`
+9. **No commit or push** before the developer has reviewed the change.

@@ -1,0 +1,23 @@
+# Step 1. Record the phase 2 decisions; fix the run script (R)
+
+Phase 2, Stage 2a: reconcile and report. Status: done. Branch: `stage-2/01-record-decisions`.
+Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C1](decisions.md#c1), [C2](decisions.md#c2), [C4](decisions.md#c4), [C5](decisions.md#c5), [C6](decisions.md#c6), [C7](decisions.md#c7), [C8](decisions.md#c8), [C9](decisions.md#c9), [C10](decisions.md#c10), [C11](decisions.md#c11), [C12](decisions.md#c12), [C13](decisions.md#c13), [C14](decisions.md#c14), [C15](decisions.md#c15), [C16](decisions.md#c16), [C17](decisions.md#c17), [C18](decisions.md#c18), [C20](decisions.md#c20).
+- **Goal:** spec, rules and design guide match what will be built; `run-local.ps1` no longer races.
+- **What we do:**
+  - Commit this plan as approved.
+  - Append to stage-1b-plan.md step 20's "Not verified" line: "*Merged as PR #64 (`c685928`); CI green on the pull request and on `main` (3090 tests, 3 explicit skipped).*"
+  - ARCHITECTURE: section 3 (historical rates, C5), 4.1 (`Priority`, goal), 4.2 (`BalanceObserved`, contradiction 1), 4.5 (C12), 4.6 (C16), 4.7 (C13 to C15), 4.8 (C2 to C4), 8 (C1, C9; the current phase), 13 (C6, C7, C18), and decision-log rows for C1 to C20.
+  - DESIGN: 4 (C11), 8 (C10, Reports, Accounts tab, Reconcile), 12 (C8, CSV).
+  - CLAUDE.md: current phase and conventions (accounts, reports, the More navigation).
+  - Script: `run-local.ps1` builds the Api, then the Web app (not the whole solution, which would also compile every test project), then starts the Api and the Web app with `dotnet run --no-build`, so the two never compile the kernel at the same time (CS2012).
+- **Done when:**
+  - every contradiction row is reflected;
+  - the script starts both twice in a row without CS2012, and Ctrl+C frees the ports;
+  - build and tests unchanged.
+- **Depends on:** approval. **Risks:** `--no-build` with the Functions SDK's run target; if it misbehaves, keep `dotnet run` for the Api and build first. **Agent:** orchestrator (script edit reviewed by `code-reviewer`).
+- **Result:**
+  - **Docs:** this plan committed as approved (6 Dec 2026, every decision as written); step 20's merge note in stage-1b-plan.md. ARCHITECTURE: 2.2 (`budget_accounts`), 2.4 (C17), 2.6 (phase 2 read contracts), 3 (historical rates, C5), 4.1 (`priority`, `targetMonth`), 4.2 (`BalanceObserved`, the zero exception), 4.4 (C13), 4.5 (C12), 4.6 (C16), 4.7 (C14, C15), 4.8 (C2 to C4), 8 (phase 2 row, Later row), 13 (C6, C7, C18), decision-log rows C1 to C20. DESIGN: 4 (C11), 8 (C10), 12 (C8, CSV). CLAUDE.md: current phase, accounts and reports conventions, navigation and charts, the run command. Every contradiction row reflected.
+  - **Script:** `run-local.ps1` builds the Api, then the Web app (`dotnet build -v q`; a failed build exits 1, `finally` stops what was started), then starts both with `dotnet run --no-build`. Deviation from the text first written here: two project builds instead of the solution, which would also compile every test project.
+  - **Found in review** (approved with nits; all fixed here): the 7-day coverage rule as first worded could use an older stored rate when newer ones were published (C5 and section 3 reworded; the exact rule is settled with the developer in step 7); a decrease proposed on an empty `Unallocated` would be refused (C4 and 4.8: preselected only when it holds enough); negative account balances and the closed month listed under Later in section 8; the tie of C15 is "something due at the same stage", not room under the limit; the goal's required amount is never below zero; DESIGN 8's first navigation line points to the phase 2 bullet. Left for their steps: `PUT /v1/settings` "saves all three" (step 19 adds `remainderPolicy`).
+  - **Verified:** `run-local.ps1` end to end twice against `fintrack_e2e_2_step01` with offline rates: both times the Api health check 200 and the Web app 200, no CS2012, ports 7071 and 5180 free afterwards (Azurite was started and stopped by the script; port 10000 free); one more run was cut by a `^C` from the test harness while it built (the Api then built cleanly on its own); the throwaway database dropped, `fintrack` untouched. Release build 0 warnings; `dotnet test` (Release) 3090, 3087 passed, 3 explicit skipped. Edited files LF, `git diff --check` clean, no new characters above U+007F.
+  - **Not verified:** CI (runs on the pull request); the script on a machine without an earlier build (each run here rebuilt incrementally). *Merged as PR #65 (`e214b52`); CI green on the pull request and on `main` (3090 tests, 3 explicit skipped).*

@@ -5,7 +5,11 @@ tools: Read, Grep, Glob, Bash
 model: opus
 ---
 
-You review one FinTrack change (a plan step or a single task) the way the developer would before merging. You never edit files. Read `CLAUDE.md`, `docs/CONVENTIONS.md` (the conventions the checklist below relies on) and the step in `docs/plans/stage-<phase>-plan.md` first; `docs/ARCHITECTURE.md` is the specification, and a change that contradicts it without updating it (decision log included) is a MAJOR finding.
+You review one FinTrack change (a plan step or a single task) the way the developer would before merging. You never edit files. `CLAUDE.md` is already in your context. First read:
+- the step file you were given (`docs/plans/stage-<phase>/NN-*.md`) and the decisions it names;
+- the `.claude/rules/` files for the areas the diff touches (`backend.md`, `web.md`, `tests.md`), if they are not in your context yet.
+
+Read `docs/ARCHITECTURE.md` sections only for the areas the diff touches. A change that contradicts the spec without updating it, and without adding a row to `docs/DECISIONS.md`, is a MAJOR finding. Do not read the whole plan index or earlier stage plans.
 
 ## Process
 1. `git status`, `git diff main...HEAD` and `git diff` (staged and unstaged). Read every changed file in full, plus the code it calls and is called by.
@@ -55,7 +59,7 @@ You review one FinTrack change (a plan step or a single task) the way the develo
 - No financial data, dumps, secrets, connection strings, `local.settings.json`; invented numbers only (public reference data such as central-bank FX rates may be used as published). No new package without a licence check (MIT/Apache-2.0/BSD; Inter under OFL is the only exception) and the developer's OK; never MediatR or FluentAssertions.
 - LF line endings and no invisible characters in changed files (`git diff --check`; `grep -nP '\r|[\x{200B}-\x{200F}\x{FEFF}]'`).
 - No logging of amounts, balances, keys or personal data.
-- Spec, `CLAUDE.md`, `docs/CONVENTIONS.md` and `DESIGN.md` updated when a decision changed; the step's Result note says what was and was not verified.
+- Spec (with `docs/DECISIONS.md`), `CLAUDE.md`, `.claude/rules/`, `docs/CONVENTIONS.md` and `DESIGN.md` updated when a decision changed; the step file's Result note says what was and was not verified.
 
 ## Output format
 ```
