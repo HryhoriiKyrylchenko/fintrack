@@ -36,25 +36,44 @@ Brief the agent with only what it needs. Subagents start cold, and `CLAUDE.md` a
 - The results of earlier steps it relies on: a few lines, not whole Result notes.
 - "Follow the skill `finish-step`; for the end-to-end run, the skill `e2e-run`."
 - "Do not read the whole plan, `docs/DECISIONS.md` or the previous stage plans unless the step file sends you there."
+- "Do not run the end-to-end run, the hand mutations or the full suite: the orchestrator does. Report each doubt as a decision for the orchestrator; do not settle it yourself."
+- The shell pitfalls from `CLAUDE.local.md` if that file exists, Python above all: never `python -c` or `python -`; a script file in the scratchpad, run with `python -I`; the Edit tool for edits.
 
-## 3. Review
+While it works:
+- Never build or run tests yourself while an agent builds. Stop the app before an agent builds.
+- A subagent can stop with "background work still running", and its later reports may not arrive. Check the working tree, the tests and the running processes yourself (`ps -ef | grep -iE "python|testhost|mongo|node"`), verify, and stop the agent.
+- A subagent that stops at a usage limit keeps its work: resume it with `SendMessage` after the reset.
 
-- After the agent reports, run `code-reviewer` with the step file path and the branch.
+## 3. Check, then review
+
+- **Read the agent's code yourself** and check it against the step's decided block. Read its fixes too: in plan 2 step 12, a fix for a coverage-check finding counted a skipped operation as an accepted repeat, which hid the same kind of gap elsewhere.
+- A doubt the agent raises is a decision. Settle it, record it in the Result note as "refines the decided block", and have the reviewer check it.
+- Before the review, run the **whole** suite (Release, as CI does), not only the touched project. In plan 2 step 12, a contract change broke three pinned Web tests that only the full run caught.
+  - Count tests from the runner's "total:" line, not from the agent's report.
+  - If an unexplained failure appears, find the test in the runner's log; do not only note it.
+- Then the end-to-end run (skill `e2e-run`) and the hand mutations (skill `finish-step`). Never run the mutation harness while the reviewer is reading the files it edits.
+- Run `code-reviewer` with the step file path and the branch. Tell it:
+  - Give a verdict on each decision taken during the step.
+  - Check the docs against the code and against each other.
+  - No `git add` or `git add -N`.
+  - No builds or test runs while you build.
 - **CHANGES REQUIRED:** send only the CRITICAL and MAJOR findings back to the same agent with `SendMessage`, saying "the step file and the rules are unchanged; fix only these". Then review again.
 - Escalate a `budget-ledger` run on sonnet to `model: "opus"` (instead of handing it to `senior-implementer`) when the review reports a CRITICAL finding, or the same MAJOR finding twice.
 - After 2 fix rounds, stop and ask the developer.
 - Fix MINOR findings and NITs too, or list them in the Result note.
-- Stop each agent with `TaskStop` once its work is done.
+- Stop each agent with `TaskStop` once its work is done or taken over. An agent that already completed answers "not running": that is fine. Before you report, and before committing, check that none is left running.
 
 ## 4. Close
 
-- Write the Result note in the step file (see `finish-step`).
+- Write the Result note in the step file (see `finish-step`). If the previous step's merge note is missing, add it on this branch: "*Merged as PR #N (`sha`); CI green on the pull request and on `main` (N tests, N explicit skipped).*"
 - Show the developer the summary: what was built, the review findings that are still open, and what was not verified.
-- **No commit or push before the developer's review.** After approval:
-  1. One conventional commit, with the attribution trailer.
-  2. Push and open the pull request with `gh` (use its full path if it is not on PATH).
-  3. Wait for green CI.
-  4. The developer merges.
+- **No commit or push before the developer has reviewed and approved the change.** That approval also covers the steps below, unless the developer says otherwise:
+  1. Check `git status` for files that do not belong. Make one conventional commit, with the attribution trailer.
+  2. Set the step's status to `done` in the index table in the same commit, since it is merged with it.
+  3. Push and open the pull request with `gh`. The body ends with the Claude Code line.
+  4. Wait for green CI, then merge with a merge commit.
+     - If a job fails before the build because the MongoDB container did not start, re-run the failed job.
+     - If a test fails on `main` that passed on the PR, find the cause before calling it flaky.
   5. Delete the branch on GitHub and locally, and pull `main`.
-  6. Set the step's status to `done` in the index table.
+  6. Confirm that CI passes on `main` and ran the full test count (`gh run view <id> --log | grep "total:"`).
 - Stop after each step. Do not start the next one without the developer's word.

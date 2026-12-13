@@ -29,6 +29,8 @@ Do not read the whole plan index or earlier stage plans. If the endpoint or DTO 
 - No new package; MudBlazor's version is the one in `Directory.Packages.props` (updates come through Dependabot, docs/CONVENTIONS.md "Versions").
 
 ## Tests
+In a plan step, the orchestrator runs the full suite, the hand mutations and the browser check (skill `run-plan-step`). Do those only when your brief asks for them; otherwise build, run `tests/FinTrack.Web.Tests`, and say in your reply what you left to the orchestrator. Report each doubt as a decision for the orchestrator; do not settle it yourself.
+
 - Plain classes (clients, view and form models, formatting, error texts) get unit tests first in `tests/FinTrack.Web.Tests/<Area>/` (patterns: `EntryFormModelTests`, `LoanRowTests`, `ApiClientTests`). Test names in prose, Shouldly, invented amounts. No UI test library.
 - `dotnet build -c Debug` and `-c Release` with 0 warnings; `dotnet test --project tests/FinTrack.Web.Tests`; then `dotnet test` for everything.
 - Break the new model code on purpose 3–5 times and confirm the tests catch it (Stryker cannot run on the Web project); restore and `dotnet build --no-incremental`.
