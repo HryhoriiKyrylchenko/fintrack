@@ -130,13 +130,17 @@
                         }
                     </div>
 
+                    @if (loansChanged)
+                    {
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L["Allocation.Notice.Stale"]</MudAlert>
+                    }
                     @if (formError is not null)
                     {
                         <ErrorAlert Error="formError" />
                     }
 
                     <div class="fintrack-form-actions">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="PreviewAsync" Disabled="busy">@L["Allocation.Preview"]</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="PreviewAsync" Disabled="busy">@L[loansChanged ? "Allocation.PreviewAgain" : "Allocation.Preview"]</MudButton>
                     </div>
                 </MudStack>
             </MudCardContent>
@@ -168,6 +172,26 @@
                                     <td class="fintrack-amount-column"><Amount Value="row.Proposed" Class="@(row.IsCapped ? "fintrack-strong" : null)" /></td>
                                     <td><AllocationRowStatus Row="row" /></td>
                                 </tr>
+                                @foreach (var share in row.Shares ?? [])
+                                {
+                                    <tr class="fintrack-share-row">
+                                        <td>@share.Loan.Describe(L, CultureInfo.CurrentCulture)</td>
+                                        <td class="fintrack-amount-column">
+                                            <span class="fintrack-share-caption">@L["Allocation.Column.Outstanding"]</span>
+                                            <Amount Value="share.Outstanding" />
+                                        </td>
+                                        <td class="fintrack-amount-column"><Amount Value="share.Proposed" Class="@(share.IsNotSent ? "fintrack-muted" : null)" /></td>
+                                        <td>
+                                            @if (share.IsNotSent)
+                                            {
+                                                <span class="fintrack-icon-text fintrack-muted">
+                                                    <MudIcon Icon="@Icons.Material.Outlined.Block" Size="Size.Small" aria-hidden="true" />
+                                                    <span>@L["Allocation.NotSent"]</span>
+                                                </span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
                             }
                         </tbody>
                     </MudSimpleTable>
@@ -187,6 +211,33 @@
                                     <dt>@L["Allocation.Column.Why"]</dt>
                                     <dd><AllocationRowStatus Row="row" /></dd>
                                 </dl>
+                                @if (row.Shares is { Count: > 0 } shares)
+                                {
+                                    <ul class="fintrack-plain-list fintrack-share-list">
+                                        @foreach (var share in shares)
+                                        {
+                                            <li>
+                                                <MudText Typo="Typo.body2" Class="@(share.IsNotSent ? "fintrack-muted" : null)">@share.Loan.Describe(L, CultureInfo.CurrentCulture)</MudText>
+                                                <dl class="fintrack-summary">
+                                                    <dt>@L["Allocation.Column.Outstanding"]</dt>
+                                                    <dd><Amount Value="share.Outstanding" /></dd>
+                                                    <dt>@L["Allocation.Column.Proposed"]</dt>
+                                                    <dd><Amount Value="share.Proposed" Class="@(share.IsNotSent ? "fintrack-muted" : null)" /></dd>
+                                                    @if (share.IsNotSent)
+                                                    {
+                                                        <dt>@L["Allocation.Column.Why"]</dt>
+                                                        <dd>
+                                                            <span class="fintrack-icon-text fintrack-muted">
+                                                                <MudIcon Icon="@Icons.Material.Outlined.Block" Size="Size.Small" aria-hidden="true" />
+                                                                <span>@L["Allocation.NotSent"]</span>
+                                                            </span>
+                                                        </dd>
+                                                    }
+                                                </dl>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
                             </div>
                         }
                     </div>
@@ -218,6 +269,10 @@
                 {
                     <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4" role="alert">@L[NoticeKey]</MudAlert>
                 }
+                @if (CurrentTooManyLines is { } tooMany)
+                {
+                    <ErrorAlert Error="tooMany" Class="mt-4" />
+                }
                 @if (previewError is not null)
                 {
                     <ErrorAlert Error="previewError" Class="mt-4" />
@@ -231,7 +286,7 @@
                 }
                 else
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ContinueAsync" Disabled="busy">@L["Allocation.Continue"]</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ContinueAsync" Disabled="@(busy || TooManyLines)">@L["Allocation.Continue"]</MudButton>
                 }
             </MudCardActions>
         </MudCard>
@@ -351,6 +406,7 @@
     private string? tagText;
     private bool showErrors;
     private bool showRemainderError;
+    private bool loansChanged;
     private bool busy;
 
     /// <summary>Where the payment comes from, from <c>?source=</c> (the Repay form's link): <c>outside</c> or a bucket's key; ignored unless offered.</summary>
@@ -368,6 +424,15 @@
     /// <summary>The business date, from <c>?date=</c> (<c>yyyy-MM-dd</c>); ignored unless it is not after today.</summary>
     [SupplyParameterFromQuery(Name = "date")]
     public string? DateQuery { get; set; }
+
+    /// <summary>The lender whose loans the first line repays, from <c>?lender=</c> (the Loans screen's action); ignored unless it is an active bucket with an open loan.</summary>
+    [SupplyParameterFromQuery(Name = "lender")]
+    public string? LenderQuery { get; set; }
+
+    // From what is chosen now, so a change of the remainder's choice (for example "Leave it in the source") lifts it.
+    private ErrorInfo? CurrentTooManyLines => preview is null || model is null || draft is null ? null : FinalAllocation.TooManyLinesOf(preview, model.ChosenRemainder(draft));
+
+    private bool TooManyLines => CurrentTooManyLines is not null;
 
     private DateTime? DateValue => model?.OccurredOn.ToDateTime(TimeOnly.MinValue);
 
@@ -409,7 +474,7 @@
         // The layout shows pages only with saved settings.
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
         model = AllocationFormModel.Create(bucketList, overviewValue.Buckets, planList, loanList, Settings.Settings.ReportingCurrency, today, CultureInfo.CurrentCulture);
-        model.Preselect(SourceQuery, AmountQuery, LoanQuery, DateQuery);
+        model.Preselect(SourceQuery, AmountQuery, LoanQuery, DateQuery, LenderQuery);
     }
 
     // After a save the overview changes too (Unallocated created or emptied): the sources follow it, the model drops a source that is gone.
@@ -506,6 +571,7 @@
 
         showErrors = true;
         formError = null;
+        loansChanged = false;
         ResetConfirmation();
         draft = model!.ToDraft();
         if (draft is null)
@@ -531,7 +597,16 @@
                 return;
             }
 
-            preview = AllocationPreview.From(draft, result.Value!);
+            var outcome = AllocationPreview.Read(draft, result.Value!, out preview);
+            if (outcome == PreviewReadOutcome.LoansChanged)
+            {
+                // A share names a loan that was not loaded: read plans and loans again; the figures changed, so ask again.
+                await ReloadPlansAndLoansAsync();
+                loansChanged = true;
+                stage = AllocateStage.Form;
+                return;
+            }
+
             if (preview is null)
             {
                 formError = new ErrorInfo(ApiClient.UnexpectedResponse, new Dictionary<string, string>());
@@ -571,6 +646,11 @@
         if (final.IsEmpty)
         {
             notice = AllocateNotice.NothingToSend;
+            return;
+        }
+
+        if (final.TooManyLines is not null)
+        {
             return;
         }
 

@@ -466,3 +466,20 @@ h1:focus {
     gap: 4px;
     margin-inline-start: 8px;
 }
+
+/* Repay all loans of a bucket (plan 2 step 13): a loan's share sits indented under the line it belongs to. */
+.mud-simple-table table tr.fintrack-share-row td:first-child {
+    padding-inline-start: 32px;
+}
+
+.fintrack-share-caption {
+    display: block;
+    font-size: var(--mud-typography-caption-size);
+    color: var(--mud-palette-text-secondary);
+}
+
+.fintrack-share-list {
+    margin-top: 8px;
+    padding-inline-start: 16px;
+    border-inline-start: 2px solid var(--mud-palette-divider);
+}

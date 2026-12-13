@@ -66,7 +66,7 @@ public class AllocationFormModelTests
     }
 
     [Fact]
-    public void Targets_AreInThePaymentsCurrency_PlansLoansBucketsThenUnallocated()
+    public void Targets_AreInThePaymentsCurrency_PlansLendersLoansBucketsThenUnallocated()
     {
         var model = Model();
         model.SourceKey = AllocationFormModel.OutsideKey;
@@ -74,6 +74,7 @@ public class AllocationFormModelTests
         model.AllTargets.Select(target => target.Key).ShouldBe(
         [
             PlanKey(CarPlan), PlanKey(CushionPlan),
+            AllocationTarget.LenderKey(Cushion.Id), AllocationTarget.LenderKey(Car.Id),
             LoanKey(CushionLoan), LoanKey(CarLoan),
             BucketKey(Cushion), BucketKey(Car), BucketKey(Stocks),
             UnallocatedKey,

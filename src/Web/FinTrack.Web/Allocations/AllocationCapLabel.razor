@@ -4,11 +4,15 @@
 
 <span class="fintrack-icon-text">
     <MudIcon Icon="@AllocationCapLabels.Icon(Cap)" Size="Size.Small" Color="Color.Warning" aria-hidden="true" />
-    <span>@L[AllocationCapLabels.Key(Cap)]</span>
+    <span>@AllocationCapLabels.Text(L, Cap, Target)</span>
 </span>
 
 @code {
     /// <summary>The reason the Api capped the line.</summary>
     [Parameter, EditorRequired]
     public AllocationCap Cap { get; set; }
+
+    /// <summary>What the line pays: the loan cap of a line to all loans of a bucket reads as the lender's total.</summary>
+    [Parameter, EditorRequired]
+    public AllocationTarget Target { get; set; } = default!;
 }
