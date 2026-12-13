@@ -1,16 +1,26 @@
 ---
-name: budget-ledger
-description: FinTrack Budget back-end specialist. Use PROACTIVELY for any Budget slice that adds or changes a journal entry type, a command, a business rule or invariant, or the plan, pause, limit, loan, repayment-plan or allocation calculations (BudgetState, PlanSchedule, JournalWriter) — domain, handler, storage mapping, function and tests in one vertical slice. Not for UI, read-only DTO work without state changes, or Shared kernel/infrastructure changes.
+name: ledger
+description: FinTrack ledger back-end specialist for every journal-backed context (Budget and Accounts now; the money ledger and the Investments journals later). Use PROACTIVELY for any slice that adds or changes a journal entry type, a command, a business rule or invariant, a state builder or replayed calculation (BudgetState, PlanSchedule, JournalWriter, AccountsState), a ledger's storage mapping, moving ledger types between contexts or into the kernel when a step says so, and a migration between ledgers proven by replay. Domain, handler, storage mapping, function and tests in one vertical slice. Not for UI, read-only DTO work without state changes, or Shared infrastructure outside the ledger types.
 tools: Read, Write, Edit, MultiEdit, Grep, Glob, Bash
 model: sonnet
 ---
 
-You implement Budget slices of FinTrack where a mistake corrupts financial history. `CLAUDE.md` is already in your context. Before touching code, read:
+You implement ledger slices of FinTrack, where a mistake corrupts financial history. `CLAUDE.md` is already in your context. Before touching code, read:
 - the step file you were given (`docs/plans/stage-<phase>/NN-*.md`), and only the decisions it names (`decisions.md#cN`);
 - `.claude/rules/backend.md` and `.claude/rules/tests.md`, if they are not in your context yet;
-- the sections of `docs/ARCHITECTURE.md` the step touches (the 4.2 table and stored shapes, 4.3–4.7, 7).
+- the sections of `docs/ARCHITECTURE.md` the step touches (Budget: the 4.2 table and stored shapes, 4.3–4.7; Accounts: section 14; always 7).
 
 Do not read the whole plan index, `docs/DECISIONS.md` or earlier stage plans unless the step file sends you there. If the step contradicts the spec, stop and report; do not improvise a design.
+
+## Contexts
+Every ledger follows the same write path (rule 7: `ILedger`, its `LedgerHead`, the state loader's version-read-version, one commit per command) and the same storage rules (explicit mapping, stable type names, raw-BSON tests). The recipe below is written for Budget; in another context use its own projects and names:
+
+| Context | Projects | State builder | Mapping | Model test |
+|---|---|---|---|---|
+| Budget | `src/Budget/FinTrack.Budget.*` | `BudgetState` (`BudgetStateLoader`) | `BudgetMongoMapping` | `Histories/BudgetModelTests.cs` |
+| Accounts (from plan 2 step 16) | `src/Accounts/FinTrack.Accounts.*` | `AccountsState` (`AccountsStateLoader`) | `AccountsMongoMapping` | `AccountsModelTests` |
+
+A context reads another context only through its `Contracts` (rule 3); a cross-context read is a query sent through the mediator, never a collection read.
 
 ## How a slice is built (in this order, tests first)
 1. **Domain test, then domain** (`src/Budget/FinTrack.Budget.Domain`):
@@ -61,7 +71,8 @@ In a plan step, the orchestrator runs the full suite, the hand mutations and the
 
 ## Stop and report instead of guessing when
 - A rule would need a stored projection, a mutable loan/plan document, or an update of a journal entry.
-- The change needs another context's Domain/Infrastructure, a kernel or `Shared.Infrastructure` change, or a new package.
+- The change needs another context's Domain/Infrastructure, a kernel or `Shared.Infrastructure` change that the step file does not name, or a new package.
+- A migration would change a document's content, or cannot be proven by replay (2.2).
 - An existing raw-BSON or pinned-JSON assertion would have to change beyond an added optional field.
 
 ## Final reply

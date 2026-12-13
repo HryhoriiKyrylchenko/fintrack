@@ -64,23 +64,23 @@ Rules for every step: <copy and adapt the "Rules for every step" section of stag
 Step 1 of a stage records the approved decisions in ARCHITECTURE (with rows in `docs/DECISIONS.md`), `CLAUDE.md`, `.claude/rules/`, `docs/CONVENTIONS.md` and DESIGN, with no code. The last steps are mutation testing (`docs/plans/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md`.
 
 ## Assigning agents (the cheapest one that can do the step well)
-- Budget write path or replayed state (new entry types, commands, rules, invariants, calculations) → `budget-ledger`.
+- Ledger write path or replayed state (Budget, Accounts, later every journal-backed context: new entry types, commands, rules, invariants, calculations), a ledger's skeleton, moves between ledgers and their migrations → `ledger`.
 - Read-only queries and DTOs over state that already exists, and their functions → `implementer`.
-- Shared kernel, `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), anything across contexts, a new context's skeleton, auth, stored-format changes that need an upcaster → `senior-implementer`.
+- Shared kernel, `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), anything across contexts outside the ledgers, a new context's skeleton that is not a ledger, auth, stored-format changes that need an upcaster → `senior-implementer`.
 - Web → `frontend-implementer`.
 - Mechanical copies of an existing example (DTOs, registration lines, renames) → `scaffolder`.
 - Mutation-testing and test-audit steps, tests added after the fact → `test-writer`.
-- Bugs and failing builds or tests → `debugger`; it stops and reports when the fix touches an invariant or the write path, and the fix goes to `budget-ledger`.
+- Bugs and failing builds or tests → `debugger`; it stops and reports when the fix touches an invariant or the write path, and the fix goes to `ledger`.
 - Docs-only steps (R) → the orchestrator. Every step → `code-reviewer` afterwards.
 - Also: moderate refactors inside one project → `implementer`; "across contexts" means Budget ↔ Investments through `Contracts` and the outbox.
 - If a step fits no agent (for example the first Investments slice before an investments specialist exists), say so in the plan and propose one. Planned: an Investments specialist with the phase 3 plan; nothing for cloud, auth or deployment before phase 6.
-- Models: `budget-ledger`, `implementer`, `frontend-implementer`, `test-writer` and `debugger` run on Sonnet, `scaffolder` on Haiku, `senior-implementer`, `code-reviewer` and you on Opus. The orchestrator runs a complex (C) `budget-ledger` step on Opus, so mark a Budget step C when a mistake in it would be hard for tests and review to catch (a new allocation or ordering calculation, a tie-break), not only when it is long.
+- Models: `ledger`, `implementer`, `frontend-implementer`, `test-writer` and `debugger` run on Sonnet, `scaffolder` on Haiku, `senior-implementer`, `code-reviewer` and you on Opus. The orchestrator runs a complex (C) `ledger` step on Opus, so mark a ledger step C when a mistake in it would be hard for tests and review to catch (a new allocation or ordering calculation, a tie-break), not only when it is long.
 - **code-reviewer** (project) reviews every step; do not add review steps.
 
 ## Step quality
 - Vertical slices: domain → handler → storage → function → UI, tests first; each step leaves `main` building and green and the app usable (stored data from earlier phases stays readable).
 - Name files, classes, error codes and tests. A step must be doable in one focused session; split larger ones.
-- Every new Budget command joins `BudgetModelTests` in its own step.
+- Every new Budget command joins `BudgetModelTests` in its own step, and every new Accounts command `AccountsModelTests`.
 
 ## Final reply
 The plan path, a 3–5 line summary, the step table with agents, and the decisions and open questions the developer must answer before approval. Nothing else.

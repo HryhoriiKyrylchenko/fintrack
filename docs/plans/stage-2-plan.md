@@ -6,7 +6,9 @@ Phase 1b is complete and merged (step 20: PR #64, `c685928`): plans with carry-o
 
 Phase 2 extends the Budget (ARCHITECTURE 8). The owner compares the app with a spreadsheet every month, so the plan delivers **reconciliation** and the **monthly report** first. Every step keeps the stored format readable: new fields are optional (`MapOptional`), new entry types and collections are additions, and nothing stored by 1a or 1b changes.
 
-Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. No new package. A step's status in the Steps table becomes `done` when its pull request is merged.
+Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. Revised and approved 13 Dec 2026 with C21 to C27 (the Accounts context; C26 decided: phase 5a). No new package. A step's status in the Steps table becomes `done` when its pull request is merged.
+
+**Revision of 13 Dec 2026 (approved 13 Dec 2026).** After stage 2a, Accounts become their own context before stage 2b continues (C21 to C27). Budget stays the allocation ledger (what money is for). Accounts becomes the money ledger (where money is): accounts and balances now, account transactions later. New steps 15 to 22 are inserted, and the former steps 15 to 25 become 23 to 33. Notes written in steps 1 to 14 use the old numbers.
 
 ## Phase 2 scope
 
@@ -20,6 +22,11 @@ Status: approved 6 Dec 2026 by the developer, with every decision as written (C1
   - bulk pause and bulk resume;
   - proportional repayment of a bucket's open loans;
   - the `run-local.ps1` build race.
+- **In, Accounts context (before 2b, C21 to C27):**
+  - the Accounts context with its own collections; Budget reads balances through `Accounts.Contracts`;
+  - the one-time migration out of Budget, proven by replay;
+  - each account's balance history on the Accounts tab;
+  - home accounts, account purpose, and reconciliation by groups of linked accounts.
 - **In, stage 2b (charts, goals, automatic allocation):**
   - net worth over time, bucket history, plan versus actual and allocation share, each as a chart with a table and CSV;
   - category colours;
@@ -31,13 +38,14 @@ Status: approved 6 Dec 2026 by the developer, with every decision as written (C1
 - **Not in phase 2:**
   - stored projections and period snapshots (C9; rule 6: the step-19 figures need neither);
   - per-bucket `RemainderPolicy` (C14);
-  - per-account entries (C3);
+  - an account on Budget entries, and amounts per bucket and account (C3, C25);
+  - the money ledger: account transactions, own-account transfers, categories (C21; phase 5a, C26);
   - negative account balances (C2);
   - the full JSON export (C17).
 - **Later (unchanged):** loan interest, cross-currency loans, reversing a whole group in one action, notifications.
 - **Other phases:** Investments (accounts that hold assets, market value, portfolio charts), Integrations (imported balances as drafts), Cloud, and any AI or LLM code.
 
-## Decisions (C1 to C20)
+## Decisions (C1 to C27)
 
 Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions.md) (with the contradictions found and the package check). Summary:
 
@@ -61,6 +69,13 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 - **C18.** [CSV format.](stage-2/decisions.md#c18)
 - **C19.** [Database-side journal paging and a type filter.](stage-2/decisions.md#c19)
 - **C20.** [No new package.](stage-2/decisions.md#c20)
+- **C21.** [Two linked ledgers: Budget says what money is for, Accounts says where it is. (changes the spec)](stage-2/decisions.md#c21)
+- **C22.** [An Accounts context now, before stage 2b. (changes the spec)](stage-2/decisions.md#c22)
+- **C23.** [A one-time migration out of Budget: a recorded exception to rule 5. (changes the spec)](stage-2/decisions.md#c23)
+- **C24.** [Home accounts, groups of linked accounts, and an account purpose. (changes the spec)](stage-2/decisions.md#c24)
+- **C25.** [Exact amounts per bucket and account: derived later, in three stages. (changes the spec)](stage-2/decisions.md#c25)
+- **C26.** [When the money ledger comes: phase 5a, after Investments.](stage-2/decisions.md#c26)
+- **C27.** [Extension points recorded, not built.](stage-2/decisions.md#c27)
 
 ## Assumptions
 
@@ -71,15 +86,22 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 - `Budget.Domain` stays pure; every new figure is a function of buckets, accounts, journal and today.
 - Every new write is an `ILedgerCommand` (`JournalWriter` for entries, the ledger version for documents), answers 204 and joins `BudgetModelTests`.
 - Every new error code gets a resource text and a `KnownCodes` entry in its step; parameters are dates, months, IDs, never amounts.
+- Accounts follows Budget's patterns (ledger `accounts`, state builder, loader, `AccountsModelTests`). The contexts read each other only through contracts (C22).
+- Only the developer runs the migration on `fintrack`, after a backup (C23).
 
 ## API surface (target)
 
 | Function | Route | Notes |
 |---|---|---|
-| `CreateAccount`, `RenameAccount`, `ArchiveAccount`, `UnarchiveAccount` | `POST /v1/accounts`, `POST /v1/accounts/{id}/rename`, `/archive`, `/unarchive` | `id`, `name`, `currency`, `kind`; as buckets |
-| `GetAccounts` | `GET /v1/accounts?includeArchived=` | each with its latest balance and date |
+| `CreateAccount`, `RenameAccount`, `ArchiveAccount`, `UnarchiveAccount` | `POST /v1/accounts`, `POST /v1/accounts/{id}/rename`, `/archive`, `/unarchive` | `id`, `name`, `currency`, `kind`; as buckets; `purpose?` (step 20). Every account route is served by Accounts from step 17, unchanged (C22) |
+| `GetAccounts` | `GET /v1/accounts?includeArchived=` | each with its latest balance and date; `purpose` (step 20) |
 | `RecordAccountBalances` | `POST /v1/accounts/balances` | `groupId?`, `occurredOn`, `lines [{ id, accountId, balance }]`, note |
-| `GetReconciliation` | `GET /v1/reconciliation?asOf=` | per currency: buckets total, accounts, difference or reason, proposed adjustment (C4) |
+| `ReverseBalanceObservation` (step 17) | `POST /v1/accounts/balances/reversals` | the body of `POST /v1/journal/reversals` (C22) |
+| `GetAccountBalanceHistory` (step 17) | `GET /v1/accounts/{id}/balances` | observations newest first, each with its reversal (C22) |
+| `GetAccountBalancesOn` (step 16) | none: a contract query | every account with its balance on `asOf`; sent by Budget's reconciliation (C22) |
+| `SetAccountPurpose` (step 20) | `POST /v1/accounts/{id}/purpose` | `Savings` or `Spending` (C24) |
+| `SetBucketHomeAccounts` (step 20) | `POST /v1/buckets/{id}/home-accounts` | `accountIds` (empty clears); `BucketDto.homeAccountIds` (C24) |
+| `GetReconciliation` | `GET /v1/reconciliation?asOf=` | per currency: buckets total, accounts, difference or reason, proposed adjustment (C4); from step 21 `unbudgeted` and `groups` (C24) |
 | `GetMonthlyReport` | `GET /v1/reports/monthly?month=` | C7 |
 | `GetNetWorthHistory` | `GET /v1/reports/net-worth?from=&to=` | month-end points per currency and converted (C5, C6) |
 | `GetBucketHistory` | `GET /v1/reports/buckets/{id}/history?from=&to=` | month-end balance and the month's movements |
@@ -89,10 +111,10 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 | `SetBucketPriority`, `SetBucketGoal` | `POST /v1/buckets/{id}/priority`, `POST /v1/buckets/{id}/goal` | C14, C16 |
 | `PreviewAllocation` (changed) | as in 1b | line kind `LoansOfBucket`: a fifth target `loansOfBucketId`, answered with a `loans` list (C13, step 12); `mode` (`Manual` default, `Automatic`) and the `ask` item (C15) |
 | `SaveOwnerSettings` (changed) | `PUT /v1/settings` | optional `remainderPolicy`, default `Ask` |
-| `GetJournal` (changed) | as in 1a | optional `types`; database-side paging (C19) |
+| `GetJournal` (changed) | as in 1a | optional `types`; database-side paging (C19); no `BalanceObserved` from step 17 (C22) |
 | `GetBudgetOverview`, `GetBuckets`, `GetPlan` (changed) | as before | `priority`, `goal` (`targetMonth`, `requiredMonthly`, `forecastMonth`); `PlanVersionDto.supersededInSameMonth` |
 
-Every addition to V1 is additive: new properties go last, with a default or as `required` init properties (B18, step 13 convention). New enum members: `JournalEntryType.BalanceObserved` (a line kind is the target it sets, so `LoansOfBucket` is a new target, not an enum member; step 12).
+Every addition to V1 is additive: new properties go last, with a default or as `required` init properties (B18, step 13 convention). New enum members: `JournalEntryType.BalanceObserved` (a line kind is the target it sets, so `LoansOfBucket` is a new target, not an enum member; step 12). New enums: `AccountPurpose` (step 20). From step 17, Budget's V1 keeps `JournalEntryType.BalanceObserved` and `JournalEntryDto.AccountId` but never returns them (2.6: a removal is a `V2`; C22). The Accounts DTOs move to `FinTrack.Accounts.Contracts.V1` with identical JSON.
 
 New error codes (each with a resource text):
 
@@ -109,6 +131,9 @@ New error codes (each with a resource text):
 | `report.month_in_future` | 422 | |
 | `goal.limit_required` | 422 | |
 | `goal.month_past` | 422 | |
+| `bucket.home_accounts_not_allowed` | 422 | (step 20: an investment bucket, C24) |
+
+From step 17 the `account.*` codes belong to `AccountsErrorCodes`, with the same strings; the reused codes are listed in C22 and C24.
 
 Reused: `plan.past_period_changed`, `plan.pause_overlaps`, `plan.not_found`, `plan.ended`, `plan.pause_not_found`, `plan.months_invalid` and `bucket.archived`, each with a `planId` parameter when one line of a bulk pause command causes it (step 10); `fx.rate_unavailable`, `bucket.insufficient_funds`, `entry.*`, `validation.failed`.
 
@@ -118,8 +143,8 @@ Reused: `plan.past_period_changed`, `plan.pause_overlaps`, `plan.not_found`, `pl
 - Show the step's plan in a few lines, with a recommendation wherever there is a trade-off, then do it. Wait for the developer only when a decision changes stored data, a contract's meaning or a visible design rule, or adds a package.
 - Tests first: domain test, domain code, handler, function, UI.
   - Property tests for every new invariant or calculation.
-  - A new Budget command joins `BudgetModelTests` and its coverage check (accepted and rejected somewhere).
-  - A new entry type gets its stable name in `BudgetMongoMapping.JournalEntryTypes`, a case in `BudgetState.Apply`, `JournalEntryDependencies`, `ReverseEntry`'s list and the journal mapping and filter, and a raw-BSON test.
+  - A new Budget command joins `BudgetModelTests` and its coverage check (accepted and rejected somewhere). A new Accounts command joins `AccountsModelTests` in the same way (from step 16).
+  - A new entry type gets its stable name in `BudgetMongoMapping.JournalEntryTypes`, a case in `BudgetState.Apply`, `JournalEntryDependencies`, `ReverseEntry`'s list and the journal mapping and filter, and a raw-BSON test. In Accounts, the counterparts are `AccountsMongoMapping` and `AccountsState`.
   - Every new stored shape gets a raw-BSON test, and a test that 1a and 1b documents still read unchanged.
   - Web logic in plain classes with tests in `FinTrack.Web.Tests`.
 - Then 3 to 5 hand mutations, each compiling and each caught; report equivalent mutants honestly. Afterwards `dotnet build --no-incremental`.
@@ -154,22 +179,34 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 12 | [Proportional repayment, back end](stage-2/12-proportional-repayment.md) | M | `budget-ledger` | 1 | done |
 | 13 | [Web: proportional repayment](stage-2/13-proportional-repayment-web.md) | R | `frontend-implementer` | 12 | done |
 | 14 | [Stage 2a verification and docs](stage-2/14-stage-2a-verification.md) | R | orchestrator | 2 to 13 | done |
+| | **Accounts context (before stage 2b; C21 to C27)** | | | | |
+| 15 | [Record the Accounts decisions](stage-2/15-record-accounts-decisions.md) | R | orchestrator | approval | done |
+| 16 | [The Accounts context, built beside Budget](stage-2/16-accounts-context.md) | C | `ledger` (opus) | 15 | todo |
+| 17 | [Switch to the Accounts context; Budget without accounts](stage-2/17-accounts-switch.md) | C | `ledger` (opus) | 16 | todo |
+| 18 | [Migration of accounts and balances out of Budget](stage-2/18-accounts-migration.md) | C | `ledger` (opus); the run on `fintrack` by the developer | 17 | todo |
+| 19 | [Web: an account's balance history; the Journal without balances](stage-2/19-accounts-history-web.md) | M | `frontend-implementer` | 17 | todo |
+| 20 | [Home accounts and account purpose, back end](stage-2/20-home-accounts.md) | M | `ledger` | 18 | todo |
+| 21 | [Reconciliation by groups of linked accounts](stage-2/21-group-reconciliation.md) | C | `implementer` | 20 | todo |
+| 22 | [Web: home accounts, purpose and group reconciliation](stage-2/22-group-reconciliation-web.md) | C | `frontend-implementer` | 19, 21 | todo |
 | | **Stage 2b: charts, goals, automatic allocation** | | | | |
-| 15 | [Report queries over time](stage-2/15-report-queries.md) | M | `implementer` | 14 | todo |
-| 16 | [Web: charts and category colours](stage-2/16-charts-web.md) | C | `frontend-implementer` | 15 | todo |
-| 17 | [Goals with a date, back end](stage-2/17-goals.md) | M | `budget-ledger` | 14 | todo |
-| 18 | [Web: goals](stage-2/18-goals-web.md) | M | `frontend-implementer` | 17 | todo |
-| 19 | [`Priority` and `RemainderPolicy`, back end](stage-2/19-priority-remainder-policy.md) | M | `budget-ledger` | 14 | todo |
-| 20 | [Automatic and semi-automatic allocation, back end](stage-2/20-automatic-allocation.md) | C | `budget-ledger` | 12, 19 | todo |
-| 21 | [Web: priorities and automatic allocation](stage-2/21-automatic-allocation-web.md) | C | `frontend-implementer` | 20 | todo |
-| 22 | [Database-side journal paging and a type filter](stage-2/22-journal-paging.md) | M | `senior-implementer` | 14 | todo |
-| 23 | [Small Web items](stage-2/23-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 22 | todo |
-| 24 | [Mutation testing and replay timing](stage-2/24-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 23 | todo |
-| 25 | [Phase 2 verification and docs sync](stage-2/25-phase-2-verification.md) | R | orchestrator | all | todo |
+| 23 | [Report queries over time](stage-2/23-report-queries.md) | M | `implementer` | 22 | todo |
+| 24 | [Web: charts and category colours](stage-2/24-charts-web.md) | C | `frontend-implementer` | 23 | todo |
+| 25 | [Goals with a date, back end](stage-2/25-goals.md) | M | `ledger` | 22 | todo |
+| 26 | [Web: goals](stage-2/26-goals-web.md) | M | `frontend-implementer` | 25 | todo |
+| 27 | [`Priority` and `RemainderPolicy`, back end](stage-2/27-priority-remainder-policy.md) | M | `ledger` | 22 | todo |
+| 28 | [Automatic and semi-automatic allocation, back end](stage-2/28-automatic-allocation.md) | C | `ledger` | 12, 27 | todo |
+| 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | todo |
+| 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | todo |
+| 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | todo |
+| 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31 | todo |
+| 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | R | orchestrator | all | todo |
 
 ## Phase 2 is complete when...
 
 - [ ] Accounts can be created, archived only when empty, and their balances recorded and reversed; reconciliation per currency gives the difference or why it is missing, and an adjustment resolves it after a summary (C2 to C4).
+- [ ] Accounts live in their own context (`accounts_*`). Budget holds no account and no observation, and reads balances only through `Accounts.Contracts`. Each account's balance history is on the Accounts tab (C22).
+- [ ] The migration moved a 2a database once: the replay proof is equal, a second run writes nothing, and the developer's run on `fintrack` is recorded (C23).
+- [ ] Home accounts group buckets and accounts. Reconciliation compares each group and the rest, and shows a spending account's surplus as unbudgeted. Without home accounts and spending accounts the figures equal step 4's (C24).
 - [ ] The monthly report shows income (deposits only), opening balances, spends, transfers, adjustments apart, loans opened and repaid, plan shortfalls carried over and the change in net worth, per currency and converted with rate dates; CSV export works (C7, C18).
 - [ ] Historical rates are fetched once per range, stored by date and never invented: a missing one is a gap with its reason (C5).
 - [ ] Bulk pause and resume write one group, all or nothing; invariant 6 holds (C12).
@@ -178,7 +215,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 - [ ] Goals show the required monthly amount and a forecast, never stored (C16).
 - [ ] Automatic and semi-automatic allocation propose by priority, ask on a tie, and write only what is confirmed; invariant 9 (C14, C15).
 - [ ] The Journal pages in the database with a type filter (C19).
-- [ ] The model test covers every new command; every new stored shape has a raw-BSON test; 1a and 1b documents read unchanged.
+- [ ] `BudgetModelTests` and `AccountsModelTests` cover every new command; every new stored shape has a raw-BSON test; 1a, 1b and (migrated) 2a documents read unchanged.
 - [ ] Mutation testing and timing recorded; no projection unless the timing requires it.
 - [ ] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0).
 - [ ] ARCHITECTURE, CLAUDE.md, CONVENTIONS, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built.
@@ -189,10 +226,12 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
   - loan interest, cross-currency loans, reversing a whole group in one action, notifications;
   - a "closed month" (C9);
   - per-bucket `RemainderPolicy` (C14);
-  - an `accountId` on entries (C3);
-  - negative account balances.
-- **Phase 3:** asset-holding accounts and their kinds, investment buckets in reconciliation, the dashed net-invested line.
-- **Phase 5:** imported balances as drafts of `BalanceObserved`.
+  - an optional `accountId` on Budget entries without a transaction, and the opening placement (C25 stage 3);
+  - negative account balances;
+  - the extension points of C27: external account ID, a balance recorded only when it changes, auto-confirm of imported balances.
+- **Phase 3:** asset-holding accounts and their kinds in the Accounts context, `Location` through `Accounts.Contracts`, home accounts of investment buckets, investment buckets in reconciliation, the dashed net-invested line.
+- **The money ledger** (C21, C25 stage 2; phase 5a, after Investments, C26): account transactions by hand, own-account transfers naming a bucket, spending categories, the transaction-to-draft link.
+- **Phase 5:** imported balances as drafts of `BalanceObserved` (Accounts); bank import (C21).
 - **Phase 6:** the full JSON export with account deletion; whether one owner's data can be restored alone (a per-owner import), to be decided with it (step 2).
 - **When measured:** stored projections and period snapshots (rule 6).
 

@@ -40,13 +40,16 @@ FinTrack (internal working name) is a personal finance tracker: budget planning 
 
 1. **Serverless only.** One Function App (`FinTrack.Api`), many small functions. No long-running host or background service.
 2. **A function is thin:** parse input → `mediator.Send` → map `Result` to a response. No business logic in `FinTrack.Api`.
-3. **Context isolation:** a context may reference another context's `Contracts` only. No shared collections, no cross-context queries.
+3. **Context isolation:** a context may reference another context's `Contracts` only. No shared collections and no database queries across contexts. Another context's data is read only through the queries in its `Contracts` (ARCHITECTURE 2.6).
 4. **Dependencies point inward:** Domain has no reference to infrastructure, MongoDB, Functions or the mediator. **The database engine stays replaceable** (ARCHITECTURE 2.2): MongoDB types, BSON, query syntax and MongoDB-only features stay in the Infrastructure projects, behind `ILedger` or a store interface whose guarantees its contract states. A move to another engine is a one-time migration proven by replay, never a runtime switch.
-5. **The journal is append-only.** Never update or delete an entry; corrections are reversal entries.
+5. **The journal is append-only.** Never update or delete an entry; corrections are reversal entries. The only exception is a recorded one-time migration proven by replay (ARCHITECTURE 2.2, plan 2 C23), and it is never a feature of the app.
 6. **State is derived by replaying the journal** through one state builder per context. No stored projections or caches until measurements require them.
 7. **One transaction per command** through `ILedger`: journal entries + changed mutable documents of that context + `LedgerHead.Version` increase (checked for the expected value) + outbox events (+ the handled-event record). Read the version before loading the journal and again after the documents (`BudgetStateLoader`); a changed version means read again. Conflict → reload and retry, so a handler has no side effects before its commit.
 8. **Cross-context communication** through the transactional outbox with idempotent handlers. No queue until the app is split.
-9. **Every document has** `Id` (UUIDv7; client-generated for what a user creates, server-generated for system documents such as `LedgerHead` or `Unallocated`), `OwnerId`, `SchemaVersion`. Mutable ones also `Version`, `CreatedAt`, `UpdatedAt`; append-only ones `RecordedAt`. **Every query and write is filtered by `OwnerId`.** Exceptions: the outbox sweep (all owners, each handled under its own `OwnerId`) and reference data in `ref_` collections (no `OwnerId`, never owner data).
+9. **Every document has** `Id` (UUIDv7; client-generated for what a user creates, server-generated for system documents such as `LedgerHead` or `Unallocated`), `OwnerId`, `SchemaVersion`. Mutable ones also `Version`, `CreatedAt`, `UpdatedAt`; append-only ones `RecordedAt`. **Every query and write is filtered by `OwnerId`.** There are three exceptions:
+   - the outbox sweep (all owners, each handled under its own `OwnerId`);
+   - reference data in `ref_` collections (no `OwnerId`, never owner data);
+   - a recorded one-time migration in the `Tool` role (plan 2 C23). It lists owners across all owners, then works on each owner under that owner's ID.
 10. **Money** is always `Money` (`decimal` + currency). Never `double` or `float`. Never add different currencies without an explicit conversion.
 11. **Time** comes from `IClock` (UTC, whole milliseconds). No `DateTime.Now`/`UtcNow` in Domain or Application. Entries carry `OccurredOn` and `RecordedAt`.
 12. **Business rule failures return `Result.Fail`**; exceptions are for bugs and infrastructure faults.
@@ -77,11 +80,11 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 - Prefer clarity over cleverness: this is financial code and must be easy to audit.
 - Before saying a task is done: build, run the tests, and state what was verified and what was not (skill `finish-step`).
 
-**Current phase: 2 (Budget extensions).** Plan index: `docs/plans/stage-2-plan.md` (approved 6 Dec 2026; decisions C1 to C20 in `docs/plans/stage-2/decisions.md`; steps in `docs/plans/stage-2/`, branches `stage-2/NN-short-name`). Stage 2a is steps 1 to 14 (complete), 2b steps 15 to 25. Snapshots and stored projections only when measured replay requires them (C9). Stage 0, 1a (D1–D17) and 1b (B1–B23) are complete and recorded in their plans. Using the app: `docs/GETTING-STARTED.md`.
+**Current phase: 2 (Budget extensions).** Plan index: `docs/plans/stage-2-plan.md` (approved 6 Dec 2026; decisions C1 to C27 in `docs/plans/stage-2/decisions.md`; steps in `docs/plans/stage-2/`, branches `stage-2/NN-short-name`). Stage 2a is steps 1 to 14 (complete). The Accounts context comes next, in steps 15 to 22 (C21 to C27): two linked ledgers, where Budget says what money is for and Accounts says where it is. Stage 2b is steps 23 to 33. Snapshots and stored projections only when measured replay requires them (C9). Stage 0, 1a (D1–D17) and 1b (B1–B23) are complete and recorded in their plans. Using the app: `docs/GETTING-STARTED.md`.
 
 ## Agents
 
-Project agents in `.claude/agents/` (`budget-ledger`, `frontend-implementer`, `code-reviewer`, `planner`) replace global agents of the same name. The global `implementer`, `senior-implementer`, `scaffolder`, `test-writer` and `debugger` are used as they are. Which agent and model a step uses, and the review rounds, are in the skill `run-plan-step`. Bugs → `debugger`; when its fix touches an invariant or the write path, the fix goes to `budget-ledger`.
+Project agents in `.claude/agents/` (`ledger`, `frontend-implementer`, `code-reviewer`, `planner`) replace global agents of the same name. The global `implementer`, `senior-implementer`, `scaffolder`, `test-writer` and `debugger` are used as they are. Which agent and model a step uses, and the review rounds, are in the skill `run-plan-step`. Bugs → `debugger`; when its fix touches an invariant or the write path, the fix goes to `ledger`.
 
 ## Commands
 

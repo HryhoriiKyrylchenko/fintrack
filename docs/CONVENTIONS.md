@@ -4,7 +4,7 @@ The rules for each area of the code are in `.claude/rules/`, and Claude Code loa
 
 | File | Covers |
 |---|---|
-| `.claude/rules/backend.md` | `src/Shared`, `src/Budget`, `src/Api`: commands, storage, FX, the write path, contracts, JSON, errors |
+| `.claude/rules/backend.md` | `src/Shared`, `src/Budget`, `src/Accounts`, `src/Tools`, `src/Api`: commands, storage, FX, the write path, contracts, JSON, errors |
 | `.claude/rules/web.md` | `src/Web`, `tests/FinTrack.Web.Tests` |
 | `.claude/rules/tests.md` | `tests/`: names, helpers, fixtures, guard tests, pitfalls |
 
@@ -66,8 +66,11 @@ Only what the folder tree does not show:
 - `src/Shared/FinTrack.Shared.Infrastructure`: the MongoDB adapter, the outbox dispatcher and the mediator pipeline behaviours.
 - Each context has four projects: `Domain`, `Application`, `Infrastructure`, `Contracts`.
   - `Contracts` holds the read queries as mediator messages, their DTOs (V1) and the HTTP request bodies. Its packages are Mediator.Abstractions and FluentResults.
+  - Budget: `src/Budget/FinTrack.Budget.*`. Accounts (from plan 2 step 16, ARCHITECTURE 14): `src/Accounts/FinTrack.Accounts.Domain`, `.Application`, `.Contracts`, `.Infrastructure`, with the same rules; each context's Application references only the other's Contracts.
   - Investments is created in phase 3 and Integrations in phase 5, never earlier.
+- `src/Tools/` (from plan 2 step 18): console tools in the guard role `Tool` (ARCHITECTURE 2.2, plan 2 C23). They may reference `MongoDB.Driver`, `FinTrack.Shared.Infrastructure` and each context's Infrastructure; no project references them. `src/Tools/FinTrack.Tools.Migrate` holds the one-time migration `accounts-from-budget`, kept until phase 6.
 - `src/Api/FinTrack.Api`: the Azure Functions app, with folders per context. `src/Web/FinTrack.Web`: Blazor WASM.
+- Test projects per context mirror Budget's: `tests/FinTrack.Accounts.Domain.Tests`, `tests/FinTrack.Accounts.Application.Tests` (with `AccountsModelTests`) and `tests/FinTrack.Accounts.Infrastructure.IntegrationTests` (from plan 2 step 16); the Accounts Api tests are in `tests/FinTrack.Api.IntegrationTests`, folder `Accounts/` (from step 17). The migration tool's tests are in `tests/FinTrack.Tools.IntegrationTests` (from step 18).
 - `tests/Common/`: test helpers linked into the test projects. It is not a project.
 - The integration test projects run against a real MongoDB. `FinTrack.Web.Tests` holds plain unit tests of the Web app's non-UI code, with no UI test library.
 - `scripts/`: PowerShell 7 scripts. `scripts/dev` holds the screenshot helper (Node).
