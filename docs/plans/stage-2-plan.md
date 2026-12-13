@@ -152,7 +152,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 10 | [Slice: bulk pause and resume, back end](stage-2/10-bulk-pause.md) | M | `budget-ledger` | 1 | done |
 | 11 | [Web: bulk pause and resume](stage-2/11-bulk-pause-web.md) | M | `frontend-implementer` | 10 | done |
 | 12 | [Proportional repayment, back end](stage-2/12-proportional-repayment.md) | M | `budget-ledger` | 1 | done |
-| 13 | [Web: proportional repayment](stage-2/13-proportional-repayment-web.md) | R | `frontend-implementer` | 12 | todo |
+| 13 | [Web: proportional repayment](stage-2/13-proportional-repayment-web.md) | R | `frontend-implementer` | 12 | done |
 | 14 | [Stage 2a verification and docs](stage-2/14-stage-2a-verification.md) | R | orchestrator | 2 to 13 | todo |
 | | **Stage 2b: charts, goals, automatic allocation** | | | | |
 | 15 | [Report queries over time](stage-2/15-report-queries.md) | M | `implementer` | 14 | todo |

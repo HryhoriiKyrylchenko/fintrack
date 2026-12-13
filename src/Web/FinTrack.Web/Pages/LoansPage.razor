@@ -47,6 +47,17 @@ else if (rows.Count == 0)
 }
 else
 {
+    @if (repayAll.Count > 0)
+    {
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-4">
+            @foreach (var action in repayAll)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Payments" Href="@action.Href"
+                           aria-label="@action.NamedText(L, CultureInfo.CurrentCulture)" Class="fintrack-touch-target">@action.Text(L)</MudButton>
+            }
+        </MudStack>
+    }
+
     <MudHidden Breakpoint="Breakpoint.SmAndDown">
         <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
             <thead>
@@ -152,6 +163,7 @@ else
     private static readonly DialogOptions Options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
 
     private IReadOnlyList<LoanRow>? rows;
+    private IReadOnlyList<RepayAllAction> repayAll = [];
     private IReadOnlyDictionary<Guid, BucketDto> buckets = new Dictionary<Guid, BucketDto>();
     private ErrorInfo? loadError;
     private bool showClosed;
@@ -180,6 +192,7 @@ else
 
         buckets = allBuckets.ToDictionary(bucket => bucket.Id);
         rows = LoanRow.Order(loanList, buckets);
+        repayAll = RepayAllAction.For(rows, buckets);
     }
 
     private Task ShowClosedChangedAsync(bool value)

@@ -4,7 +4,7 @@
 <span class="fintrack-icon-text-list">
     @if (Row.CappedBy is { } cap)
     {
-        <AllocationCapLabel Cap="cap" />
+        <AllocationCapLabel Cap="cap" Target="Row.Target" />
     }
     @if (Row.IsNotSent)
     {

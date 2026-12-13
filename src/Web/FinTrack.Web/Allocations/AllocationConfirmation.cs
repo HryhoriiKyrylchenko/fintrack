@@ -3,6 +3,7 @@ using FinTrack.Budget.Contracts.V1.Allocations;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Buckets;
 using FinTrack.Web.Entries;
 using FinTrack.Web.Formatting;
 using FinTrack.Web.Resources;
@@ -15,7 +16,8 @@ namespace FinTrack.Web.Allocations;
 /// <param name="Target">What it pays.</param>
 /// <param name="Amount">What is sent, in the payment's currency.</param>
 /// <param name="IsRemainder">Whether this is the line that carries the remainder.</param>
-public sealed record FinalLine(Guid Id, AllocationTarget Target, Money Amount, bool IsRemainder);
+/// <param name="PartOf">For the share of a line to all loans of a bucket, that line's target; otherwise <c>null</c>.</param>
+public sealed record FinalLine(Guid Id, AllocationTarget Target, Money Amount, bool IsRemainder, AllocationTarget? PartOf = null);
 
 /// <summary>The confirmed raise of a limit that goes with the remainder's line (plan 1b B12): the new limit and its ID, made once per form.</summary>
 /// <param name="Id">The ID of the limit change.</param>
@@ -59,6 +61,36 @@ public sealed class FinalAllocation
     /// <summary>Whether the remainder stays in the source bucket.</summary>
     public bool StaysInSource => Preview.HasRemainder && Choice is { IsLeave: true };
 
+    /// <summary>The code of the Web check of the number of lines to send.</summary>
+    public const string LinesTooManyCode = "input.lines_too_many";
+
+    /// <summary>
+    /// <c>input.lines_too_many</c> with the count and the limit when more than <see cref="PreviewAllocation.MaxLines"/> lines would be sent
+    /// (a line to all loans of a bucket sends one per share); <c>null</c> when it fits. Checked before the final check.
+    /// </summary>
+    public ErrorInfo? TooManyLines => TooManyLinesFor(Lines.Count);
+
+    /// <summary>
+    /// <see cref="TooManyLines"/> for what the preview <paramref name="preview"/> would send with the remainder choice <paramref name="choice"/>
+    /// as it is now (no choice yet: the lines without the remainder's), so a change of choice changes the answer.
+    /// </summary>
+    public static ErrorInfo? TooManyLinesOf(AllocationPreview preview, AllocationRemainderChoice? choice)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        var count = preview.Rows.SelectMany(SentLines).Count() + (preview.HasRemainder && choice?.Target is not null ? 1 : 0);
+        return TooManyLinesFor(count);
+    }
+
+    private static ErrorInfo? TooManyLinesFor(int count) => count > PreviewAllocation.MaxLines
+        ? new ErrorInfo(
+            LinesTooManyCode,
+            new Dictionary<string, string>
+            {
+                ["count"] = count.ToString(CultureInfo.InvariantCulture),
+                ["max"] = PreviewAllocation.MaxLines.ToString(CultureInfo.InvariantCulture),
+            })
+        : null;
+
     /// <summary>Whether nothing would be sent (every line proposed at zero and the remainder left where it is).</summary>
     public bool IsEmpty => Lines.Count == 0;
 
@@ -79,10 +111,8 @@ public sealed class FinalAllocation
             return null;
         }
 
-        var lines = preview.Rows
-            .Where(row => !row.IsNotSent)
-            .Select(row => new FinalLine(row.LineId, row.Target, row.Proposed, false))
-            .ToList();
+        // A line to all loans of a bucket becomes one ordinary loan line per share above zero, in the Api's order; zero shares are left out.
+        var lines = preview.Rows.SelectMany(SentLines).ToList();
 
         var amount = preview.Amount;
         if (preview.HasRemainder)
@@ -98,6 +128,18 @@ public sealed class FinalAllocation
         }
 
         return new FinalAllocation(draft, preview, preview.HasRemainder ? choice : null, lines, amount);
+    }
+
+    private static IEnumerable<FinalLine> SentLines(AllocationPreviewRow row)
+    {
+        if (row.Shares is { } shares)
+        {
+            return shares
+                .Where(share => !share.IsNotSent)
+                .Select(share => new FinalLine(row.ShareIds!.For(share.Loan.Loan.Id), AllocationTarget.ForLoan(share.Loan), share.Proposed, false, row.Target));
+        }
+
+        return row.IsNotSent ? [] : [new FinalLine(row.LineId, row.Target, row.Proposed, false)];
     }
 
     /// <summary>The preview request of exactly what will be sent: the final check asks the Api whether it would be taken as it is.</summary>
@@ -282,7 +324,8 @@ public enum SummaryRowKind
 /// <param name="Kind">How the row reads.</param>
 /// <param name="DueNow">For a prepayment, what the plan asks now.</param>
 /// <param name="RaiseTo">For a line with a raise, the limit it raises to.</param>
-public sealed record AllocationSummaryRow(AllocationTarget Target, Money Amount, SummaryRowKind Kind, Money? DueNow, Money? RaiseTo)
+/// <param name="PartOf">For the share of a line to all loans of a bucket, that line's target.</param>
+public sealed record AllocationSummaryRow(AllocationTarget Target, Money Amount, SummaryRowKind Kind, Money? DueNow, Money? RaiseTo, AllocationTarget? PartOf = null)
 {
     /// <summary>The note under the row: "Not sent", the prepayment and the raise; <c>null</c> when it has none.</summary>
     public IReadOnlyList<string> Notes(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
@@ -294,6 +337,11 @@ public sealed record AllocationSummaryRow(AllocationTarget Target, Money Amount,
         if (Kind == SummaryRowKind.NotSent)
         {
             notes.Add(localizer["Allocation.NotSent"]);
+        }
+
+        if (PartOf is { Lender: { } lender })
+        {
+            notes.Add(localizer["Allocation.Share.PartOf", BucketNames.Display(lender, localizer)]);
         }
 
         if (DueNow is { } due)
@@ -345,12 +393,24 @@ public sealed class AllocationSummary
                 line.Amount,
                 line.IsRemainder ? SummaryRowKind.Remainder : SummaryRowKind.Line,
                 line.IsRemainder && check.Outcome == FinalCheckOutcome.Prepayment ? check.DueNow : null,
-                line.IsRemainder ? raise?.Limit : null))
-            .Concat(final.Preview.Rows
-                .Where(row => row.IsNotSent)
-                .Select(row => new AllocationSummaryRow(row.Target, row.Requested, SummaryRowKind.NotSent, null, null)))
+                line.IsRemainder ? raise?.Limit : null,
+                line.PartOf))
+            .Concat(final.Preview.Rows.SelectMany(NotSentRows))
             .ToList();
 
         return new AllocationSummary(rows, final.Amount, final.StaysInSource ? final.Preview.Remainder : null, final.Draft.Source);
+    }
+
+    // A line proposed at zero is shown as not sent; for a line to all loans of a bucket each share of zero is, as a loan line.
+    private static IEnumerable<AllocationSummaryRow> NotSentRows(AllocationPreviewRow row)
+    {
+        if (row.Shares is { Count: > 0 } shares)
+        {
+            return shares
+                .Where(share => share.IsNotSent)
+                .Select(share => new AllocationSummaryRow(AllocationTarget.ForLoan(share.Loan), share.Proposed, SummaryRowKind.NotSent, null, null, row.Target));
+        }
+
+        return row.IsNotSent ? [new AllocationSummaryRow(row.Target, row.Requested, SummaryRowKind.NotSent, null, null)] : [];
     }
 }

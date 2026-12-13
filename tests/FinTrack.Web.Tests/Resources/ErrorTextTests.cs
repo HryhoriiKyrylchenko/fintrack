@@ -83,6 +83,7 @@ public sealed class ErrorTextTests : IDisposable
         "allocation.sum_mismatch",
         "input.lines_required",
         "input.remainder_required",
+        "input.lines_too_many",
         "allocation.duplicate_line",
         "settings.time_zone_unknown",
         "settings.locale_unknown",
@@ -215,6 +216,15 @@ public sealed class ErrorTextTests : IDisposable
         SharedResource.ErrorText(Localizer, "input.lines_required").ShouldBe("Add at least one line to say where the money goes.");
         SharedResource.ErrorText(Localizer, "input.remainder_required").ShouldBe("Choose where the rest of the payment goes.");
         SharedResource.ErrorText(Localizer, "input.target_required").ShouldBe("Choose one from the list.");
+    }
+
+    [Fact]
+    public void TooManyLinesToSend_NamesTheCountAndTheLimit_AndWithoutParametersStillSaysWhatToDo()
+    {
+        var error = new ErrorInfo("input.lines_too_many", new Dictionary<string, string> { ["count"] = "51", ["max"] = "50" });
+
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldBe("This would send 51 lines, and a payment can have at most 50. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.");
+        SharedResource.ErrorText(Localizer, "input.lines_too_many").ShouldBe("This would send more lines than a payment can have. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.");
     }
 
     [Fact]

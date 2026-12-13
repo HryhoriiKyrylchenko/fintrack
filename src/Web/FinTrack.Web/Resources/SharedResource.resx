@@ -1051,6 +1051,12 @@
   <data name="Loans.RepayNamed" xml:space="preserve">
     <value>Repay the loan {0}</value>
   </data>
+  <data name="Loans.RepayAll" xml:space="preserve">
+    <value>Repay all loans of {0}</value>
+  </data>
+  <data name="Loans.RepayAllNamed" xml:space="preserve">
+    <value>Repay all loans of {0}, {1} still owed</value>
+  </data>
   <data name="Loans.History" xml:space="preserve">
     <value>History</value>
   </data>
@@ -1894,6 +1900,12 @@
   <data name="Error.input.remainder_required" xml:space="preserve">
     <value>Choose where the rest of the payment goes.</value>
   </data>
+  <data name="Error.input.lines_too_many" xml:space="preserve">
+    <value>This would send more lines than a payment can have. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.</value>
+  </data>
+  <data name="Error.input.lines_too_many.WithParams" xml:space="preserve">
+    <value>This would send {count} lines, and a payment can have at most {max}. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.</value>
+  </data>
   <data name="Allocation.PageTitle" xml:space="preserve">
     <value>Allocate a payment · FinTrack</value>
   </data>
@@ -1966,6 +1978,9 @@
   <data name="Allocation.Target.Bucket" xml:space="preserve">
     <value>One-time: {0} ({1})</value>
   </data>
+  <data name="Allocation.Target.LoansOfBucket" xml:space="preserve">
+    <value>All loans of {0} ({1})</value>
+  </data>
   <data name="Allocation.Preview" xml:space="preserve">
     <value>Preview</value>
   </data>
@@ -1990,17 +2005,26 @@
   <data name="Allocation.Column.Why" xml:space="preserve">
     <value>Why</value>
   </data>
+  <data name="Allocation.Column.Outstanding" xml:space="preserve">
+    <value>Still owed</value>
+  </data>
   <data name="Allocation.AsAsked" xml:space="preserve">
     <value>As asked</value>
   </data>
   <data name="Allocation.NotSent" xml:space="preserve">
     <value>Not sent</value>
   </data>
+  <data name="Allocation.Share.PartOf" xml:space="preserve">
+    <value>Part of: all loans of {0}</value>
+  </data>
   <data name="Allocation.Cap.PlanDue" xml:space="preserve">
     <value>Capped at what the plan asks now</value>
   </data>
   <data name="Allocation.Cap.LoanOutstanding" xml:space="preserve">
     <value>Capped at what the loan still owes</value>
+  </data>
+  <data name="Allocation.Cap.LoansOfBucketOutstanding" xml:space="preserve">
+    <value>Capped at what the loans of {0} still owe</value>
   </data>
   <data name="Allocation.Cap.LimitRoom" xml:space="preserve">
     <value>Capped by the bucket's limit</value>

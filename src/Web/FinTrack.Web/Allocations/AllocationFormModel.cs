@@ -46,6 +46,9 @@ public sealed class AllocationLineInput(Guid id)
     /// <summary>The ID the line's entry will have; the same for every submit of its form.</summary>
     public Guid Id { get; } = id;
 
+    /// <summary>The entry IDs of the shares of a line to all loans of a bucket; kept for the life of the line.</summary>
+    public ShareEntryIds ShareIds { get; } = new();
+
     /// <summary>The <see cref="AllocationTarget.Key"/> of the target, or <c>null</c> for none yet.</summary>
     public string? TargetKey { get; set; }
 
@@ -53,11 +56,33 @@ public sealed class AllocationLineInput(Guid id)
     public string? AmountText { get; set; }
 }
 
+/// <summary>
+/// The entry IDs of the shares of one line to all loans of a bucket (plan 2 C13): one version 7 ID per loan, made the first time the
+/// share is sent and kept after that, so a re-confirm after a refusal sends the same IDs and writes once.
+/// </summary>
+public sealed class ShareEntryIds
+{
+    private readonly Dictionary<Guid, Guid> ids = [];
+
+    /// <summary>The entry ID of the share for <paramref name="loanId"/>; made on the first call.</summary>
+    public Guid For(Guid loanId)
+    {
+        if (!ids.TryGetValue(loanId, out var id))
+        {
+            id = Guid.CreateVersion7();
+            ids[loanId] = id;
+        }
+
+        return id;
+    }
+}
+
 /// <summary>One checked line of a <see cref="AllocationDraft"/>.</summary>
 /// <param name="Id">The line's entry ID.</param>
 /// <param name="Target">What it pays.</param>
 /// <param name="Amount">What it asks, in the payment's currency.</param>
-public sealed record AllocationLineDraft(Guid Id, AllocationTarget Target, Money Amount);
+/// <param name="ShareIds">For a line to all loans of a bucket, the line's entry IDs of its shares; otherwise <c>null</c>.</param>
+public sealed record AllocationLineDraft(Guid Id, AllocationTarget Target, Money Amount, ShareEntryIds? ShareIds = null);
 
 /// <summary>A checked allocation, ready to be previewed (plan 1b step 18, B16).</summary>
 /// <param name="GroupId">The ID that groups every entry of the allocation; made once per form.</param>
@@ -87,7 +112,7 @@ internal static class AllocationRequests
     public static PreviewAllocation Preview(Money amount, EntryTarget? source, IReadOnlyList<(AllocationTarget Target, Money Amount)> lines) =>
         new(
             amount,
-            [.. lines.Select(line => new PreviewAllocationLine(line.Amount, line.Target.PlanId, line.Target.LoanId, line.Target.BucketId, line.Target.UnallocatedCurrency))],
+            [.. lines.Select(line => new PreviewAllocationLine(line.Amount, line.Target.PlanId, line.Target.LoanId, line.Target.BucketId, line.Target.UnallocatedCurrency, line.Target.LoansOfBucketId))],
             source?.BucketId,
             source is { IsUnallocated: true } ? source.Currency : null);
 
@@ -308,15 +333,21 @@ public sealed class AllocationFormModel
             var currency = Currency;
             var sourceBucketId = Source?.BucketId;
             var sourceIsUnallocated = Source is { IsUnallocated: true };
+            var offeredLoans = openLoans
+                .Where(loan => loan.Principal.Currency == currency && loan.LenderBucketId != sourceBucketId)
+                .Select(loan => new LoanRow(loan, bucketsById))
+                .ToList();
 
             return
             [
                 .. plans
                     .Where(plan => plan.Amount.Currency == currency && plan.BucketId != sourceBucketId && activeBuckets.Any(bucket => bucket.Id == plan.BucketId))
                     .Select(plan => AllocationTarget.ForPlan(new PlanRow(plan, bucketsById[plan.BucketId]))),
-                .. openLoans
-                    .Where(loan => loan.Principal.Currency == currency && loan.LenderBucketId != sourceBucketId)
-                    .Select(loan => AllocationTarget.ForLoan(new LoanRow(loan, bucketsById))),
+                .. activeBuckets
+                    .Select(bucket => (Lender: bucket, Loans: offeredLoans.Where(loan => loan.Loan.LenderBucketId == bucket.Id).ToList()))
+                    .Where(group => group.Loans.Count > 0)
+                    .Select(group => AllocationTarget.ForLender(group.Lender, group.Loans)),
+                .. offeredLoans.Select(AllocationTarget.ForLoan),
                 .. activeBuckets
                     .Where(bucket => bucket.Currency == currency && bucket.Id != sourceBucketId)
                     .Select(AllocationTarget.ForBucket),
@@ -325,12 +356,12 @@ public sealed class AllocationFormModel
         }
     }
 
-    /// <summary>What <paramref name="line"/> can choose: every target, except those another line has.</summary>
+    /// <summary>What <paramref name="line"/> can choose: every target, except those another line has and those that conflict with them (a lender and its loans).</summary>
     public IReadOnlyList<AllocationTarget> OfferedFor(AllocationLineInput line)
     {
         ArgumentNullException.ThrowIfNull(line);
-        var others = lines.Where(other => !ReferenceEquals(other, line) && other.TargetKey is not null).Select(other => other.TargetKey).ToHashSet(StringComparer.Ordinal);
-        return [.. AllTargets.Where(target => !others.Contains(target.Key))];
+        var others = lines.Where(other => !ReferenceEquals(other, line) && other.TargetKey is not null).Select(other => other.TargetKey!).ToHashSet(StringComparer.Ordinal);
+        return [.. AllTargets.Where(target => !others.Contains(target.Key) && !target.ConflictKeys.Overlaps(others))];
     }
 
     /// <summary>The target <paramref name="line"/> has chosen; <c>null</c> for none or one that is not offered.</summary>
@@ -365,18 +396,25 @@ public sealed class AllocationFormModel
     /// Starts the form from the Repay form's link (plan 1b B4): the source, the amount (an invariant decimal), the loan (the first line asks the
     /// whole amount) and the date. Anything that is not offered or not valid is ignored.
     /// </summary>
-    public void Preselect(string? source, string? amount, string? loan, string? date)
+    public void Preselect(string? source, string? amount, string? loan, string? date, string? lender = null)
     {
         var chosenLoan = openLoans.FirstOrDefault(open => string.Equals(open.Id.ToString("D"), loan, StringComparison.OrdinalIgnoreCase));
+
+        // A lender is taken only when it is active and has an open loan; an unreadable, unknown, archived or loan-less one is ignored.
+        var chosenLender = chosenLoan is not null
+            ? null
+            : activeBuckets.FirstOrDefault(bucket => string.Equals(bucket.Id.ToString("D"), lender, StringComparison.OrdinalIgnoreCase)
+                && openLoans.Any(open => open.LenderBucketId == bucket.Id));
 
         if (source == OutsideKey || (source is not null && Sources.Any(target => target.Key == source)))
         {
             SourceKey = source;
         }
 
-        if (IsOutside && chosenLoan is not null && EntryFormModel.Currencies.Contains(chosenLoan.Principal.Currency))
+        var currencyOfTarget = chosenLoan?.Principal.Currency ?? chosenLender?.Currency;
+        if (IsOutside && currencyOfTarget is { } targetCurrency && EntryFormModel.Currencies.Contains(targetCurrency))
         {
-            OutsideCurrency = chosenLoan.Principal.Currency;
+            OutsideCurrency = targetCurrency;
         }
 
         string? amountText = null;
@@ -391,6 +429,11 @@ public sealed class AllocationFormModel
         if (chosenLoan is not null && AllTargets.FirstOrDefault(target => target.LoanId == chosenLoan.Id) is { } target)
         {
             lines[0].TargetKey = target.Key;
+            lines[0].AmountText = amountText;
+        }
+        else if (chosenLender is not null && AllTargets.FirstOrDefault(target => target.LoansOfBucketId == chosenLender.Id) is { } lenderTarget)
+        {
+            lines[0].TargetKey = lenderTarget.Key;
             lines[0].AmountText = amountText;
         }
 
@@ -415,7 +458,9 @@ public sealed class AllocationFormModel
         ArgumentNullException.ThrowIfNull(draft);
 
         var used = draft.Lines.Select(line => line.Target.Key).ToHashSet(StringComparer.Ordinal);
-        var free = AllTargets.Where(target => !used.Contains(target.Key)).ToList();
+        var free = AllTargets
+            .Where(target => target.Kind != AllocationTargetKind.LoansOfBucket && !used.Contains(target.Key) && !target.ConflictKeys.Overlaps(used))
+            .ToList();
         IEnumerable<AllocationTarget> ordered =
         [
             .. free.Where(target => target.Kind == AllocationTargetKind.Unallocated),
@@ -517,15 +562,20 @@ public sealed class AllocationFormModel
             {
                 errors[AllocationField.LineTarget(index)] = Error(TargetRequired);
             }
-            else if (!seen.Add(target.Key))
+            else
             {
-                errors[AllocationField.LineTarget(index)] = Error(DuplicateLine);
+                // A lender and one of its loans conflict like the same target twice (the Api's allocation.duplicate_line).
+                var conflicts = target.ConflictKeys.Overlaps(seen);
+                if (!seen.Add(target.Key) || conflicts)
+                {
+                    errors[AllocationField.LineTarget(index)] = Error(DuplicateLine);
+                }
             }
 
             var lineAmount = EntryFormModel.Positive(line.AmountText, currency, AllocationField.LineAmount(index), errors, culture);
             if (target is not null && lineAmount is not null)
             {
-                drafts.Add(new AllocationLineDraft(line.Id, target, lineAmount));
+                drafts.Add(new AllocationLineDraft(line.Id, target, lineAmount, target.Kind == AllocationTargetKind.LoansOfBucket ? line.ShareIds : null));
             }
         }
 
