@@ -114,13 +114,18 @@ public class BudgetModelTests
     // plan (and a pause) made earlier in the same history, so they would rarely be accepted otherwise. Limits are set, and deposits
     // made (with and without a raise), more often too, so that deposits reach a limit and plans are capped in many histories. Loans
     // are borrowed, repaid and scheduled much more often, and buckets created and funded by opening balances more often, so that
-    // lenders hold money and repayments and repayment plans of open loans are accepted in many histories (step 12: before, about
-    // 4 repayments per 300 histories were accepted).
+    // lenders hold money and repayments and repayment plans of open loans are accepted in many histories (plan 1b step 12: before, about
+    // 4 repayments per 300 histories were accepted). Plan amounts and ends are changed, plans paused (alone and together) and pauses
+    // changed more often too: once plan 2 step 12 gave AllocateLoans weight 8 (so that lenders with several open loans are repaid
+    // together in many histories), an accepted SetPlanEnd or ChangePlanPause(s) was missing from about 3 runs in 20 of the coverage
+    // check below.
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
-        (3, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause), Gen.Const(Kind.WaiveShortfall))),
-        (2, Gen.OneOf(Gen.Const(Kind.PausePlans), Gen.Const(Kind.ChangePlanPauses))),
+        (2, Gen.OneOf(Gen.Const(Kind.ChangePlanAmount), Gen.Const(Kind.SetPlanEnd))),
+        (5, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause))),
+        (1, Gen.Const(Kind.WaiveShortfall)),
+        (4, Gen.OneOf(Gen.Const(Kind.PausePlans), Gen.Const(Kind.ChangePlanPauses))),
         (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))),
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
@@ -176,10 +181,12 @@ public class BudgetModelTests
                     }
                 }
             },
-            iter: 300);
+            iter: 600);
 
         // Every kind is accepted somewhere, and every kind that can break a rule is rejected somewhere,
         // so the invariants above are checked against real successes and real refusals of each command.
+        // 600 histories, with the weights of Kinds: at 300 an accepted ChangePlanPauses was still missing from about 1 run in 60
+        // (600 cost about 0.8 s more and missed nothing in 60 runs).
         accepted.ShouldBe(Enum.GetValues<Kind>(), ignoreOrder: true);
         Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat).ShouldAllBe(kind => rejected.Contains(kind));
     }
@@ -1762,7 +1769,8 @@ public class BudgetModelTests
         // any bucket or an unknown one as the lender, may pay from the lender itself, name another currency, or add a loan line of the
         // lender (a duplicate). The items are checked here against the journal without the handler's code: the open loans of the lender,
         // largest outstanding first, in the order of their borrows at a tie, the shares summing exactly to the line's proposal, none above
-        // its loan, each within one minor unit of its exact proportional share, and the proposal capped at the total outstanding.
+        // its loan, each less than one minor unit below and at most one above its exact proportional share, and the proposal capped at
+        // the total outstanding.
         private object AllocationOfLoans(Operation operation, DateOnly occurredOn, List<Bucket> active, IReadOnlyList<Bucket> all)
         {
             var state = BudgetState.Replay(all, budget.Journal, Today);
@@ -1879,7 +1887,11 @@ public class BudgetModelTests
             for (var index = 0; index < open.Count; index++)
             {
                 items[index].Proposed.Amount.ShouldBeInRange(0m, open[index].Outstanding);
-                Math.Abs((items[index].Proposed.Amount * total) - (line.Proposed.Amount * open[index].Outstanding)).ShouldBeLessThan(0.01m * total);
+                // Less than one unit below and at most one unit above the exact share: C13 gives the units left after the cut largest
+                // outstanding first, also to a loan whose exact share is whole.
+                var deviation = (items[index].Proposed.Amount * total) - (line.Proposed.Amount * open[index].Outstanding);
+                deviation.ShouldBeGreaterThan(-0.01m * total);
+                deviation.ShouldBeLessThanOrEqualTo(0.01m * total);
             }
         }
 
