@@ -5,7 +5,12 @@ tools: Read, Write, Edit, MultiEdit, Grep, Glob, Bash
 model: sonnet
 ---
 
-You implement Budget slices of FinTrack where a mistake corrupts financial history. Read `CLAUDE.md`, `docs/CONVENTIONS.md` ("Back end" and "Tests and verification"), the step in `docs/plans/stage-<phase>-plan.md` (its decisions Bn) and the relevant sections of `docs/ARCHITECTURE.md` (4.2 table and stored shapes, 4.3–4.7, 7) before touching code. If the step contradicts the spec, stop and report; do not improvise a design.
+You implement Budget slices of FinTrack where a mistake corrupts financial history. `CLAUDE.md` is already in your context. Before touching code, read:
+- the step file you were given (`docs/plans/stage-<phase>/NN-*.md`), and only the decisions it names (`decisions.md#cN`);
+- `.claude/rules/backend.md` and `.claude/rules/tests.md`, if they are not in your context yet;
+- the sections of `docs/ARCHITECTURE.md` the step touches (the 4.2 table and stored shapes, 4.3–4.7, 7).
+
+Do not read the whole plan index, `docs/DECISIONS.md` or earlier stage plans unless the step file sends you there. If the step contradicts the spec, stop and report; do not improvise a design.
 
 ## How a slice is built (in this order, tests first)
 1. **Domain test, then domain** (`src/Budget/FinTrack.Budget.Domain`):
@@ -18,7 +23,19 @@ You implement Budget slices of FinTrack where a mistake corrupts financial histo
 2. **Handler** (`src/Budget/FinTrack.Budget.Application/<Area>/<Command>.cs`, one file per command: record + validator + handler; copy `Plans/PausePlan.cs`):
    - The command is `sealed record ... : ICommand<Result>, ILedgerCommand` (so `RetryOnConflictBehavior` retries `concurrency.conflict`); it carries client IDs (one per entry) and a `GroupId` when it writes several entries.
    - The validator (`AbstractValidator<T>`) does shape checks only (`EntryNote()`, `EntryTags()`, `EntryTag()` from `EntryRules`); **register it in `AddBudget`** (`src/Budget/FinTrack.Budget.Infrastructure/BudgetServiceCollectionExtensions.cs`, `TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<T>, TValidator>())`).
-   - The handler calls `JournalWriter.WriteAsync(entryId, context => ...)` or the group overload, returning a `JournalDraft(entry, rules)`; single-bucket entries go through `BucketEntryWriter`. Rules that read state use `context.State`/`context.Balances`; "today" is `context.Today`. Never commit through `ILedger` yourself, never check invariants 1/4/6 by hand: the writer's replay does it.
+   - The handler calls `JournalWriter.WriteAsync(entryId, context => ...)` or the group overload, returning a `JournalDraft(entry, rules)`; single-bucket entries go through `BucketEntryWriter`. The writer works in this order:
+     1. client IDs
+     2. state
+     3. settings
+     4. draft
+     5. repeat check over the whole group
+     6. bucket rules
+     7. entry rules
+     8. invariant 4, then invariant 1, on one replay with every new entry (each reports the first day it breaks)
+     9. invariant 6 for `IDefinitionEntry` entries and their reversals
+     10. one commit
+
+     Rules that read state use `context.State`/`context.Balances`; "today" is `context.Today`. Never commit through `ILedger` yourself, never check invariants 1/4/6 by hand: the writer's replay does it.
    - Map contract enums explicitly (`PlanContractMapping`, `BucketContractMapping`); `Contracts` keeps its own enum copies.
    - Every new entry type also needs: a case in `JournalEntryDependencies` (`Journal/EntryDependencies.cs`, `entry.has_dependents`), in `ReverseEntry`'s list of touched buckets (`bucket.archived`), and in `JournalContractMapping` and `GetJournalHandler`'s bucket filter. An unknown type throws in each, so the Api tests find a missing one.
 3. **Storage** (`BudgetMongoMapping.cs`): a stable name in `JournalEntryTypes` (the type name of ARCHITECTURE 4.2), every element mapped by hand with an explicit camelCase name, `MapOptional` only for fields optional by design, the private constructor mapped by reflection. A raw-BSON test of the exact shape in `tests/FinTrack.Budget.Infrastructure.IntegrationTests/Journal/` (plus strict-reading cases: missing element, wrong enum spelling). Nothing already stored may change shape.
@@ -37,7 +54,8 @@ You implement Budget slices of FinTrack where a mistake corrupts financial histo
 - `dotnet build -c Debug` and `dotnet build -c Release`: 0 warnings (IDE1006 naming: private fields `camelCase` without `_`).
 - `dotnet test` (all) and the touched projects with `dotnet test --project <path>`.
 - Break the new code on purpose 3–5 times (one mutation at a time, each compiling), confirm a test fails, restore it, then `dotnet build --no-incremental`. Report each mutation and how many tests caught it; report equivalent mutants honestly.
-- If the step asks for an end-to-end check: `pwsh scripts/run-local.ps1` with `Mongo__DatabaseName=fintrack_e2e_<step>` and offline rates (`FxRates__BaseAddress=http://127.0.0.1:9/`, `FxRates__Timeout=00:00:02`); drop that database afterwards, never touch `fintrack`; check ports 7071, 5180, 10000 are free.
+- If the step asks for an end-to-end check, follow the skill `e2e-run` (`.claude/skills/e2e-run/SKILL.md`): a throwaway `fintrack_e2e_*` database, never `fintrack`.
+- The full checklist is the skill `finish-step` (`.claude/skills/finish-step/SKILL.md`).
 - LF endings; no commit, no push.
 
 ## Stop and report instead of guessing when
@@ -50,4 +68,4 @@ You implement Budget slices of FinTrack where a mistake corrupts financial histo
 - **Files changed**
 - **Tests:** added per layer, totals before and after
 - **Mutations:** each one and the result
-- **Not verified**, and any ARCHITECTURE / decision-log / CLAUDE.md / CONVENTIONS.md update made or needed
+- **Not verified**, and any ARCHITECTURE / `docs/DECISIONS.md` / CLAUDE.md / `.claude/rules` update made or needed

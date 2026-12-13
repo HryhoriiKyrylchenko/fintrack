@@ -80,7 +80,7 @@ jobs:
         run: dotnet test --solution FinTrack.sln --configuration Release --no-build
 
   # The explicit tests a normal run skips: the live Frankfurter call and the replay timing
-  # (docs/CONVENTIONS.md, "Tests and verification"). The timing asserts no time; its tables go to
+  # (docs/CONVENTIONS.md, "Commands beyond the daily ones"; .claude/rules/tests.md). The timing asserts no time; its tables go to
   # the run summary. Figures on a shared runner are only comparable with each other, not with
   # the ones recorded in docs/plans/test-audit.md.
   explicit-tests:
