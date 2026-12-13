@@ -2,12 +2,14 @@
 paths:
   - "src/Shared/**"
   - "src/Budget/**"
+  - "src/Accounts/**"
+  - "src/Tools/**"
   - "src/Api/**"
 ---
 
 # Back-end conventions
 
-Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, kernel, storage, JSON, errors, functions, accounts, reports). The steps of a new Budget command or entry type, with every touch point, are in `.claude/agents/budget-ledger.md` ("How a slice is built").
+Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, Accounts, kernel, storage, JSON, errors, functions, reports, tools). The steps of a new Budget or Accounts command or entry type, with every touch point, are in `.claude/agents/ledger.md` ("How a slice is built").
 
 ## Commands, queries, functions
 
@@ -23,7 +25,7 @@ Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, k
 
 ## Storage
 
-- Store documents only through `AppendOnlyCollection<T>` (journal, outbox, processed events) or `MutableCollection<T>` (aggregates, settings), and reference data only through `ReferenceCollection<T>` (`ref_` collections, from phase 1a), all from `FinTrack.Shared.Infrastructure/Mongo`; never use a raw `IMongoCollection` in a context (the outbox sweep is the one exception).
+- Store documents only through `AppendOnlyCollection<T>` (journal, outbox, processed events) or `MutableCollection<T>` (aggregates, settings), and reference data only through `ReferenceCollection<T>` (`ref_` collections, from phase 1a), all from `FinTrack.Shared.Infrastructure/Mongo`; never use a raw `IMongoCollection` in a context (the outbox sweep is the one exception; a `Tool` project (plan 2 C23) is outside the contexts and may use the driver directly).
 - Each context creates its indexes in an `IMongoIndexInitializer` and maps its document types to collections with `AddLedgerDocuments`; commands write only through `ILedger`.
 - Domain types are mapped in the context's `<Context>MongoMapping` by hand: explicit element names, every element required except fields optional by design (`MapOptional`: not written when empty, read as empty when missing), the private constructor mapped by reflection; a raw-BSON test pins each stored shape.
 - Integration event handlers are registered with `AddIntegrationEventHandler<TEvent, THandler>()` and must commit with `LedgerCommit.HandledEvent` set (stable handler name), so a repeated delivery writes nothing.
@@ -45,7 +47,8 @@ Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, k
 
 ## Budget features as built (phase 2)
 
-- Accounts (C2 to C4): an `Account` is a mutable document (`budget_accounts`) like a bucket; an actual balance is a `BalanceObserved` journal entry (zero or above, moves no money), and an account's balance on a day is its latest observation on or before it. Entries never name an account; reconciliation compares per currency the `Available` of active savings buckets with the accounts' balances, and a difference is resolved by a confirmed `AddAdjustment`, never written automatically. As of a past day it is "as known today" (`BudgetSnapshot.StateOn`: entries dated up to the day plus every reversal), and archived buckets and accounts count when they held money that day (step 4).
+- Accounts as built, steps 3 to 5 (C2 to C4): an `Account` is a mutable document (`budget_accounts`) like a bucket; an actual balance is a `BalanceObserved` journal entry (zero or above, moves no money), and an account's balance on a day is its latest observation on or before it. Entries never name an account; reconciliation compares per currency the `Available` of active savings buckets with the accounts' balances, and a difference is resolved by a confirmed `AddAdjustment`, never written automatically. As of a past day it is "as known today" (`BudgetSnapshot.StateOn`: entries dated up to the day plus every reversal), and archived buckets and accounts count when they held money that day (step 4).
+- From plan 2 step 17 (C22): the Accounts context (`src/Accounts`, ARCHITECTURE 14) owns accounts and their balances; Budget holds neither. Accounts live in `accounts_accounts` and balances in `accounts_journal` (`AccountsState`, read through `AccountsStateLoader`); the C23 migration (step 18) moves existing data. A new Accounts command joins `AccountsModelTests` as a Budget one joins `BudgetModelTests`. Budget reads accounts only through `Accounts.Contracts` (`GetAccounts`, `GetAccountBalancesOn`), never `accounts_*`; Accounts reads owner settings through `GetOwnerSettings` (`Budget.Contracts`). Budget entries never name an account (C3 until C25 stage 3); reconciliation stays in Budget.
 - Reports (C6, C7): month-end figures come from one replay that keeps each month's last state (`BudgetState`, the one state builder), never from stored snapshots; past plan accruals from `PlanSchedule` with today's definitions. Reports are as known today. Their queries and DTOs live in `Budget.Contracts` `V1.Reports`, every field documented. A past rate comes from `IFxRateProvider`'s historical lookup and is never invented: a missing one is a gap with `fx.rate_unavailable`. A report's point for the current month is today, also asked through the historical lookup (never `GetRateAsync`'s fallback). Net worth per currency is the sum of `Available` over every bucket of it (investment and archived ones included), as on the overview (step 8).
 - Plans, pauses, limits and repayment plans are journal entries that move no money (ARCHITECTURE 4.2), never stored documents or bucket fields; a plan, pause or loan is identified by the ID of the entry that created it and derived by replay. Every change to one of them, and every reversal of one, must leave each month before the current one unchanged (invariant 6, `plan.past_period_changed`). Their entry types implement `IDefinitionEntry`, so `JournalWriter` holds them and their reversals to invariant 6 by one generic comparison (`BudgetState.FirstPastPeriodChange`); what a month accrues is decided in one place, `PlanSchedule.Accrual`, where pauses and the limit cap join.
 

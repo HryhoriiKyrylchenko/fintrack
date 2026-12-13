@@ -3,7 +3,7 @@
 Steps cite this file's rows as "scenario row N". Index: [../stage-2-plan.md](../stage-2-plan.md).
 
 1. Clean clone, then `pwsh scripts/check-prereqs.ps1`, `dotnet build -c Release`, `dotnet test`.
-2. `pwsh scripts/run-local.ps1` on an empty throwaway database, then the scenario below through the UI only. M is the month of the run, M-1 and M-2 the two before it. Locale `pl-PL`, time zone `Europe/Warsaw`, reporting currency PLN. All amounts are invented. Rows 1 to 11 are stage 2a's (step 14).
+2. `pwsh scripts/run-local.ps1` on an empty throwaway database, then the scenario below through the UI only. M is the month of the run, M-1 and M-2 the two before it. Locale `pl-PL`, time zone `Europe/Warsaw`, reporting currency PLN. All amounts are invented. Rows 1 to 11 are stage 2a's (step 14); rows 19 to 21 are the Accounts block's (steps 21 and 22), run after row 18. The figures below are for step 33's full run. Steps 21 and 22 come before stage 2b, so they run rows 19 to 21 right after row 11, in the variant written in step 22's file (row 19 without new balances).
 
 | # | Action in the UI | Expected |
 |---|---|---|
@@ -24,9 +24,13 @@ Steps cite this file's rows as "scenario row N". Index: [../stage-2-plan.md](../
 | 15 | Allocation | Cushion 10 780,00 PLN, Car 2 800,00 PLN, Holiday and Unallocated (EUR) converted; shares sum to 100 % (rounded display), colours as on every chart, Unallocated grey |
 | 16 | Car limit 5 000,00 (today), goal M+10 | required 200,00 a month; forecast M+4 (2 800,00 + due 200,00 + 4 x 500,00) |
 | 17 | Priorities Car 1, Cushion 2; *Propose for me* 1 000,00 PLN from outside | Car plan 200,00 (shortfall), loan of M-1 750,00, loan of M 50,00; remainder 0,00; confirmed: three entries in one group |
-| 18 | Cushion's priority set to 1; *Propose for me* 100,00 PLN from outside | Cushion's loan 100,00 (a debt goes before dues at equal priority); not written (cancelled). The "ask" case is covered by the property tests of step 20 |
+| 18 | Cushion's priority set to 1; *Propose for me* 100,00 PLN from outside | Cushion's loan 100,00 (a debt goes before dues at equal priority); not written (cancelled). The "ask" case is covered by the property tests of step 28 |
+| 19 | Record balances today: Main 13 580,00, Cash 1 000,00; reconcile. Then Cash purpose *Spending*; Cushion and Car home account Main; reconcile again | First: PLN difference 0,00. Then PLN: group {Cushion, Car / Main}: buckets 14 580,00, accounts 13 580,00, difference -1 000,00, no bucket preselected (two buckets, no Unallocated (PLN) exists); Cash unbudgeted 1 000,00; row difference -1 000,00, unbudgeted 1 000,00 |
+| 20 | Car's home accounts Main and Cash; reconcile | PLN: one group {Cushion, Car / Main, Cash} with a spending account: accounts 14 580,00, buckets 14 580,00, difference 0,00, unbudgeted 0,00 |
+| 21 | Holiday's home account Euro; reconcile; then Unallocated (EUR) home account Euro; reconcile; reconcile on the last day of M-1 | EUR first: group {Holiday / Euro} difference +5,00, and the rest Unallocated (EUR) 5,00 with no account (`reconciliation.no_accounts`), so the EUR row has no total difference. Then one group {Holiday, Unallocated (EUR) / Euro}, difference 0,00. On M-1's last day today's home accounts apply (caption shown) |
 | - | Overview | Cushion available 11 580,00 (net contributed 11 780,00, lent out 200,00 in 1 loan); Car 3 000,00, due 0,00, goal line; Unallocated (EUR) 5,00; PLN total 14 580,00 |
-| - | Journal | every accepted action, nothing from refused rows; the type filter hides definition entries and balances on the server |
+| - | Journal | every accepted action, nothing from refused rows, no recorded balance (C22); the type filter hides definition entries on the server |
+| - | Accounts tab | Main's history: 12 580,00 (row 8) and 13 580,00 (row 19); Spare archived, no history; Cash and Euro each one observation; Cash shown as Spending |
 
 3. Offline: with the Api stopped, delete the stored rate sets of M-1's end from the throwaway database, then restart with `FxRates__BaseAddress=http://127.0.0.1:9/`. Net worth shows M-1's converted point as a gap with "rate unavailable" while the per-currency points stay; the monthly report of M-1 shows the currency sections and the converted summary's reason; the current total uses the newest stored rate with its date.
 4. Push a branch: GitHub Actions green.

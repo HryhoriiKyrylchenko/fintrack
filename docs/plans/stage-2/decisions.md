@@ -1,6 +1,6 @@
-# Phase 2 decisions (C1 to C20)
+# Phase 2 decisions (C1 to C27)
 
-Approved with the plan on 6 Dec 2026. Index: [../stage-2-plan.md](../stage-2-plan.md). A step file names the decisions it depends on; read those, not the whole file.
+C1 to C20 approved with the plan on 6 Dec 2026. C21 to C27 (the Accounts context, inserted before stage 2b) added and approved on 13 Dec 2026. Index: [../stage-2-plan.md](../stage-2-plan.md). A step file names the decisions it depends on; read those, not the whole file.
 
 Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b). The ones that change the spec or DESIGN are marked **(changes the spec)** or **(changes DESIGN)**, and step 1 records them.
 
@@ -115,7 +115,7 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
   - `YAxisRequireZeroPoint` starts bars at zero.
 - *Not supported:* a dashed series. DESIGN 12's dashed line is net invested on the portfolio chart (phase 3), so Budget does not need it. In phase 3 it is a CSS `stroke-dasharray` on that series, which DESIGN 2 allows.
 - *Doubles for drawing only:* chart values are doubles, used only for drawing. Every figure a reader takes comes from the table ("show as table", DESIGN 10) and the tooltip, both formatted by `MoneyFormatter` from the DTO's decimals.
-- Step 16 starts with a spike: if tooltips cannot carry the currency code in the owner's format, the tooltip shows the month and the table gives the figure. Any chart library would still need your approval (DESIGN 2), and none is proposed.
+- Step 24 (numbered 16 before the 13 Dec revision) starts with a spike: if tooltips cannot carry the currency code in the owner's format, the tooltip shows the month and the table gives the figure. Any chart library would still need your approval (DESIGN 2), and none is proposed.
 
 <a id="c9"></a>
 
@@ -241,6 +241,183 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 - The Microsoft packages stay on the .NET 10 line.
 - *Refined 7 Dec 2026* (ARCHITECTURE decision log): patch and minor updates of packages already in use are accepted through Dependabot, with CI green, the licence checked and, for MudBlazor, the UI check. Applied the same day: MongoDB.Driver 3.14.1, MudBlazor 9.14.0, xunit.v3 4.0.4, CsCheck 5.0.2. No new package and no major version still holds.
 
+<a id="c21"></a>
+
+## C21. Two linked ledgers: Budget says what money is for, Accounts says where it is. (changes the spec)
+- *Budget = the allocation ledger.* Buckets, plans, loans and their journal, unchanged. C3 holds for phase 2: no Budget entry names an account. C25 says when the optional `accountId` that C3 reserved arrives, and for which entries.
+- *Accounts = the money ledger*, its own context (C22).
+  - Phase 2: accounts and observed balances (`BalanceObserved`).
+  - `[Later]` (phase 5a, C26): account transactions, entered by hand or imported from a bank; transfers between own accounts; spending categories.
+- *The link is drafts (rule 13).* An account transaction assigned to a bucket proposes a Budget `Deposit` or `Spend` draft. Only the owner's confirmation writes it. Reconciliation compares the two ledgers (C4, C24).
+- *Section 9 changes.* "Day-to-day expense tracking" and "bank import" move from out of scope to `[Later]`: balances first (phase 5 drafts of `BalanceObserved`), then transactions. Trading or withdrawals through APIs stay out of scope.
+- *Readers.* Investments (`Location` of a holding, 5.1) and later Insights (12) read Accounts only through `Accounts.Contracts` (2.6).
+- *Why:* each ledger answers one question, so neither replay mixes the two, and Budget never has to be rebuilt to add bank data.
+- *Rejected:*
+  - one ledger with an account on every Budget entry. Every form would ask for an account. A transfer between two buckets in the same bank would need an account on both sides for a movement that did not happen in the bank. Budget would become the bank ledger that C3 kept out;
+  - expense tracking inside Budget as buckets. Spending categories are not savings goals; as buckets they would join allocation, limits and the overview.
+
+<a id="c22"></a>
+
+## C22. An Accounts context now, before stage 2b. (changes the spec)
+- *Projects:* `src/Accounts/FinTrack.Accounts.Domain`, `.Application`, `.Contracts`, `.Infrastructure`, with the same rules as Budget (2.1, rule 3).
+- *Ledger `accounts`:*
+  - `accounts_accounts`: the `Account` document, the shape of `budget_accounts`;
+  - `accounts_journal`: `BalanceObserved` and `Reversal`, with Budget's stored shapes, stable names and `replay_order` index;
+  - `accounts_ledger_heads`, `accounts_outbox`, `accounts_processed_events`, created by the kernel's ledger registration. The outbox stays empty until the money ledger.
+  - *Same shapes, element for element* (`schemaVersion: 1`): the migration copies documents verbatim (C23), and a raw-BSON test pins that.
+- *Behaviour moves unchanged* (steps 3 and 4 as built):
+  - `CreateAccount`, `RenameAccount`, `ArchiveAccount`, `UnarchiveAccount`, `RecordAccountBalances` and `GetAccounts` keep their rules, codes and JSON;
+  - `AccountsState` (Domain) replays the observations (`AccountBalanceOn`);
+  - `AccountsStateLoader` reads version, accounts, journal, version (rule 7).
+- *New because Budget's `ReverseEntry` no longer sees observations:*
+  - `ReverseBalanceObservation` (`POST /v1/accounts/balances/reversals`, the body of `POST /v1/journal/reversals`);
+  - `GetAccountBalanceHistory` (`GET /v1/accounts/{id}/balances`): an account's observations, newest first, each with its reversal;
+  - `GetAccountBalancesOn(asOf)`: a contract query with no route, answering every account with its balance on `asOf` and its date.
+- *Owner settings:* Budget owns them (section 3). Accounts sends `GetOwnerSettings` (`Budget.Contracts`) for "today", so `settings.not_found` answers as before.
+- *Reconciliation stays in Budget.* `GetReconciliation` sends `GetAccountBalancesOn(asOf)` and never reads `accounts_*`.
+  - Each ledger is read at its own version; no transaction spans contexts.
+  - A write that lands between the two reads shows on the next read. Reconciliation is advisory, and its proposal is confirmed through `AddAdjustment`, which checks Budget's own invariants.
+- *Contracts:*
+  - Routes do not change. The functions move to `src/Api/FinTrack.Api/Accounts/`, and the DTOs to `FinTrack.Accounts.Contracts.V1` with identical JSON (the pinned tests do not change).
+  - Budget's V1 journal keeps `JournalEntryType.BalanceObserved`, which is never returned again (2.6: a removal is a `V2`). A `types` filter naming it matches nothing.
+  - Budget's V1 journal also keeps `JournalEntryDto.AccountId`, null for every entry until C25 stage 3. It keeps its meaning: the account an entry names.
+- *Error codes:* the `account.*` strings move to `AccountsErrorCodes` unchanged. Accounts reuses `entry.not_found`, `entry.already_reversed`, `entry.not_reversible`, `entry.id_reused`, `entry.date_in_future` and `settings.not_found`, so the Web texts do not change.
+- *Investments:* a holding's `Location` (5.1) is an account ID from `Accounts.Contracts`. The asset-holding kinds (`Exchange`, `Wallet`, `Broker`) join Accounts in phase 3.
+- *Agents:*
+  - The project agent `budget-ledger` is renamed `ledger` and covers every journal-backed context: Budget and Accounts now, the money ledger and the Investments journals later. It may also move ledger types into the kernel when a step says so. Decided with the developer on 13 Dec 2026, recorded in step 15.
+  - The extraction, the switch and the migration (steps 16 to 18) go to `ledger` on Opus, because they are ledger work that needs its conventions: write path, mappings, raw-BSON tests, replay proof. Later Accounts write work goes to `ledger` on Sonnet. `senior-implementer` stays for work outside the ledgers.
+- *Why now:*
+  - the data is small: a few accounts and observations per owner;
+  - step 30 (journal paging) and phase 3 (`Location`) would otherwise be built on Budget's accounts and then moved;
+  - a later move means a larger migration and a second one for paging.
+- *Rejected:*
+  - moving Accounts later (the reasons above);
+  - keeping accounts in Budget and growing the money ledger there (C21);
+  - one collection read by both contexts (rule 3).
+
+<a id="c23"></a>
+
+## C23. A one-time migration out of Budget: a recorded exception to rule 5. (changes the spec)
+- *What moves, per owner:*
+  - every `budget_accounts` document goes to `accounts_accounts`;
+  - every `BalanceObserved` in `budget_journal`, and every `Reversal` whose `reversedEntryId` is one of them, goes to `accounts_journal`.
+  - The documents are copied verbatim: the same `_id`, `ownerId`, `schemaVersion`, `recordedAt`, `occurredOn`, `groupId` and every other element. Then they are deleted from the Budget collections.
+- *Why this exception is acceptable:*
+  - Rule 5 (invariant 3) exists so that history cannot be rewritten or lost. Here no entry's content changes and none is lost: each entry moves to the ledger that owns it from now on.
+  - The justification is the same as for 2.2's engine migration: it is explicit and one-time, recorded in `docs/DECISIONS.md`, proven by replay and preceded by a backup.
+  - No command ever deletes an entry. The migration is a tool, not a feature of the app.
+- *Reversals that reference a moved entry move with it.* An observation has no other dependents (C2). The closure check below is a guard, not an expected case.
+- *Closure, checked first; for that owner nothing is written otherwise:*
+  - no remaining Budget entry references a moved ID;
+  - every group of a moved entry holds only moved entries;
+  - every moved observation's account is among the moved accounts;
+  - the target collections hold nothing for the owner, or exactly the moved documents (a repeated run after a crash before the deletes, which the transaction makes impossible but the check still covers).
+- *One transaction per owner* inserts into `accounts_*`, deletes from `budget_*`, raises Budget's `LedgerHead.Version` by one (checked for the version read) and creates Accounts' head at version 1. An owner with nothing to move gets no write.
+  - *Why raise Budget's version:* rule 7. Every change to a context's collections goes through its head, so a concurrent loader reads again and `backup-local.ps1`'s head check sees the change. The value has no other meaning.
+  - *Owner scoping and the transaction are part of this exception* (rule 9, 2.3, invariant 12, rule 7). The tool lists the owner IDs across all owners, then reads and writes everything per owner under that owner's ID; it reads and deletes raw BSON outside the typed collections; and its single per-owner transaction spans Budget's and Accounts' collections and heads. ARCHITECTURE 2.3 and invariant 12 record it as the third exception to owner scoping.
+- *Running it:*
+  - A dry run is the default. It prints per owner the counts (accounts, observations, reversals) and each check's outcome, never amounts, names or account IDs (2.7).
+  - `--database` has no default. `--apply` needs `--backup <folder>`, a backup made by `backup-local.ps1` whose marker names the same database and whose recorded ledger heads equal the current ones. That proves the backup is of this exact state; the marker gains the heads in step 18, an additive change.
+- *Proof:*
+  1. *In the tool:*
+     - the remaining Budget documents are byte-identical;
+     - Budget's state for today (every bucket's figures, loans, plans) is equal before and after;
+     - every account's balance on every observed day, and its latest, is equal between the source (read with the Accounts mapping) and the target;
+     - every moved and remaining document passes strict reading;
+     - a second run reports nothing to move and writes nothing.
+  2. *Across versions:* `scripts/dev/api-fingerprint.ps1` records the answers of the GET routes from the build before the extraction and compares them with the build after the migration. The routes are settings, overview, buckets, plans, loans, accounts, reconciliation on every observed day, the monthly reports, and the journal without observations. The answers must be equal.
+- *The window between steps 17 and 18:*
+  - From step 17 on, Budget's strict journal reading refuses the unknown type `BalanceObserved`. An unmigrated database therefore answers Budget reads with 500 and can never be written wrongly.
+  - The developer keeps using the build before step 17 (the merge of step 16, recorded in step 17's Result note) until step 18 is merged. Then: back up, fingerprint, dry run, apply, fingerprint again.
+- *Who touches what:* only the developer runs it on `fintrack`. Agents use `fintrack_e2e_*` databases.
+- *Lifetime:* the tool stays in the repository until phase 6, because the repository is public and anyone who used stage 2a needs it. GETTING-STARTED says how to run it.
+- *Where:* a console project, `src/Tools/FinTrack.Tools.Migrate`, with the verb `accounts-from-budget`.
+  - It is a new project: a guard role `Tool` that may reference `MongoDB.Driver`, `Shared.Infrastructure` and each context's Infrastructure, and that nothing references.
+  - Its tests go in `tests/FinTrack.Tools.IntegrationTests`.
+- *Rejected:*
+  - a mongosh script (no replay proof);
+  - migrating lazily inside the Api (a runtime switch, which 2.2 forbids);
+  - leaving the entries in Budget and ignoring them (two copies, one stale);
+  - an upcaster (the stored format does not change; only the collection does).
+
+<a id="c24"></a>
+
+## C24. Home accounts, groups of linked accounts, and an account purpose. (changes the spec)
+- *Home accounts:* a bucket gains an optional `homeAccountIds`, a set of the accounts where its money is (`MapOptional`, written only when not empty).
+  - `SetBucketHomeAccounts(bucketId, accountIds)` sets them; an empty list clears them. It is a document edit under Budget's ledger version, like `priority` (C14): it changes no replayed figure, so it has no history.
+  - *Checks:*
+    - each account belongs to the owner (`account.not_found`), is active (`account.archived`) and is in the bucket's currency (`account.currency_mismatch`);
+    - the accounts are distinct (`validation.failed`, rule `DistinctAccounts`), at most 10;
+    - savings buckets and `Unallocated` only. An investment bucket is refused with the new code `bucket.home_accounts_not_allowed` (422); phase 3 decides it with `Location`;
+    - an archived bucket is refused (`bucket.archived`).
+  - Budget reads the accounts through `GetAccounts` (`Accounts.Contracts`).
+  - An account archived later stays in the set, and reconciliation treats it like any archived account: counted only on a day it held money (step 4). Two ledgers cannot prevent that race, and it breaks no invariant.
+- *Today's assignment for past days.* Reconciliation on a past day uses today's home accounts, as it uses today's archived status (step 4). The page says so. A history of assignments is not kept.
+- *Purpose:* an account gains an optional `purpose`, `Savings` or `Spending`.
+  - The field is written only when it is `Spending`, so a missing one reads as `Savings`.
+  - `CreateAccount` gains an optional `purpose`, and `SetAccountPurpose` changes it.
+  - A spending account holds day-to-day money. What it holds beyond its buckets is unbudgeted money, not an error.
+- *Reconciliation per currency, refining C4 (additive):*
+  - *Groups.* The counted buckets and accounts (C4 and step 4: active, or archived and holding money on `asOf`) are the nodes, and home-account links are the edges. A group is a connected component with at least one link. For example, a bucket at A and B and another bucket at B form one group of two buckets and two accounts.
+  - *The rest* is the counted savings-purpose accounts that no counted bucket names, plus the counted buckets without a counted home account.
+  - *Unlinked spending accounts* are wholly unbudgeted.
+  - *Each group, and the rest,* has a buckets side, an accounts side and raw = accounts - buckets. The all-or-nothing rule of a missing balance applies per part.
+    - In a group with a spending account, a positive raw is `unbudgeted`, and a negative raw is the difference (the buckets' money is missing).
+    - Otherwise the difference is raw.
+  - *The currency row keeps its fields, as totals:*
+    - `bucketsAvailable` and `accounts` cover everything counted;
+    - `difference` is the sum of the parts' differences. It is null, with that part's reason, when any part has none: a missing balance, or `reconciliation.no_accounts` when the rest holds buckets but no account. This is all or nothing, as in C4;
+    - new: `unbudgeted` (zero when there is none) and `groups`. Each group has `bucketIds`, `accountIds`, both sides, `difference?`, `unbudgeted`, `reason?` and `proposedAdjustment?`;
+    - `proposedAdjustment` is the proposal for the rest.
+  - *Backward compatibility:* with no home accounts and no spending accounts, every existing field keeps its step-4 value. A property test checks this against the step-4 handler.
+  - *A group's proposal* targets the group's `Unallocated` when that bucket is in the group, otherwise the group's only bucket, otherwise nothing (the owner picks one of the group's buckets).
+    - A decrease is preselected only when step 4's trial passes.
+    - It is confirmed through `AddAdjustment`, unchanged.
+- *Rejected:*
+  - one home account per bucket (a cushion split over two banks is common);
+  - amounts per bucket and account now (C25);
+  - leaving spending accounts out of reconciliation (their shortfall against their buckets is exactly the error to catch).
+
+<a id="c25"></a>
+
+## C25. Exact amounts per bucket and account: derived later, in three stages. (changes the spec)
+1. *Now:* home accounts (C24) give groups, not amounts.
+2. *With the money ledger (C26):*
+   - A Budget entry written from an account transaction (a confirmed draft) keeps a link to that transaction, an optional field.
+   - Per-bucket, per-account amounts are derived at read time from those links.
+   - An own-account transfer, such as a cash withdrawal, names the bucket whose money moved (an optional `bucketId` on the Accounts entry).
+3. *Then:* Budget entries without a transaction carry the optional `accountId` that C3 reserved. These are bucket transfers, loans between buckets and adjustments.
+   - The account is asked for only when the source bucket spans several accounts.
+   - A one-time opening placement covers the history before linking. Its entry type is decided then.
+- All of these are additive optional fields (`MapOptional`), with no upcaster. Budget's replay is unchanged.
+- Per-account amounts are a read across both ledgers through their contracts, never stored (rule 6).
+- *Rejected:*
+  - placement snapshots, where the owner enters how much of each bucket sits in each account on a date. That is a second truth that drifts with every entry, has to be entered again and again, and goes against rule 6;
+  - an account on every Budget entry (C21).
+
+<a id="c26"></a>
+
+## C26. When the money ledger comes: phase 5a, after Investments.
+- *Decided:* option (b), chosen by the developer on 13 Dec 2026.
+- *Options:*
+  - (a) right after phase 2, as its own phase before Investments;
+  - (b) after Investments, as the first part of phase 5: 5a, the money ledger (account transactions by hand, own-account transfers, categories, the transaction-to-draft link); 5b, the connectors, bank import included.
+- *Recommended: (b).*
+  - Investments is the next stated goal, and it needs only accounts, which exist after step 17.
+  - Bank import is an integration, so it lands on a ledger that is ready for it.
+  - Phases keep their numbers (section 12 says "phase 7", the agents refer to phases, and so on).
+- (a) fits if tracking day-to-day spending matters more to you now than crypto. It delays Investments by a whole phase.
+- Either way, nothing of it is in phase 2. Section 8 records the choice in step 15.
+
+<a id="c27"></a>
+
+## C27. Extension points recorded, not built.
+- *External account ID* (an IBAN or an aggregator's ID): an optional field on `Account`, unique per owner among active accounts. Imports use it to find the account.
+- *Auto-confirm for imported balances,* per connector (section 6 already allows "per-connector auto-confirm").
+- *A balance recorded only when it changes:* an imported balance equal to the latest one writes nothing; a manual one is always written.
+- *Account transactions, categories and the transaction-to-draft link* (C21, C25).
+- Each is additive to the stored shapes of phase 2, and none is built in phase 2.
+
 ## Contradictions found, and how the plan resolves them
 
 | # | Issue | Resolution |
@@ -255,10 +432,20 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 | 8 | 1a decision: bucket colours "wait for the charts" with no assignment rule; DESIGN 4 says "assigned in this order". | C11: active user buckets in creation order. |
 | 9 | 4.8: an account "has a currency (or holds assets)"; assets belong to Investments. | C2: money kinds only in phase 2; asset-holding kinds join in phase 3 as additive members. |
 | 10 | The overview total includes investment buckets at net invested; an account at a broker holds market value. | C4: reconciliation leaves investment buckets out until phase 3 and says so. |
-| 11 | B19: "the overview gives figures, not percentages"; the allocation chart needs shares. | Shares are report figures in `Reports` (a decimal fraction, step 15); the overview is unchanged. |
+| 11 | B19: "the overview gives figures, not percentages"; the allocation chart needs shares. | Shares are report figures in `Reports` (a decimal fraction, step 23); the overview is unchanged. |
 | 12 | 13: every report exports to CSV; DESIGN 9: nothing is computed in the Web app. | C18: CSV renders the DTO's figures, no arithmetic. |
 | 13 | 2.4: scheduled `mongodump` plus a JSON or CSV export from the app. | C17: backup script and CSV now; JSON export in phase 6. |
 | 14 | 4.1: `Priority` "added in the phase that uses it"; 4.6: a goal is "limit + target date" with no shape. | C14 and C16: both optional bucket fields (`MapOptional`, no upcaster). |
+| 15 | Rule 5 and invariant 3: entries are never modified or deleted; C23 deletes `BalanceObserved` entries and their reversals from `budget_journal`. | C23: an explicit one-time exception, justified like 2.2's engine migration. Entries move verbatim to the ledger that owns them, with a backup first and a proof by replay. 2.3, 4.2 and section 7 name it; `docs/DECISIONS.md` records it. |
+| 16 | Section 9: "bank import" and "day-to-day expense tracking" are out of scope. | C21: both become `[Later]` in the money ledger (balances first, then transactions); C26: phase 5a. Section 9 and 8 updated. |
+| 17 | 2.6: V1 changes are additive only; after C22 Budget's journal never returns `BalanceObserved` or an `accountId`. | C22: both stay in Budget's V1, documented as no longer returned (`AccountId` until C25 stage 3, with the same meaning). Nothing is removed before a `V2`. |
+| 18 | 2.1, 2.2 and 4.8: accounts belong to Budget (`budget_accounts`, `BalanceObserved` in the 4.2 table). | C22: a new Accounts context (new section 14, so sections 1 to 13 keep their numbers); 2.1, 2.2, 4.2 and 4.8 point to it. |
+| 19 | C4: "comparing per account" was rejected because buckets are not per account. | C24: groups of linked accounts, still not amounts per account (C25). The per-currency check stays as the total. |
+| 20 | 4.8 and C4: a reconciliation difference is an error to resolve; a spending account always differs from its buckets. | C24: purpose `Spending`. Its surplus is `unbudgeted`, not a difference, and its shortfall against its buckets still is one. |
+| 21 | 5.1: `Location` = an `Account` with kinds that Budget's 4.8 would add in phase 3. | C22: `Location` refers to Accounts through `Accounts.Contracts`; the asset-holding kinds join Accounts in phase 3. |
+| 22 | 2.1: a context reads another context's data only through `Contracts`; owner settings live in Budget (section 3). | C22: Accounts sends `GetOwnerSettings` (`Budget.Contracts`), and Budget's reconciliation sends `GetAccountBalancesOn` (`Accounts.Contracts`). No project cycle: each Application references only the other's Contracts. |
+| 23 | Rule 4 and the architecture guard: only Infrastructure projects reference `MongoDB.Driver`; the migration tool needs it and both contexts' Infrastructure. | C23: a new guard role `Tool` (`src/Tools/`) that may do so, and that nothing references. ARCHITECTURE 2.2 and CONVENTIONS name it. |
+| 24 | Rule 9, 2.3 ("two exceptions to owner scoping") and invariant 12: every query and write is filtered by `OwnerId`; rule 7: one transaction writes "the changed mutable documents of that context". The migration lists owners across all owners, reads and deletes raw BSON outside the typed collections, and commits one transaction across Budget's and Accounts' collections and heads. | C23: part of the recorded exception. It lists owner IDs across owners, then reads and writes everything per owner under that owner's ID, in one per-owner transaction spanning both contexts. ARCHITECTURE 2.2, 2.3 (a third exception) and invariant 12 name it; `docs/DECISIONS.md` records it. |
 
 ## Packages
 
@@ -275,6 +462,12 @@ Checked on NuGet on 6 Dec 2026 (`dotnet package search --exact-match`). Licences
 | xunit.v3 | 4.0.3 | 4.0.4 | Apache-2.0 | stays |
 | Shouldly | 4.3.0 | 4.3.0 | BSD-3-Clause | unchanged |
 | CsCheck | 5.0.1 | 5.0.2 | Apache-2.0 | stays |
-| dotnet-stryker (tool) | 5.1.0 | 5.2.0 | Apache-2.0 | stays; an upgrade may be considered in step 24 |
+| dotnet-stryker (tool) | 5.1.0 | 5.2.0 | Apache-2.0 | stays; an upgrade may be considered in step 32 |
 
 **No new package is proposed.**
+
+**C21 to C27 (13 Dec 2026): no new package.** The new projects need your approval (CLAUDE.md: "no new project without asking"):
+- `src/Accounts/FinTrack.Accounts.Domain`, `.Application`, `.Contracts`, `.Infrastructure` (C22), with the packages of the Budget projects of the same role;
+- `tests/FinTrack.Accounts.Domain.Tests`, `FinTrack.Accounts.Application.Tests`, `FinTrack.Accounts.Infrastructure.IntegrationTests`. The Api tests stay in `FinTrack.Api.IntegrationTests`, folder `Accounts/`;
+- `src/Tools/FinTrack.Tools.Migrate` (console, C23): `MongoDB.Driver` and `Microsoft.Extensions.*`, both already in use. It has no command-line package; it reads its arguments by hand;
+- `tests/FinTrack.Tools.IntegrationTests`.

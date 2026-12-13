@@ -28,13 +28,13 @@ Use the agent from the step's **Agent** field:
 
 | Work | Agent | Model |
 |---|---|---|
-| Budget write path, replayed state, rules, invariants | `budget-ledger` | sonnet; pass `model: "opus"` for a C step |
+| Ledger write path (Budget, Accounts, later every journal), replayed state, rules, invariants, moves between ledgers and their migrations | `ledger` | sonnet; pass `model: "opus"` for a C step |
 | Read-only queries and DTOs, a refactor inside one project | `implementer` | sonnet |
-| Kernel, `Shared.Infrastructure`, work across contexts, upcasters, auth | `senior-implementer` | opus |
+| Kernel, `Shared.Infrastructure`, work across contexts outside the ledgers, upcasters, auth | `senior-implementer` | opus |
 | Web | `frontend-implementer` | sonnet |
 | Mechanical copies | `scaffolder` | haiku |
 | Tests after the fact, mutation testing, the verification run (e2e and hand mutations, section 3) | `test-writer` | sonnet |
-| Bugs, failing builds or tests | `debugger` | sonnet; it stops when the fix touches an invariant or the write path, and the fix goes to `budget-ledger` |
+| Bugs, failing builds or tests | `debugger` | sonnet; it stops when the fix touches an invariant or the write path, and the fix goes to `ledger` |
 | Docs-only (R) steps | you, the orchestrator | — |
 
 Brief the agent with only what it needs. Subagents start cold, and `CLAUDE.md` and the path rules load by themselves.
@@ -81,7 +81,7 @@ Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 12
   - No `git add` or `git add -N`.
   - No builds or test runs while you build.
 - **CHANGES REQUIRED:** send only the CRITICAL and MAJOR findings back to the same agent with `SendMessage`, saying "the step file and the rules are unchanged; fix only these". Then review again.
-- Escalate a `budget-ledger` run on sonnet to `model: "opus"` (instead of handing it to `senior-implementer`) when the review reports a CRITICAL finding, or the same MAJOR finding twice.
+- Escalate a `ledger` run on sonnet to `model: "opus"` (instead of handing it to `senior-implementer`) when the review reports a CRITICAL finding, or the same MAJOR finding twice.
 - After 2 fix rounds, stop and ask the developer.
 - Fix MINOR findings and NITs too, or list them in the Result note.
 - Stop each agent with `TaskStop` once its work is done or taken over. An agent that already completed answers "not running": that is fine. Before you report, and before committing, check that none is left running.
