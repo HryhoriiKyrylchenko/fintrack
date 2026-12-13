@@ -9,35 +9,52 @@ The real database `fintrack` holds the developer's data. **Never** read from it,
 
 ## 1. Start
 
+- Before you start, make sure no build or test run is in progress (CS2012), and that no agent is about to build.
 - Pick a throwaway name: `fintrack_e2e_<phase>_step<NN>` (for example `fintrack_e2e_2_step13`).
-- Set the settings in the same PowerShell session, then start the script in the background:
+- Start the script from the repository root **with `run_in_background`**, not with a detached `&`, and redirect its output to a log in the scratchpad:
   ```powershell
   $env:Mongo__DatabaseName = 'fintrack_e2e_2_step13'
   # offline rates, wherever rates do not matter to the check:
   $env:FxRates__BaseAddress = 'http://127.0.0.1:9/'
   $env:FxRates__Timeout = '00:00:02'
-  pwsh scripts/run-local.ps1
+  pwsh scripts/run-local.ps1 *> <scratchpad>/run-local.log
   ```
-- The script builds the Api and then the Web app, and waits until both answer: Api `http://localhost:7071/api/v1/...`, Web `http://localhost:5180`.
+- The script builds the Api and then the Web app, and waits until both answer: the Api at `http://localhost:7071/api/v1/...`, the Web app at `http://localhost:5180`.
+- To wait for it, start a **second** background command that loops on grep over the log until the line "FinTrack is running" appears, or "Build FAILED", or a non-zero error count. Never match the bare word "error", and never poll the log yourself.
 - Rider's Azurite on port 10000 is reused, never stopped.
 
 ## 2. Check
 
-- Seed rows through the Api (`Invoke-RestMethod`; client-generated UUIDv7 IDs; amounts as strings). The scenario rows are in `docs/plans/stage-<phase>/scenario.md`.
-- Count checks and report them as "N checks, all passing", or name each one that failed.
-- UI: at 360 and 1280 px, light and dark:
+- Write the checks as a script file in the scratchpad: a `.ps1` with helpers such as `Invoke-Api`, `Test-That`, `Get-Journal`. Copy earlier steps' scripts if they still exist; never edit them in place.
+  - Seed rows through the Api with `Invoke-RestMethod`. IDs are client-generated UUIDv7, and amounts are sent as strings.
+  - The scenario rows are in `docs/plans/stage-<phase>/scenario.md`.
+  - PowerShell quirks: an `application/problem+json` body comes back from `Invoke-WebRequest` as bytes; its code is in `code` and its parameters in `params`.
+- A failing check may be the script's own fault. Read every failure, and the passes too, before trusting them. Report them as "N checks, all passing", or name each one that failed.
+- UI checks at 360 and 1280 px, in light and dark:
   ```
   node scripts/dev/screenshot.mjs --url http://localhost:5180/<route> --out <scratchpad>/<name>.png --width 360 --theme dark --wait "<text>" [--click "a >> b"]
   ```
-  The options are at the top of the script. Look at every screenshot. Screenshots stay in the scratchpad, never in the repository.
-- Read the stored result back: through the Api (journal, state), or with mongosh against the throwaway database only.
+  - The options are at the top of the script. `--click` chains clicks to drive a flow through dialogs.
+  - Look at every screenshot.
+  - Screenshots stay in the scratchpad, never in the repository.
+- Read what was stored. Use the Api (journal, state), and mongosh against the throwaway database only, for the groups and entry types actually written.
 
 ## 3. Clean up (always, also after a failure)
 
-- Stop the run with Ctrl+C, or stop the task or process you started (only your own).
-- Drop the database: `mongosh "mongodb://localhost:27017/fintrack_e2e_2_step13?replicaSet=rs0" --quiet --eval "db.dropDatabase()"`. Check the name before running it: it must start with `fintrack_e2e_`.
-- Check that ports 7071 and 5180 are free (`Get-NetTCPConnection -LocalPort 7071,5180 -State Listen`). Port 10000 is left alone.
+- Stop the app: find the pwsh process whose command line contains `run-local.ps1` (`Get-CimInstance Win32_Process`) and run `taskkill /PID <pid> /T /F`. The background command then reports exit 1; that is expected.
+  - Stop only processes you started.
+- Drop the database:
+  ```
+  mongosh "mongodb://localhost:27017/fintrack_e2e_2_step13?replicaSet=rs0" --quiet --eval "db.dropDatabase()"
+  ```
+  Check the name first: it must start with `fintrack_e2e_`.
+- Check that ports 7071 and 5180 are free (`Get-NetTCPConnection -LocalPort 7071,5180 -State Listen`). Leave port 10000 alone.
 
 ## 4. Report
 
-In the step's Result note, give the database name, the rows run, the check count, the widths and themes seen, and what was not checked.
+In the step's Result note, give:
+- the database name;
+- the rows run and the number of checks;
+- the widths and themes seen;
+- that the app was stopped with taskkill;
+- what was not checked.

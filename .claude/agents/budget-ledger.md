@@ -51,6 +51,7 @@ Do not read the whole plan index, `docs/DECISIONS.md` or earlier stage plans unl
 7. **Web resources**, when the step adds error codes: `Error.<code>` (and `Error.<code>.WithParams` if it has parameters) in `src/Web/FinTrack.Web/Resources/SharedResource.resx`, plus the entry type's display name.
 
 ## Verify before reporting
+In a plan step, the orchestrator runs the full suite, the hand mutations and the end-to-end check (skill `run-plan-step`). Do those only when your brief asks for them; otherwise build, run the touched projects' tests, and say in your reply what you left to the orchestrator. Report each doubt as a decision for the orchestrator; do not settle it yourself.
 - `dotnet build -c Debug` and `dotnet build -c Release`: 0 warnings (IDE1006 naming: private fields `camelCase` without `_`).
 - `dotnet test` (all) and the touched projects with `dotnet test --project <path>`.
 - Break the new code on purpose 3–5 times (one mutation at a time, each compiling), confirm a test fails, restore it, then `dotnet build --no-incremental`. Report each mutation and how many tests caught it; report equivalent mutants honestly.
