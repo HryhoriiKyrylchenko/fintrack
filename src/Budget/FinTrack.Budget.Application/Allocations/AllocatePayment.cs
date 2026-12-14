@@ -4,6 +4,7 @@ using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Loans;
 using FinTrack.Budget.Domain.Plans;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Monetary;
 using FluentResults;

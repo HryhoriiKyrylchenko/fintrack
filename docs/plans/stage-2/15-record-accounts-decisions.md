@@ -54,3 +54,5 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 - **Review:** `code-reviewer`, two rounds. The first returned CHANGES REQUIRED (3 MAJOR: tense, owner scoping, scenario figures at steps 21 and 22; 6 MINOR; 3 NIT), all fixed. The second returned APPROVE WITH NITS; the MINOR and three NITs were fixed. One optional NIT was left as it is: the migration exception's wording also covers a future engine migration, which is intended.
 - **Verified:** `git diff --check` clean; LF endings; non-ASCII counts unchanged; no file under `src/` or `tests/` touched, so the build and tests are unchanged and were not run.
 - **Not verified:** CI (runs on the pull request).
+
+*Merged as PR #98 (`2f520c2`); CI green on the pull request and on `main` (4097 tests, 3 explicit skipped).*

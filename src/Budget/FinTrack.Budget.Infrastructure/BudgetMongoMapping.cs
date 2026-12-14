@@ -79,7 +79,6 @@ public static class BudgetMongoMapping
             BsonClassMap.RegisterClassMap<Bucket>(MapBucket);
             BsonClassMap.RegisterClassMap<Account>(MapAccount);
 
-            BsonSerializer.RegisterSerializer(new EntrySourceSerializer());
             BsonSerializer.RegisterDiscriminatorConvention(typeof(JournalEntry), new ScalarDiscriminatorConvention(TypeElement));
             BsonClassMap.RegisterClassMap<JournalEntry>(MapJournalEntry);
             BsonClassMap.RegisterClassMap<SingleBucketEntry>(MapSingleBucketEntry);

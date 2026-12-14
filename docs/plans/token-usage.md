@@ -30,3 +30,17 @@ Findings (13 Dec 2026):
 ## Later steps
 
 Add a row block per measured step, with the session's first 8 characters, and one line on what changed.
+
+### Step 15 (R, docs), session `aeaa8398`
+
+The session also held the design discussion that led to C21 to C27.
+
+| Agent | Model | Turns | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|
+| main | Opus | 74 | 198.9k | 10.0M | 52.3k |
+| planner | Opus | 35 | 221.2k | 4.7M | 98.0k |
+| general-purpose spec edits (two rounds) | Opus | 71 | 210.1k | 9.8M | 51.8k |
+| code-reviewer (two rounds) | Opus | 38 | 171.1k | 4.2M | 31.2k |
+| **total** | | | | 28.8M | 233.3k |
+
+Lesson: delegating the large ARCHITECTURE edits kept main's context under 200k. The spec agent was the largest single cost, because it read ARCHITECTURE's long lines whole. Next time, brief it with exact line anchors.

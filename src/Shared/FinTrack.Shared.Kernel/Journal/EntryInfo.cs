@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace FinTrack.Budget.Domain.Journal;
+namespace FinTrack.Shared.Kernel.Journal;
 
 /// <summary>
 /// The descriptive fields every entry carries (ARCHITECTURE 4.2): a note, tags, the source and the group. A

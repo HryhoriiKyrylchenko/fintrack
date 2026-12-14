@@ -1,4 +1,4 @@
-namespace FinTrack.Budget.Domain.Journal;
+namespace FinTrack.Shared.Kernel.Journal;
 
 /// <summary>
 /// Where an entry stands in the replay order (<see cref="ReplayOrder"/>): its business date, its recorded
@@ -11,7 +11,7 @@ namespace FinTrack.Budget.Domain.Journal;
 public readonly record struct ReplayPosition(DateOnly OccurredOn, DateTimeOffset RecordedAt, Guid Id) : IComparable<ReplayPosition>
 {
     /// <summary>The position of <paramref name="entry"/>.</summary>
-    public static ReplayPosition Of(JournalEntry entry)
+    public static ReplayPosition Of(IJournalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
         return new ReplayPosition(entry.OccurredOn, entry.RecordedAt, entry.Id);

@@ -1,6 +1,6 @@
 using System.Text;
 using FinTrack.Budget.Application.Buckets;
-using FinTrack.Budget.Domain.Journal;
+using FinTrack.Shared.Kernel.Journal;
 using FluentValidation;
 
 namespace FinTrack.Budget.Application.Journal;

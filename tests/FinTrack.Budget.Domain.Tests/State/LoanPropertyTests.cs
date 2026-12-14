@@ -4,6 +4,7 @@ using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Loans;
 using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Tests.Common;
 

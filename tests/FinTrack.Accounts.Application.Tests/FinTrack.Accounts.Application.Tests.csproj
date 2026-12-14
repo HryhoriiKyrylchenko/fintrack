@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Accounts/FinTrack.Accounts.Application/FinTrack.Accounts.Application.csproj" />
+  </ItemGroup>
+</Project>

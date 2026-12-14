@@ -2,6 +2,7 @@ using FinTrack.Budget.Application;
 using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Tests.Common;
