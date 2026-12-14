@@ -1,6 +1,7 @@
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Journal;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Monetary;
 using FluentResults;

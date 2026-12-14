@@ -4,6 +4,7 @@ using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;

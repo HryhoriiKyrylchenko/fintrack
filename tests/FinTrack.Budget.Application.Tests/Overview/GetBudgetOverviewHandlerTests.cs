@@ -4,6 +4,7 @@ using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using System.Text.Json;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Json;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;

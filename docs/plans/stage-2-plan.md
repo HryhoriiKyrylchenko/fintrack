@@ -181,7 +181,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 14 | [Stage 2a verification and docs](stage-2/14-stage-2a-verification.md) | R | orchestrator | 2 to 13 | done |
 | | **Accounts context (before stage 2b; C21 to C27)** | | | | |
 | 15 | [Record the Accounts decisions](stage-2/15-record-accounts-decisions.md) | R | orchestrator | approval | done |
-| 16 | [The Accounts context, built beside Budget](stage-2/16-accounts-context.md) | C | `ledger` (opus) | 15 | todo |
+| 16 | [The Accounts context, built beside Budget](stage-2/16-accounts-context.md) | C | `ledger` (opus) | 15 | done |
 | 17 | [Switch to the Accounts context; Budget without accounts](stage-2/17-accounts-switch.md) | C | `ledger` (opus) | 16 | todo |
 | 18 | [Migration of accounts and balances out of Budget](stage-2/18-accounts-migration.md) | C | `ledger` (opus); the run on `fintrack` by the developer | 17 | todo |
 | 19 | [Web: an account's balance history; the Journal without balances](stage-2/19-accounts-history-web.md) | M | `frontend-implementer` | 17 | todo |

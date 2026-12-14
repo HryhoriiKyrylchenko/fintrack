@@ -2,6 +2,7 @@ using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
+using FinTrack.Shared.Kernel.Journal;
 
 namespace FinTrack.Budget.Application;
 

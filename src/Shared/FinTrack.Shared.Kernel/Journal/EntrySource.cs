@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
-namespace FinTrack.Budget.Domain.Journal;
+namespace FinTrack.Shared.Kernel.Journal;
 
 /// <summary>
 /// Where an entry came from (ARCHITECTURE 4.2): <c>Manual</c>, <c>Import:&lt;connector&gt;</c> or
