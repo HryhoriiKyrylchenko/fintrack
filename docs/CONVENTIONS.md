@@ -32,6 +32,7 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `e2e-r
   - the suite on the newest MongoDB;
   - the explicit tests (live Frankfurter, and replay timing in the run summary);
   - Stryker per project (reports as artifacts).
+- **Code scanning** (`.github/workflows/codeql.yml`, advanced setup; GitHub's default setup is off because it cannot scan hidden folders): CodeQL on every pull request, on push to `main` and weekly, for Actions, C# and JavaScript. The JavaScript scan lists its folders in `.github/codeql/javascript.yml`, `.claude/` included; a new folder with JavaScript outside them must be added there.
 - MongoDB start for both workflows: `.github/actions/start-mongo`. Security reports: `SECURITY.md` (private vulnerability reporting).
 
 ## Commands beyond the daily ones in `CLAUDE.md`
