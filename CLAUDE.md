@@ -85,7 +85,7 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 
 ## Agents
 
-Project agents in `.claude/agents/` (`ledger`, `frontend-implementer`, `code-reviewer`, `planner`) replace global agents of the same name. The global `implementer`, `senior-implementer`, `scaffolder`, `test-writer` and `debugger` are used as they are. Which agent and model a step uses, and the review rounds, are in the skill `run-plan-step`. Bugs → `debugger`; when its fix touches an invariant or the write path, the fix goes to `ledger`.
+Project agents in `.claude/agents/` (`ledger`, `frontend-implementer`, `code-reviewer`, `planner`, `test-writer`) replace global agents of the same name. The global `implementer`, `senior-implementer`, `scaffolder` and `debugger` are used as they are. Which agent and model a step uses, and the review rounds, are in the skill `run-plan-step`. Bugs → `debugger`; when its fix touches an invariant or the write path, the fix goes to `ledger`.
 
 ## Commands
 

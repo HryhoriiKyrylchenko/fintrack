@@ -69,7 +69,7 @@ Step 1 of a stage records the approved decisions in ARCHITECTURE (with rows in `
 - Shared kernel, `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), anything across contexts outside the ledgers, a new context's skeleton that is not a ledger, auth, stored-format changes that need an upcaster → `senior-implementer`.
 - Web → `frontend-implementer`.
 - Mechanical copies of an existing example (DTOs, registration lines, renames) → `scaffolder`.
-- Mutation-testing and test-audit steps, tests added after the fact → `test-writer`.
+- Mutation-testing and test-audit steps, tests added after the fact → `test-writer` (the project's agent; it also does each step's verification run).
 - Bugs and failing builds or tests → `debugger`; it stops and reports when the fix touches an invariant or the write path, and the fix goes to `ledger`.
 - Docs-only steps (R) → the orchestrator. Every step → `code-reviewer` afterwards.
 - Also: moderate refactors inside one project → `implementer`; "across contexts" means Budget ↔ Investments through `Contracts` and the outbox.

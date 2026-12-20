@@ -4,7 +4,14 @@
 //
 // Usage:
 //   node .claude/skills/token-usage/scripts/token-usage.mjs --list [--grep <text>]   sessions, newest first: start, size, mentions of <text>
-//   node .claude/skills/token-usage/scripts/token-usage.mjs --session <id prefix or path to a .jsonl> [--sources | --json]
+//   node .claude/skills/token-usage/scripts/token-usage.mjs --session <id prefix or path to a .jsonl> [--sources | --json | --markdown]
+//   node .claude/skills/token-usage/scripts/token-usage.mjs --branch <step branch>   a results.md block per ended session naming it
+//
+// --markdown prints the session as a block for ../results.md (heading, table, total; the kind and the lesson are left to fill in).
+// --branch finds the sessions that have ended (those in .claude/metrics/sessions.jsonl, written by the SessionEnd hook, so never
+// the session that runs it) and whose transcript names <step branch>, and prints --markdown for each, oldest first. A session
+// that names the branch less than a tenth as often as the session that names it most (one that only mentions it, such as the
+// previous step's) is listed as skipped; check it with --session if in doubt.
 //
 // --json prints the same figures as one JSON line instead of the table (the SessionEnd hook,
 // .claude/hooks/session-usage.mjs, appends it to .claude/metrics/sessions.jsonl).
@@ -26,10 +33,12 @@ const projectDir = join(homedir(), ".claude", "projects", process.cwd().replace(
 
 if (args.list) {
     list();
+} else if (args.branch) {
+    byBranch(String(args.branch));
 } else if (args.session) {
-    report(resolveSession(args.session), Boolean(args.sources), Boolean(args.json));
+    report(resolveSession(args.session), Boolean(args.sources), Boolean(args.json), Boolean(args.markdown));
 } else {
-    console.error("Usage: node .claude/skills/token-usage/scripts/token-usage.mjs --list [--grep <text>] | --session <id or path> [--sources | --json]; run it from the repository root.");
+    console.error("Usage: node .claude/skills/token-usage/scripts/token-usage.mjs --list [--grep <text>] | --session <id or path> [--sources | --json | --markdown] | --branch <step branch>; run it from the repository root.");
     process.exit(1);
 }
 
@@ -45,6 +54,28 @@ function list() {
     }
 }
 
+function byBranch(branch) {
+    const log = join(process.cwd(), ".claude", "metrics", "sessions.jsonl");
+    if (!existsSync(log)) fail(`No session log at ${log}: the SessionEnd hook is not registered on this machine.`);
+    const ended = new Map();
+    for (const o of readJsonl(log)) if (o.session) ended.set(o.session, o.from ?? "");
+    const found = [...ended].map(([id, from]) => ({ id, from, file: join(projectDir, `${id}.jsonl`) }))
+        .filter(x => existsSync(x.file))
+        .map(x => ({ ...x, mentions: readFileSync(x.file, "utf8").split(branch).length - 1 }))
+        .filter(x => x.mentions > 0)
+        .sort((a, b) => a.from.localeCompare(b.from));
+    if (found.length === 0) fail(`No ended session names ${branch}.`);
+    const most = Math.max(...found.map(x => x.mentions));
+    for (const x of found.filter(x => x.mentions * 10 < most)) {
+        console.log(`<!-- skipped session ${x.id.slice(0, 8)}: names ${branch} only ${x.mentions} times -->`);
+    }
+    for (const x of found.filter(x => x.mentions * 10 >= most)) {
+        console.log(`<!-- session ${x.id.slice(0, 8)}: names ${branch} ${x.mentions} times -->`);
+        report(x.file, false, false, true);
+        console.log("");
+    }
+}
+
 function resolveSession(s) {
     if (s.endsWith(".jsonl") && existsSync(s)) return s;
     const match = existsSync(projectDir) ? readdirSync(projectDir).filter(f => f.startsWith(s) && f.endsWith(".jsonl")) : [];
@@ -52,7 +83,7 @@ function resolveSession(s) {
     return join(projectDir, match[0]);
 }
 
-function report(file, sources, json) {
+function report(file, sources, json, markdown) {
     const rows = [["main", analyse(file)]];
     const subDir = join(file.replace(/\.jsonl$/, ""), "subagents");
     if (existsSync(subDir)) {
@@ -65,6 +96,7 @@ function report(file, sources, json) {
             }
             rows.push([name, analyse(join(subDir, f))]);
         }
+        rows.splice(1, rows.length - 1, ...rows.slice(1).sort((a, b) => a[1].from.localeCompare(b[1].from)));
     }
     if (json) {
         const agents = rows.map(([name, t]) => ({ agent: name, ...t }));
@@ -73,6 +105,10 @@ function report(file, sources, json) {
             session: basename(file, ".jsonl"), from: agents[0].from, to: agents[0].to, agents,
             total: { turns: sum("turns"), cacheWrite: sum("cacheWrite"), cacheRead: sum("cacheRead"), output: sum("output"), input: sum("input") },
         }));
+        return;
+    }
+    if (markdown) {
+        printMarkdown(basename(file, ".jsonl"), rows);
         return;
     }
     const k = n => `${(n / 1000).toFixed(1)}k`;
@@ -87,6 +123,25 @@ function report(file, sources, json) {
     console.log(["TOTAL", "", total.turns, "", "", "", k(total.cacheWrite), k(total.cacheRead), k(total.output),
         `uncached input ${k(total.input)}`].join(" | "));
     if (sources) printSources(file);
+}
+
+// The block format of ../results.md ("Later steps"); k = thousand, M = million tokens.
+function printMarkdown(session, rows) {
+    const k = n => `${(n / 1000).toFixed(1)}k`;
+    const m = n => `${(n / 1e6).toFixed(1)}M`;
+    const model = id => /opus/i.test(id) ? "Opus" : /sonnet/i.test(id) ? "Sonnet" : /haiku/i.test(id) ? "Haiku" : /fable/i.test(id) ? "Fable" : id;
+    console.log(`### Step N (kind), session \`${session.slice(0, 8)}\``);
+    console.log("");
+    console.log("| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |");
+    console.log("|---|---|---|---|---|---|---|");
+    let turns = 0, cacheRead = 0, output = 0;
+    for (const [name, t] of rows) {
+        turns += t.turns; cacheRead += t.cacheRead; output += t.output;
+        console.log(`| ${name} | ${model(t.model)} | ${t.turns} | ${t.agentCtx === null ? "-" : k(t.agentCtx)} | ${k(t.peakCtx)} | ${m(t.cacheRead)} | ${k(t.output)} |`);
+    }
+    console.log(`| **total** | | ${turns} | | | ${m(cacheRead)} | ${k(output)} |`);
+    console.log("");
+    console.log("Lesson: ");
 }
 
 // One turn is one assistant message; a message is logged once per content block, so count each ID once.
