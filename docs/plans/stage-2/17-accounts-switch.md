@@ -62,3 +62,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Hand mutations (by `test-writer`), all caught: the reconciliation asking for the day before (Budget.Application.Tests 9); a failure of `GetAccountBalancesOn` swallowed (1, `AFailureOfTheAccountsQuery_IsPassedOnAsItIs`); a failed reversal answered 204 (Api.IntegrationTests 6); the history ignoring the route ID (3).
   - `git diff --check main` clean.
 - **Not verified:** another owner's account through the Api (the local auth knows one owner; covered by the integration tests); reversing a balance in the UI (step 19); CI (runs on the pull request).
+- *Merged as PR #103 (`f201d3f`); CI green on the pull request and on `main` (4196 tests, 3 explicit skipped).*

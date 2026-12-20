@@ -13,6 +13,8 @@ public class ArchitectureRulesTests
     [InlineData("FinTrack.Investments.Contracts", true)]
     [InlineData("FinTrack.Api", true)]
     [InlineData("FinTrack.Web", true)]
+    [InlineData("FinTrack.Tools.Migrate", true)]
+    [InlineData("FinTrack.Tools.Migrate.Extra", false)]
     [InlineData("FinTrack.Shared", false)]
     [InlineData("FinTrack.Budget.Core", false)]
     [InlineData("FinTrack.Budget.Domain.Extra", false)]
@@ -55,6 +57,20 @@ public class ArchitectureRulesTests
     [InlineData("FinTrack.Web", "FinTrack.Budget.Application", false)]
     [InlineData("FinTrack.Web", "FinTrack.Shared.Infrastructure", false)]
     [InlineData("FinTrack.Budget.Infrastructure", "FinTrack.Api", false)]
+    // Tools (plan 2 C23): each context's Infrastructure and Shared.Infrastructure, nothing else; no project references a tool.
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Budget.Infrastructure", true)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Accounts.Infrastructure", true)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Shared.Infrastructure", true)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Shared.Kernel", true)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Budget.Domain", false)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Budget.Application", false)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Accounts.Contracts", false)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Api", false)]
+    [InlineData("FinTrack.Tools.Migrate", "FinTrack.Tools.Other", false)]
+    [InlineData("FinTrack.Api", "FinTrack.Tools.Migrate", false)]
+    [InlineData("FinTrack.Budget.Infrastructure", "FinTrack.Tools.Migrate", false)]
+    [InlineData("FinTrack.Shared.Infrastructure", "FinTrack.Tools.Migrate", false)]
+    [InlineData("FinTrack.Web", "FinTrack.Tools.Migrate", false)]
     public void IsProjectReferenceAllowed_FollowsRules(string from, string to, bool expected) =>
         ArchitectureRules.IsProjectReferenceAllowed(Parse(from), Parse(to)).ShouldBe(expected);
 
@@ -78,6 +94,9 @@ public class ArchitectureRulesTests
     [InlineData("Contracts", "MongoDB.Driver", false)]
     [InlineData("Contracts", "Microsoft.Extensions.Logging.Abstractions", false)]
     [InlineData("Contracts", "MediatR", false)]
+    [InlineData("Tool", "MongoDB.Driver", true)]
+    [InlineData("Tool", "Microsoft.Extensions.DependencyInjection", false)]
+    [InlineData("Tool", "Mediator.Abstractions", false)]
     public void IsPackageAllowed_FollowsAllowList(string role, string package, bool expected) =>
         ArchitectureRules.IsPackageAllowed(Enum.Parse<ProjectRole>(role), package).ShouldBe(expected);
 
