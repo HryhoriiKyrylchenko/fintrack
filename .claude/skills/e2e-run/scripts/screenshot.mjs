@@ -2,7 +2,7 @@
 // (Edge or Chrome), driven through the DevTools Protocol. No npm package.
 //
 // Usage:
-//   node scripts/dev/screenshot.mjs --url http://localhost:5180/ --out shot.png
+//   node .claude/skills/e2e-run/scripts/screenshot.mjs --url http://localhost:5180/ --out shot.png
 //        [--width 360] [--height 800] [--theme light|dark] [--lang pl-PL] [--timezone Europe/Warsaw]
 //        [--wait "text on the page"] [--click "button text"] [--then-wait "text"] [--eval "js expression"]
 //        [--timeout 60]
@@ -23,7 +23,7 @@ import { join } from "node:path";
 
 const args = parseArgs(process.argv.slice(2));
 if (!args.url || !args.out) {
-    console.error("Usage: node scripts/dev/screenshot.mjs --url <url> --out <file.png> [options]; see the comment at the top.");
+    console.error("Usage: node .claude/skills/e2e-run/scripts/screenshot.mjs --url <url> --out <file.png> [options]; see the comment at the top.");
     process.exit(1);
 }
 

@@ -1,10 +1,13 @@
 // Token usage of a Claude Code session and its subagents, read from the local transcripts that Claude Code
-// keeps under ~/.claude/projects/<this repository>/. Used to compare plan steps (docs/plans/token-usage.md).
+// keeps under ~/.claude/projects/<this repository>/. Used to compare plan steps (../results.md).
 // Reads local files only; prints counts, never transcript text. No npm package.
 //
 // Usage:
-//   node scripts/dev/token-usage.mjs --list [--grep <text>]   sessions, newest first: start, size, mentions of <text>
-//   node scripts/dev/token-usage.mjs --session <id prefix or path to a .jsonl> [--sources]
+//   node .claude/skills/token-usage/scripts/token-usage.mjs --list [--grep <text>]   sessions, newest first: start, size, mentions of <text>
+//   node .claude/skills/token-usage/scripts/token-usage.mjs --session <id prefix or path to a .jsonl> [--sources | --json]
+//
+// --json prints the same figures as one JSON line instead of the table (the SessionEnd hook,
+// .claude/hooks/session-usage.mjs, appends it to .claude/metrics/sessions.jsonl).
 //
 // The session table has one row per agent (the orchestrator is "main"):
 //   first ctx      context of the agent's first turn (system prompt, CLAUDE.md, agent file, the brief)
@@ -24,9 +27,9 @@ const projectDir = join(homedir(), ".claude", "projects", process.cwd().replace(
 if (args.list) {
     list();
 } else if (args.session) {
-    report(resolveSession(args.session), Boolean(args.sources));
+    report(resolveSession(args.session), Boolean(args.sources), Boolean(args.json));
 } else {
-    console.error("Usage: node scripts/dev/token-usage.mjs --list [--grep <text>] | --session <id or path> [--sources]; run it from the repository root.");
+    console.error("Usage: node .claude/skills/token-usage/scripts/token-usage.mjs --list [--grep <text>] | --session <id or path> [--sources | --json]; run it from the repository root.");
     process.exit(1);
 }
 
@@ -49,7 +52,7 @@ function resolveSession(s) {
     return join(projectDir, match[0]);
 }
 
-function report(file, sources) {
+function report(file, sources, json) {
     const rows = [["main", analyse(file)]];
     const subDir = join(file.replace(/\.jsonl$/, ""), "subagents");
     if (existsSync(subDir)) {
@@ -62,6 +65,15 @@ function report(file, sources) {
             }
             rows.push([name, analyse(join(subDir, f))]);
         }
+    }
+    if (json) {
+        const agents = rows.map(([name, t]) => ({ agent: name, ...t }));
+        const sum = key => agents.reduce((s, a) => s + a[key], 0);
+        console.log(JSON.stringify({
+            session: basename(file, ".jsonl"), from: agents[0].from, to: agents[0].to, agents,
+            total: { turns: sum("turns"), cacheWrite: sum("cacheWrite"), cacheRead: sum("cacheRead"), output: sum("output"), input: sum("input") },
+        }));
+        return;
     }
     const k = n => `${(n / 1000).toFixed(1)}k`;
     console.log(`Session ${basename(file, ".jsonl")}`);

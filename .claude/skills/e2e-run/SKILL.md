@@ -32,9 +32,9 @@ The real database `fintrack` holds the developer's data. **Never** read from it,
 - A failing check may be the script's own fault. Read every failure, and the passes too, before trusting them. Report them as "N checks, all passing", or name each one that failed.
 - UI checks at 360 and 1280 px, in light and dark:
   ```
-  node scripts/dev/screenshot.mjs --url http://localhost:5180/<route> --out <scratchpad>/<name>.png --width 360 --theme dark --wait "<text>" [--click "a >> b"]
+  node .claude/skills/e2e-run/scripts/screenshot.mjs --url http://localhost:5180/<route> --out <scratchpad>/<name>.png --width 360 --theme dark --wait "<text>" [--click "a >> b"]
   ```
-  - The options are at the top of the script. `--click` chains clicks to drive a flow through dialogs.
+  - The options are at the top of the script (`scripts/screenshot.mjs` in this skill's folder). `--click` chains clicks to drive a flow through dialogs.
   - Look at every screenshot.
   - Screenshots stay in the scratchpad, never in the repository.
 - Read what was stored. Use the Api (journal, state), and mongosh against the throwaway database only, for the groups and entry types actually written.

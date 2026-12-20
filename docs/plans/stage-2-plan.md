@@ -150,7 +150,7 @@ Reused: `plan.past_period_changed`, `plan.pause_overlaps`, `plan.not_found`, `pl
 - Then 3 to 5 hand mutations, each compiling and each caught; report equivalent mutants honestly. Afterwards `dotnet build --no-incremental`.
 - Build Debug and Release with 0 warnings; `dotnet test` (Release, as CI runs it); the model test once with `CsCheck_Time=20` in a step that changes Budget.
 - End to end with `pwsh scripts/run-local.ps1` against `Mongo__DatabaseName=fintrack_e2e_<step>`, offline rates where they do not matter (`FxRates__BaseAddress=http://127.0.0.1:9/`, `FxRates__Timeout=00:00:02`). Drop the database afterwards and never touch `fintrack`. Check ports 7071, 5180 and 10000 are free (Rider's Azurite on 10000 is reused, never stopped).
-- UI at 360 and 1280 px, light and dark (`node scripts/dev/screenshot.mjs`).
+- UI at 360 and 1280 px, light and dark (`node .claude/skills/e2e-run/scripts/screenshot.mjs`).
 - Edited files LF (`git ls-files --eol`), `git diff --check main` clean, no new characters above U+007F unless deliberate (compare with `git show main:<file>`).
 - Write the "Result" note in the step file (what was verified and what was not) and set its status in the Steps table. Update ARCHITECTURE (with a row in `docs/DECISIONS.md`), CLAUDE.md, `docs/CONVENTIONS.md`, `.claude/rules/` and DESIGN when a decision changes.
 - **No commit or push before the developer's review.** Then commit, push, open the PR, wait for green CI, merge with a merge commit, delete the branch on GitHub and locally, pull `main`, confirm CI on `main`. Stop after each step.

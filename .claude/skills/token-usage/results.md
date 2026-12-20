@@ -1,6 +1,6 @@
 # Token usage per plan step
 
-How much a plan step costs in Claude Code tokens, so a change to the guidance or the workflow can be measured. Measured with `node scripts/dev/token-usage.mjs --session <id> [--sources]` from the repository root; it reads the local transcripts only.
+How much a plan step costs in Claude Code tokens, so a change to the guidance or the workflow can be measured. Measured with the skill `token-usage` (`SKILL.md` next to this file); its script reads the local transcripts only.
 
 How to read the figures:
 - Every turn re-reads the whole context from the prompt cache, so **cache reads** dominate the cost. They grow with the number of turns times the size of the context.

@@ -9,7 +9,7 @@ The plan index is `docs/plans/stage-<phase>-plan.md`, with "Rules for every step
 
 ## Keep the orchestrator's context small
 
-You run on the most expensive model, and every turn re-reads your whole context, so your context is the main cost of a step (`docs/plans/token-usage.md`: about 70 % in step 13). Subagents do the reading and the long-running work; you decide and check.
+You run on the most expensive model, and every turn re-reads your whole context, so your context is the main cost of a step (`.claude/skills/token-usage/results.md`: about 70 % in step 13). Subagents do the reading and the long-running work; you decide and check.
 - **Read narrowly.** Read the step file, the decisions it names, and the parts of the code a decision depends on. Find those parts with grep (`-n`, a few lines of context) or Read with offset and limit. Do not read whole source files "for background": the implementer reads code. Do not read other steps' notes unless the step file points to them.
 - **Never read the same thing twice.** Note what you need from a file the first time you read it. Read a diff once, as `git diff --stat` first and then per file, only for the files you need to check.
 - **Keep output short.** Cut long command output with `head`, `tail` or `cut -c1-200`. Builds and test runs report their last lines only; read the full log only when something fails. Grep a long-lined file (DECISIONS, the plans) with `cut` so a match does not return a whole table row.
@@ -99,5 +99,5 @@ Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 12
      - If a test fails on `main` that passed on the PR, find the cause before calling it flaky.
   5. Delete the branch on GitHub and locally, and pull `main`.
   6. Confirm that CI passes on `main` and ran the full test count (`gh run view <id> --log | grep "total:"`).
-- After the merge, measure the step: `node scripts/dev/token-usage.mjs --session <this session's id prefix>`, plus the earlier session when the step was split at the handover. Add a block to `docs/plans/token-usage.md` in the next step's branch. Get the id from `--list --grep <step branch>`.
+- After the merge, suggest that the developer runs `/token-usage <step>` (the skill records the step's cost; only they can start it).
 - Stop after each step. Do not start the next one without the developer's word.
