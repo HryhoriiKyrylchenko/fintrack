@@ -44,3 +44,17 @@ The session also held the design discussion that led to C21 to C27.
 | **total** | | | | 28.8M | 233.3k |
 
 Lesson: delegating the large ARCHITECTURE edits kept main's context under 200k. The spec agent was the largest single cost, because it read ARCHITECTURE's long lines whole. Next time, brief it with exact line anchors.
+
+### Step 16 (back end, C), session `638a3371`
+
+The first step run with the `run-plan-step` rules of 13 Dec (no broad reading by the orchestrator, verification in a Sonnet subagent). No end-to-end run (the Api was not wired until step 17).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 57 | 101.5k | 155.7k | 6.4M | 33.2k |
+| ledger (implementation) | Opus | 184 | - | 366.2k | 36.2M | 205.6k |
+| test-writer (hand mutations) | Sonnet | 12 | - | 32.9k | 0.3M | 6.7k |
+| code-reviewer | Opus | 41 | - | 187.0k | 4.7M | 23.7k |
+| **total** | | 294 | | | 47.6M | 269.2k |
+
+Lesson: the orchestrator rules worked: main delegated at 101.5k (step 13: 138.5k) and took 14 % of the cache reads (step 13: 86 %). The cost moved to the implementer: `ledger` on Opus ran 184 turns up to 366k without compacting, 76 % of the step. The next lever is the implementer's context: from step 17, a C step is briefed in two slices, each a fresh agent call (skill `run-plan-step`, section 2).
