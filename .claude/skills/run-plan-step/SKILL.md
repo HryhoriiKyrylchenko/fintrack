@@ -20,6 +20,11 @@ You run on the most expensive model, and every turn re-reads your whole context,
 - Read the plan index ("Rules for every step" and the table) and the step file. Read only the decisions the step file names.
 - Check that every step in "Depends on" is `done`.
 - Branch `stage-<phase>/NN-short-name` from an up-to-date `main`. The branch name is in the step file.
+- **Record the previous step's token usage**, as the first commit on the branch:
+  - Run `node .claude/skills/token-usage/scripts/token-usage.mjs --branch <previous step's branch>`. It prints a ready block for each ended session of that step, and lists the sessions it skipped (those that only mention the branch).
+  - Add the blocks to `.claude/skills/token-usage/results.md` under "Later steps", in the format of the blocks there. Fill in the step and its kind, shorten the agent names, merge a step's two sessions (handover) into one block if there are two, and write one line on what changed or was learned, compared with a step of similar kind.
+  - Commit only that file: `docs: record step N's token usage`, with the attribution trailer. The developer allowed this one commit without review; it stays local and is pushed with the step's pull request. Every other commit still waits for review (section 4).
+  - If the script finds no session (the SessionEnd hook is not registered on this machine, or the previous step ran in this same session, which has not ended yet), skip this and say so.
 - Show the developer the step's plan in a few lines, with a recommendation wherever there is a trade-off, then go on. Wait only when a decision changes stored data, a contract's meaning or a visible design rule, or adds a package. Record what was decided in the step file under "Decided with the developer before the step".
 
 ## 2. Delegate
@@ -74,12 +79,11 @@ While it works:
 
 Then stop and tell the developer: "Good point to `/compact`, or to start a new session with: *Continue step N from its handover note (skill run-plan-step, section 3)*." You cannot compact yourself. A new session reads the step file and `git diff --stat`, not the history. Replace the Handover block with the Result note at the end.
 
-**Verification run, delegated.** Hand the end-to-end run (skill `e2e-run`) and the hand mutations (skill `finish-step`, item 2) to a `test-writer` subagent (Sonnet). Its logs and screenshots then stay out of your context. Brief it with:
-- the step file and the scenario rows;
+**Verification run, delegated.** Hand the end-to-end run and the hand mutations to the project's `test-writer` subagent (Sonnet; `.claude/agents/test-writer.md`, job 1). Its logs and screenshots then stay out of your context. The agent file holds the procedure, the rules and the report format, so brief it only with:
+- "Job 1, the verification run", the step file and the scenario rows;
 - the throwaway database name and the edge cases to try;
 - the mutations to make (3 to 5, in the new code, each with the test project expected to catch it);
-- the scripts of earlier steps to copy;
-- the report wanted: the checks run and their results, every failure or oddity seen (also in screenshots), each mutation and how many tests caught it, and each screenshot's path with one line on what it shows.
+- the scripts of earlier steps to copy, if any.
 
 Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 1280 px light, and any it flags), and read the stored journal summary it reports. A finding from the run is a fix for the implementer, as in a review. Never run the mutation harness while the reviewer is reading the files it edits.
 - Run `code-reviewer` with the step file path and the branch. Tell it:
@@ -106,5 +110,5 @@ Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 12
      - If a test fails on `main` that passed on the PR, find the cause before calling it flaky.
   5. Delete the branch on GitHub and locally, and pull `main`.
   6. Confirm that CI passes on `main` and ran the full test count (`gh run view <id> --log | grep "total:"`).
-- After the merge, suggest that the developer runs `/token-usage <step>` (the skill records the step's cost; only they can start it).
+- The step's token usage is recorded at the start of the next step (section 1), once this session has ended.
 - Stop after each step. Do not start the next one without the developer's word.
