@@ -10,10 +10,23 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 
+// The local database `fintrack` holds the developer's real data. Throwaway databases have a suffix
+// (fintrack_e2e_*, fintrack_it_*, fintrack_budget_*), so the bare lower-case word is the real one;
+// paths and namespaces are spelled `FinTrack`.
+const realDatabase = /(?<![\w-])fintrack(?![\w-])/;
+const throwawayDatabase = /Mongo__DatabaseName\s*=\s*['"]?fintrack_e2e_\w+/;
+
 let input = {};
 try { input = JSON.parse(readFileSync(0, "utf8")); } catch { process.exit(0); }
 const command = String(input.tool_input?.command ?? "");
-const reason = check(command, input.cwd ?? process.cwd(), currentBranch);
+// A crash would exit 1, which Claude Code treats as "let it run": fail closed instead. The guard can still
+// be fixed with the Edit tool, which it does not watch.
+let reason;
+try {
+    reason = check(command, input.cwd ?? process.cwd(), currentBranch);
+} catch (error) {
+    reason = `the guard itself failed (${error?.message ?? error}); fix .claude/hooks/bash-guard.mjs and run node .claude/hooks/test-hooks.mjs.`;
+}
 if (reason) {
     process.stderr.write(`Blocked by .claude/hooks/bash-guard.mjs: ${reason}\n`);
     process.exit(2);
@@ -21,6 +34,8 @@ if (reason) {
 
 // Returns the reason to block, or null. Exported shape kept simple so test-hooks.mjs can run it as a process.
 function check(cmd, cwd, branchOf) {
+    const database = checkDatabase(cmd, cwd);
+    if (database) return database;
     // As an MSBuild property (-p:, /p:, --property:) or an environment variable set at the start of a
     // command; the bare words in a commit message or an echo are fine.
     if (/([-/]p:|--?property:)NuGetAudit\s*=\s*false|\$env:NuGetAudit\s*=|(^|[;&|]\s*|\bexport\s+)NuGetAudit=false(\s|$)/im.test(cmd)) {
@@ -46,6 +61,30 @@ function check(cmd, cwd, branchOf) {
         if (args.some(a => /^(main|HEAD:main|[^-][^:]*:main|refs\/heads\/main)$/.test(a)) || (!args.some(a => !a.startsWith("-") && a !== "origin") && branchOf(cwd) === "main")) {
             return "`main` is protected: push the step's branch and open a pull request.";
         }
+    }
+    return null;
+}
+
+function checkDatabase(cmd, cwd) {
+    // git and gh never reach MongoDB, and their messages may name the tools and the database in prose.
+    if (/^\s*(cd\s+("[^"]*"|\S+)\s*&&\s*)?("[^"]*gh(\.exe)?"|\S*\bgh(\.exe)?|git)\s/.test(cmd)) return null;
+    const realData = "the database `fintrack` holds the developer's real data; Claude never reads, writes or drops it. Use a throwaway `fintrack_e2e_*` database (skill e2e-run); anything on the real data the developer runs themselves.";
+    if (/(^|[\s;&|(/\\])(mongosh|mongo|mongodump|mongorestore|mongoimport|mongoexport)(\.exe)?(\s|$)/.test(cmd)) {
+        if (realDatabase.test(cmd)) return realData;
+        for (const script of cmd.match(/[^\s'"]+\.js\b/g) ?? []) {
+            try {
+                if (realDatabase.test(readFileSync(resolve(cwd, script), "utf8"))) return `${realData} (in ${script})`;
+            } catch { /* not a readable file: nothing to check */ }
+        }
+    }
+    const startsApi = /\brun-local\.ps1\b/.test(cmd) || /\bfunc(\.exe)?\s+(host\s+)?start\b/.test(cmd)
+        || (/\bdotnet\s+run\b/.test(cmd) && (/FinTrack\.Api\b/.test(cmd) || inside(cwd, join(repoRoot, "src", "Api"))));
+    if (startsApi && !throwawayDatabase.test(cmd)) {
+        return "starting the Api without a throwaway database would open the real `fintrack` (local.settings.json). Set `$env:Mongo__DatabaseName = 'fintrack_e2e_<phase>_step<NN>'` in the same command (skill e2e-run).";
+    }
+    if (/\bFinTrack\.Tools\b/.test(cmd) && realDatabase.test(cmd)) return realData;
+    if (/\bbackup-local\.ps1\b/.test(cmd) && /-TargetDatabase\s+['"]?fintrack['"]?(\s|$)/i.test(cmd)) {
+        return "restoring into `fintrack` replaces the developer's real data; only the developer does that.";
     }
     return null;
 }

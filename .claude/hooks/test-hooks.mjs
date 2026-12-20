@@ -43,6 +43,32 @@ const guard = [
     ["git push origin HEAD:main", repoRoot, 2],
     ["git push -u origin stage-2/17-accounts-switch", repoRoot, 0],
     ["git log --oneline -5 && git status", repoRoot, 0],
+    // The real database `fintrack`
+    ["mongosh \"mongodb://localhost:27017/fintrack?replicaSet=rs0\" --quiet --eval \"db.buckets.find()\"", repoRoot, 2],
+    ["mongosh \"mongodb://localhost:27017/?replicaSet=rs0\" --eval \"db.getSiblingDB('fintrack').dropDatabase()\"", repoRoot, 2],
+    ["mongosh --quiet --eval \"use fintrack\"", repoRoot, 2],
+    ["mongosh --eval 'db.adminCommand({listDatabases:1}).databases.filter(d => /^fintrack/.test(d.name)).forEach(d => db.getSiblingDB(d.name).dropDatabase())'", repoRoot, 2],
+    ["mongodump --db fintrack --out C:/dump", repoRoot, 2],
+    ["mongorestore --nsInclude 'fintrack.*' C:/dump", repoRoot, 2],
+    ["mongosh \"mongodb://localhost:27017/fintrack_e2e_2_step17?replicaSet=rs0\" --quiet --eval \"db.dropDatabase()\"", repoRoot, 0],
+    ["mongosh \"mongodb://localhost:27017/?replicaSet=rs0\" --quiet --eval 'db.adminCommand({listDatabases:1,nameOnly:true}).databases.map(d => d.name).filter(n => /^fintrack_it_\\d{8}_\\d{6}_[0-9a-f]{16}$/.test(n) || /^fintrack_budget_\\d{8}_\\d{6}_[0-9a-f]{12}$/.test(n)).forEach(n => db.getSiblingDB(n).dropDatabase())'", repoRoot, 0],
+    ["mongosh --quiet --eval \"db.adminCommand({listDatabases:1,nameOnly:true})\"", repoRoot, 0],
+    ["pwsh scripts/run-local.ps1 *> C:/tmp/run-local.log", repoRoot, 2],
+    ["$env:Mongo__DatabaseName = 'fintrack'; pwsh scripts/run-local.ps1", repoRoot, 2],
+    ["$env:Mongo__DatabaseName = 'fintrack_e2e_2_step17'\n$env:FxRates__Timeout = '00:00:02'\npwsh scripts/run-local.ps1 *> C:/tmp/run-local.log", repoRoot, 0],
+    ["Mongo__DatabaseName=fintrack_e2e_x pwsh scripts/run-local.ps1", repoRoot, 0],
+    ["func start", join(repoRoot, "src", "Api", "FinTrack.Api"), 2],
+    ["dotnet run", join(repoRoot, "src", "Api", "FinTrack.Api"), 2],
+    ["dotnet run --project src/Api/FinTrack.Api", repoRoot, 2],
+    ["dotnet run --project src/Web/FinTrack.Web", repoRoot, 0],
+    ["dotnet run --project src/Tools/FinTrack.Tools.Migrate -- accounts-from-budget --database fintrack", repoRoot, 2],
+    ["dotnet run --project src/Tools/FinTrack.Tools.Migrate -- accounts-from-budget --database fintrack_e2e_2_step18", repoRoot, 0],
+    ["pwsh scripts/backup-local.ps1 -Restore C:/b/2026-12-20_1200 -TargetDatabase fintrack", repoRoot, 2],
+    ["pwsh scripts/backup-local.ps1 -Restore C:/b/2026-12-20_1200", repoRoot, 0],
+    ["pwsh scripts/backup-local.ps1 -Destination C:/b -Database fintrack", repoRoot, 0],
+    ["git commit -F - <<'EOF'\nblock mongosh on the real fintrack database\nEOF", repoRoot, 0],
+    ["\"/c/Program Files/GitHub CLI/gh.exe\" pr create --title t --body \"mongosh never touches fintrack\"", repoRoot, 0],
+    ["dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests", repoRoot, 0],
 ];
 for (const [command, cwd, expected] of guard) {
     expect(`bash-guard: ${command.split("\n")[0]}`, run("bash-guard.mjs", { tool_name: "Bash", tool_input: { command }, cwd }), expected);
@@ -63,6 +89,12 @@ try {
         const path = join(dir, name);
         writeFileSync(path, content);
         expect(`edit-check: ${name}`, run("edit-check.mjs", { tool_name: "Write", tool_input: { file_path: path } }), expected);
+    }
+    for (const [name, content, expected] of [["real.js", "db.getSiblingDB('fintrack').buckets.find()\n", 2], ["e2e.js", "db.getSiblingDB('fintrack_e2e_2_step17').dropDatabase()\n", 0]]) {
+        const path = join(dir, name);
+        writeFileSync(path, content);
+        const command = `mongosh "mongodb://localhost:27017/?replicaSet=rs0" --file ${path.replace(/\\/g, "/")}`;
+        expect(`bash-guard: mongosh --file ${name}`, run("bash-guard.mjs", { tool_name: "Bash", tool_input: { command }, cwd: repoRoot }), expected);
     }
 } finally {
     rmSync(dir, { recursive: true, force: true });

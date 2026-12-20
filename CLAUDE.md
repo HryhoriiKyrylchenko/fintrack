@@ -7,7 +7,7 @@ Guidance for Claude Code in this repository. It loads in every session and subag
 | `.claude/rules/backend.md`, `web.md`, `tests.md` | conventions per area | automatically, when files under `src/` or `tests/` are read; read the file yourself if it is not in your context |
 | `.claude/skills/run-plan-step` | orchestrating a plan step: agents, models, review rounds, PR flow | skill |
 | `.claude/skills/finish-step`, `e2e-run`, `mutation-testing` | "done means"; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
-| `.claude/settings.json`, `.claude/hooks/` | deny rules; hooks that block known-wrong commands and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
+| `.claude/settings.json`, `.claude/hooks/` | deny rules; hooks that block known-wrong commands (any command on the real `fintrack` database, the Api started without a `fintrack_e2e_*` one) and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
 | `docs/ARCHITECTURE.md` | the specification; read the sections a task touches | on demand |
 | `docs/DECISIONS.md` | the decision log (why a rule exists) | design questions only |
 | `docs/CONVENTIONS.md` | versions and packages, CI, rare commands, solution layout | adding a package or project |
