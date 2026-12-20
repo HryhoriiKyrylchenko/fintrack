@@ -6,7 +6,8 @@ Guidance for Claude Code in this repository. It loads in every session and subag
 |---|---|---|
 | `.claude/rules/backend.md`, `web.md`, `tests.md` | conventions per area | automatically, when files under `src/` or `tests/` are read; read the file yourself if it is not in your context |
 | `.claude/skills/run-plan-step` | orchestrating a plan step: agents, models, review rounds, PR flow | skill |
-| `.claude/skills/finish-step`, `e2e-run` | "done means"; end-to-end runs on a throwaway database | skill |
+| `.claude/skills/finish-step`, `e2e-run`, `mutation-testing` | "done means"; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
+| `.claude/settings.json`, `.claude/hooks/` | deny rules; hooks that block known-wrong commands (any command on the real `fintrack` database, the Api started without a `fintrack_e2e_*` one) and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
 | `docs/ARCHITECTURE.md` | the specification; read the sections a task touches | on demand |
 | `docs/DECISIONS.md` | the decision log (why a rule exists) | design questions only |
 | `docs/CONVENTIONS.md` | versions and packages, CI, rare commands, solution layout | adding a package or project |
@@ -90,12 +91,11 @@ Project agents in `.claude/agents/` (`ledger`, `frontend-implementer`, `code-rev
 
 ```
 pwsh scripts/check-prereqs.ps1  # prerequisites and MongoDB replica-set state (docs/LOCAL-SETUP.md)
-pwsh scripts/run-local.ps1      # Azurite + Api (:7071) + Web (:5180); Ctrl+C stops all. E2E runs: skill e2e-run
+pwsh scripts/run-local.ps1      # Azurite + Api (:7071) + Web (:5180); Ctrl+C stops all. E2E runs and screenshots: skill e2e-run
 dotnet build
 dotnet test                     # Microsoft.Testing.Platform runner (global.json)
 dotnet test --project <path>    # one project (MTP needs --project); integration tests need MongoDB:
                                 # FINTRACK_TEST_MONGO, default mongodb://localhost:27017/?replicaSet=rs0
-node scripts/dev/screenshot.mjs --url <url> --out <png> [--width 360] [--theme dark] [--wait <text>] [--click "a >> b"]
 ```
 
-CI, weekly jobs, backups, Stryker and replay timing: `docs/CONVENTIONS.md`. Local prerequisites: .NET SDK, Azure Functions Core Tools, MongoDB 8.0+ as a single-node replica set, Node.js, Azurite (`docs/LOCAL-SETUP.md`; Docker optional).
+CI, weekly jobs and backups: `docs/CONVENTIONS.md`; Stryker and replay timing: skill `mutation-testing`. Local prerequisites: .NET SDK, Azure Functions Core Tools, MongoDB 8.0+ as a single-node replica set, Node.js, Azurite (`docs/LOCAL-SETUP.md`; Docker optional).

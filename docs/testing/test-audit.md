@@ -13,7 +13,7 @@ Between phase 1a and the 1b plan: are the tests reliable (no flaky tests), and d
   | Budget.Domain | 84.0 % (36 survived, 14 not covered) | **98.9 %** | 3, all equivalent |
   | Budget.Application | 74.6 % (60 survived, 22 not covered) | **97.5 %** | 7: 6 equivalent, 1 covered by the MongoDB integration tests |
 
-  The "before" runs still counted argument guards, `ConfigureAwait` and exception messages; the "after" runs skip them (see the configuration below), so the gain comes partly from that and partly from the new tests.
+  The "before" runs still counted argument guards, `ConfigureAwait` and exception messages; the "after" runs skip them (see `stryker-config.json`), so the gain comes partly from that and partly from the new tests.
 
 ## Method
 
@@ -169,42 +169,9 @@ Keeping every month end costs about the same as one replay, as C6 assumed. The o
 - **One-time setup** (second round, above) cannot be measured by Stryker; it is checked by hand and by the raw-BSON and JSON tests.
 - Stryker's support for Microsoft.Testing.Platform is marked preview; every survivor above was checked by reading the code. Stryker's project analysis needs the target framework given explicitly (`target-framework` in the configuration), because this repository sets it in `Directory.Build.props`, and a checkout that has been built once (in a fresh clone its analysis fails).
 - **Stryker leaves its mutated build in `bin/`.** An incremental build afterwards may keep it (one test failed for that reason during this audit). Rebuild with `--no-incremental` before running the tests or the app.
-- **Explicit tests run under Stryker** (phase 1b round): its MTP runner runs `[Fact(Explicit = true)]` tests while it captures coverage. With the timing tests present, the Budget.Infrastructure run timed out there and left every mutant untested ("Pending"); they are filtered out by `--test-case-filter` (below).
+- **Explicit tests run under Stryker** (phase 1b round): its MTP runner runs `[Fact(Explicit = true)]` tests while it captures coverage. With the timing tests present, the Budget.Infrastructure run timed out there and left every mutant untested ("Pending"); they are filtered out by `--test-case-filter` (skill `mutation-testing`).
 - **Some hand-applied mutants do not compile here** (a `??=` turned into `=` leaves a field that is never read, IDE0052; a conditional turned into a constant, CS8601), although Stryker builds them, because Stryker compiles without the code-style rules. Apply such a mutant with `-p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false`.
 
 ## How to run it again
 
-```
-dotnet tool restore
-cd tests/FinTrack.Budget.Domain.Tests
-dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget.Domain.csproj
-```
-
-The same from `tests/FinTrack.Budget.Application.Tests` with `--project FinTrack.Budget.Application.csproj`, and from `tests/FinTrack.Shared.Tests` with `--project FinTrack.Shared.Kernel.csproj`. The Infrastructure projects need MongoDB running:
-
-```
-cd tests/FinTrack.Shared.Infrastructure.IntegrationTests
-dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Shared.Infrastructure.csproj --test-project FinTrack.Shared.Infrastructure.IntegrationTests.csproj --test-project ../FinTrack.Shared.Tests/FinTrack.Shared.Tests.csproj
-cd ../FinTrack.Budget.Infrastructure.IntegrationTests
-dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget.Infrastructure.csproj --test-case-filter "FullyQualifiedName!~ReplaySpeedTests"
-cd ../..
-dotnet build --no-incremental
-dotnet build -c Release --no-incremental
-```
-
-When a mutant makes a test time out, or a test run is stopped, the fixture cannot drop its database, so test databases stay behind (220 after the 1a audit): `fintrack_it_<date>_<time>_<id>` (`MongoDatabaseFixture`) and `fintrack_budget_<date>_<time>_<id>` (`BudgetFixture`; the 1a command below missed these). Drop them afterwards, and only them, never `fintrack`:
-
-```
-mongosh "mongodb://localhost:27017/?replicaSet=rs0" --quiet --eval 'db.adminCommand({listDatabases:1,nameOnly:true}).databases.map(d => d.name).filter(n => /^fintrack_it_\d{8}_\d{6}_[0-9a-f]{16}$/.test(n) || /^fintrack_budget_\d{8}_\d{6}_[0-9a-f]{12}$/.test(n)).forEach(n => db.getSiblingDB(n).dropDatabase())'
-```
-
-The replay timing (Release build, MongoDB running; a few minutes for the realistic size, about five for the large one):
-
-```
-dotnet build -c Release
-dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests -c Release --no-build --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed
-```
-
-Add `--filter-method "*RealisticSize*"` or `"*LargeSize*"` for one size; set `FINTRACK_REPLAY_SPEED_OUT` to a file path to get the tables appended there.
-
-The HTML report is in `StrykerOutput/<time>/reports/` (ignored by git). Recommended before closing a phase, next to the per-step mutations.
+The commands, the clean-up of test databases and the replay timing are in the skill `mutation-testing` (`.claude/skills/mutation-testing/SKILL.md`). Recommended before closing a phase, next to the per-step mutations.

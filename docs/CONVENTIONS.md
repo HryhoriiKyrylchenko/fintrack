@@ -8,7 +8,7 @@ The rules for each area of the code are in `.claude/rules/`, and Claude Code loa
 | `.claude/rules/web.md` | `src/Web`, `tests/FinTrack.Web.Tests` |
 | `.claude/rules/tests.md` | `tests/`: names, helpers, fixtures, guard tests, pitfalls |
 
-Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `e2e-run` (end-to-end runs on a throwaway database) and `run-plan-step` (orchestrating a plan step). This file holds what is left: versions, CI, the less frequent commands and the solution layout. All of these files are binding, together with `CLAUDE.md`.
+Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `e2e-run` (end-to-end runs and screenshots on a throwaway database; the screenshot helper is in its `scripts/`), `mutation-testing` (Stryker.NET and replay timing), `run-plan-step` (orchestrating a plan step) and `token-usage` (what a step cost in Claude Code tokens; only the developer starts it). Rules that must never break are enforced, not written: `.claude/settings.json` holds deny rules and the hooks in `.claude/hooks/` (a guard that blocks known-wrong commands, among them any command on the real `fintrack` database and starting the Api without a `fintrack_e2e_*` database, and a check for CRLF, BOM and invisible characters after each edit; self-test `node .claude/hooks/test-hooks.mjs`). Personal hooks and permissions go in `.claude/settings.local.json` (not committed). This file holds what is left: versions, CI, the less frequent commands and the solution layout. All of these files are binding, together with `CLAUDE.md`.
 
 ## Versions and packages
 
@@ -45,17 +45,7 @@ pwsh scripts/backup-local.ps1 -Restore <backup folder> [-TargetDatabase <name>]
 dotnet run                      # from src/Api/FinTrack.Api: builds and starts the Functions host on :7071 (Core Tools' recommended way for .NET isolated); needs local.settings.json (copy local.settings.example.json) and Azurite
 dotnet run                      # from src/Web/FinTrack.Web; http://localhost:5180 (the Api allows this origin)
 dotnet tool restore             # once: installs the local tools of dotnet-tools.json (Stryker.NET)
-dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget.Domain.csproj
-                                # mutation testing, run from tests/FinTrack.Budget.Domain.Tests (Application, Kernel and the
-                                # Infrastructure projects likewise, the latter with MongoDB: commands in docs/plans/test-audit.md);
-                                # report in StrykerOutput/ (ignored). Not for the Web project (Blazor). Afterwards
-                                # `dotnet build --no-incremental`: Stryker leaves its mutated build in bin/
-dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests -c Release --no-build --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed
-                                # replay timing on a generated journal (explicit; MongoDB; Release build first);
-                                # figures recorded in docs/plans/test-audit.md, "Replay speed"
-node scripts/dev/token-usage.mjs --list [--grep <text>] | --session <id> [--sources]
-                                # Claude Code token usage of a session and its subagents, from the local transcripts;
-                                # per-step figures in docs/plans/token-usage.md
+                                # mutation testing and replay timing: skill mutation-testing; results in docs/testing/test-audit.md
 ```
 
 ## Solution layout
@@ -73,8 +63,8 @@ Only what the folder tree does not show:
 - Test projects per context mirror Budget's: `tests/FinTrack.Accounts.Domain.Tests`, `tests/FinTrack.Accounts.Application.Tests` (with `AccountsModelTests`) and `tests/FinTrack.Accounts.Infrastructure.IntegrationTests` (from plan 2 step 16); the Accounts Api tests are in `tests/FinTrack.Api.IntegrationTests`, folder `Accounts/` (from step 17). The migration tool's tests are in `tests/FinTrack.Tools.IntegrationTests` (from step 18).
 - `tests/Common/`: test helpers linked into the test projects. It is not a project.
 - The integration test projects run against a real MongoDB. `FinTrack.Web.Tests` holds plain unit tests of the Web app's non-UI code, with no UI test library.
-- `scripts/`: PowerShell 7 scripts. `scripts/dev` holds the screenshot helper (Node).
+- `scripts/`: PowerShell 7 scripts. Helpers used only by Claude Code live in the skill that uses them (`.claude/skills/<skill>/scripts/`).
 - `infra/`: Bicep (cloud phase).
-- Docs: `docs/ARCHITECTURE.md` (the specification, the source of truth), `docs/DECISIONS.md` (the decision log), `docs/DESIGN.md` (UI rules), `docs/LOCAL-SETUP.md`, `docs/GETTING-STARTED.md` (using the app, where data lives, backups), and `docs/plans/` (an index per stage, with a folder of step files).
+- Docs: `docs/ARCHITECTURE.md` (the specification, the source of truth), `docs/DECISIONS.md` (the decision log), `docs/DESIGN.md` (UI rules), `docs/LOCAL-SETUP.md`, `docs/GETTING-STARTED.md` (using the app, where data lives, backups), `docs/plans/` (an index per stage, with a folder of step files) and `docs/testing/` (test audits: mutation scores, survivors, replay timing).
 
 `FinTrack` is an internal working name and namespace prefix, not a product name.

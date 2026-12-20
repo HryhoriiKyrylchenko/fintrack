@@ -61,7 +61,7 @@ Rules for every step: <copy and adapt the "Rules for every step" section of stag
 ## Verification of the whole phase
 ```
 
-Step 1 of a stage records the approved decisions in ARCHITECTURE (with rows in `docs/DECISIONS.md`), `CLAUDE.md`, `.claude/rules/`, `docs/CONVENTIONS.md` and DESIGN, with no code. The last steps are mutation testing (`docs/plans/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md`.
+Step 1 of a stage records the approved decisions in ARCHITECTURE (with rows in `docs/DECISIONS.md`), `CLAUDE.md`, `.claude/rules/`, `docs/CONVENTIONS.md` and DESIGN, with no code. The last steps are mutation testing (skill `mutation-testing`, results in `docs/testing/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md`.
 
 ## Assigning agents (the cheapest one that can do the step well)
 - Ledger write path or replayed state (Budget, Accounts, later every journal-backed context: new entry types, commands, rules, invariants, calculations), a ledger's skeleton, moves between ledgers and their migrations → `ledger`.

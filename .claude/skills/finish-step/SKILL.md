@@ -25,7 +25,7 @@ Do each item, or say why it does not apply. Report what was verified and what wa
    - Give the counts before and after, taken from the runner's "total:" line.
 5. **End to end** if the step asks for it: the skill `e2e-run`. UI changes are checked at 360 and 1280 px, in light and dark.
 6. **Hygiene:**
-   - Edited files have LF endings (`git ls-files --eol`).
+   - Edited files have LF endings (`git ls-files --eol`). The `edit-check` hook flags CR, a BOM and invisible characters after each Edit or Write; files written by scripts or shell commands still need this check.
    - `git diff --check main` is clean.
    - No new characters above U+007F unless deliberate (compare with `git show main:<file>`).
      - `docs/plans/stage-*-plan.md` and `docs/plans/stage-*/` are ASCII only: write "~", "-" and "to".
