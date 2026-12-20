@@ -29,6 +29,8 @@ internal static class ArchitectureRules
         [ProjectRole.Infrastructure] = ["MongoDB.Driver", "Microsoft.Extensions.*"],
         [ProjectRole.Api] = ["FluentValidation", "Mediator.Abstractions", "Mediator.SourceGenerator", "Microsoft.Azure.Functions.Worker*", "Microsoft.Extensions.*"],
         [ProjectRole.Web] = ["MudBlazor", "Microsoft.AspNetCore.Components.WebAssembly*", "Microsoft.Extensions.*"],
+        // A tool reads and writes raw BSON across a context's collections (plan 2 C23).
+        [ProjectRole.Tool] = ["MongoDB.Driver"],
     };
 
     /// <summary>Whether <paramref name="from"/> may reference the project <paramref name="to"/>.</summary>
@@ -38,13 +40,20 @@ internal static class ArchitectureRules
 
         return (from.Role, to.Role) switch
         {
+            // A tool is a leaf: no project references it (plan 2 C23).
+            (_, ProjectRole.Tool) => false,
+
             // The kernel references nothing; everything else may use the kernel.
             (ProjectRole.SharedKernel, _) => false,
             (_, ProjectRole.SharedKernel) => true,
 
             // Shared.Infrastructure (MongoDB, mediator pipeline) is used only by infrastructure and the host.
             (ProjectRole.SharedInfrastructure, _) => false,
-            (ProjectRole.Infrastructure or ProjectRole.Api, ProjectRole.SharedInfrastructure) => true,
+            (ProjectRole.Infrastructure or ProjectRole.Api or ProjectRole.Tool, ProjectRole.SharedInfrastructure) => true,
+
+            // A tool (the one-time migration, plan 2 C23) works on each context's storage through its Infrastructure; the Infrastructure
+            // brings the context's Application and Domain with it, but the tool declares no reference to them.
+            (ProjectRole.Tool, ProjectRole.Infrastructure) => true,
 
             // The Function App composes contexts: Application, Infrastructure and Contracts, never Domain directly.
             (ProjectRole.Api, ProjectRole.Application or ProjectRole.Infrastructure or ProjectRole.Contracts) => true,

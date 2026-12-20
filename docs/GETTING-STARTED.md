@@ -2,7 +2,7 @@
 
 How to start using FinTrack next to your spreadsheet (as built through stage 2a: the Budget core, accounts and reconciliation, and the monthly report). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
-> **A database you used with stage 2a needs a one-time migration before this build.** From this build on, accounts and their balances are kept apart from the budget, and a database that still holds balances recorded with stage 2a cannot be read: every budget screen shows an error and saves nothing. Do not create accounts in the meantime: an account created with this build stops the migration for that database until it is removed or the backup is restored. The migration that moves them comes with the next update. Until then, keep using the last build before the change, the merge commit of step 16 (`git switch --detach ebf28c4`), and back up as usual. A new, empty database works with this build.
+> **A database you used with stage 2a needs a one-time migration before this build.** Accounts and their balances are kept apart from the budget, and a database that still holds balances recorded with stage 2a cannot be read: every budget screen shows an error and saves nothing. Move it once with the checklist in [Move a stage 2a database](#move-a-stage-2a-database-once) before you start the app. Do not create accounts before that: an account created with this build stops the migration for that database until it is removed or the backup is restored. A new, empty database needs nothing.
 
 ## Start the app
 
@@ -189,6 +189,45 @@ pwsh scripts/backup-local.ps1 -Restore "D:\Backups\FinTrack\2026-12-06_2130"
 - By default the backup is restored **next to** your data, into a new database named after it (here `fintrack_restored_2026-12-06_2130`); your `fintrack` database is not touched and the app can keep running. Look at the old data there (`mongosh`), and correct the live data in the app with ordinary entries (a reversal or an adjustment), or switch the app to the restored database by setting `Mongo__DatabaseName` and restarting it.
 - To **replace** a database with the backup, name it: `-TargetDatabase fintrack`. Stop the app first (the script refuses while the Api runs); the script then asks you to type the database name, in a console (it never accepts the name from a pipe or a scheduled task). The database is dropped completely and replaced by the backup's content, so anything saved after the backup is gone.
 - Older backups made by hand with `mongodump --db fintrack --out <folder>` restore the same way.
+
+## Move a stage 2a database (once)
+
+A database used with stage 2a keeps its accounts and recorded balances in the budget's collections. The tool `FinTrack.Tools.Migrate` moves them, unchanged, to the accounts' collections, once, and proves that nothing changed: every budget figure and every account balance is compared before and after. Run it yourself; it is never run by the app. The tool and the script below stay in the repository until phase 6.
+
+Checklist (replace `D:\Backups\FinTrack` with your backup folder and `fintrack` with your database if it has another name):
+
+1. **Fingerprint with the old build (recommended).** It records what the app answers today, so you can compare after the move.
+   ```
+   git worktree add ..\FinTrack-old ebf28c4
+   Copy-Item src\Api\FinTrack.Api\local.settings.json ..\FinTrack-old\src\Api\FinTrack.Api\
+   ```
+   Start the old build from `..\FinTrack-old` with offline rates (both builds must convert the same way), then record its answers from this repository:
+   ```
+   $env:FxRates__BaseAddress = 'http://127.0.0.1:9/'; $env:FxRates__Timeout = '00:00:02'
+   pwsh scripts/run-local.ps1           # in ..\FinTrack-old
+   pwsh scripts/dev/api-fingerprint.ps1 -Out D:\Backups\FinTrack\before.json   # here, in a second window
+   ```
+   The fingerprint only reads. Do steps 1 to 6 on the same day: the comparison includes today's date.
+2. **Stop the app** (Ctrl+C in the window of `run-local.ps1`). It must stay stopped until step 5.
+3. **Back up** with the current script: `pwsh scripts/backup-local.ps1 -Destination "D:\Backups\FinTrack" -Database fintrack`. Note the folder it prints: step 5 names it. The migration accepts only a backup made by this version of the script, of this database, with nothing saved since.
+4. **Dry run** (writes nothing): from the repository root,
+   ```
+   dotnet run --project src/Tools/FinTrack.Tools.Migrate -- accounts-from-budget --database fintrack
+   ```
+   It prints, per owner, how many accounts, balances and reversals would move and whether each check passed. If an owner is refused, read the reason. When the Accounts collections "already hold documents of this owner", an account was created with the new build before the move: restore the backup, or remove that account, as the message says.
+5. **Apply,** with the folder step 3 printed (the one below is an example):
+   ```
+   dotnet run --project src/Tools/FinTrack.Tools.Migrate -- accounts-from-budget --database fintrack --apply --backup "D:\Backups\FinTrack\2026-12-20_2130"
+   ```
+   Each owner is moved in one transaction, then checked. Exit code 0 means every check passed (or there was nothing to move); 1 means a refusal or a failed check (the message says which, and what to do; if a proof check failed after the move, restore the backup with `-TargetDatabase`); 2 means a mistyped command line. A dry run afterwards reports nothing to move. `--apply` again needs a new backup, since the move itself changed the database; it then also reports nothing to move and writes nothing.
+6. **Fingerprint with the new build and compare:** start this build with the same offline rates, then
+   ```
+   pwsh scripts/dev/api-fingerprint.ps1 -Out D:\Backups\FinTrack\after.json -Days D:\Backups\FinTrack\before.json
+   pwsh scripts/dev/api-fingerprint.ps1 -Compare D:\Backups\FinTrack\before.json D:\Backups\FinTrack\after.json
+   ```
+   `equal` means every answer is the same, apart from the balances that left the journal (they are on the Accounts tab now). Then restart the app normally, without the offline rates, and remove the old build: `git worktree remove ..\FinTrack-old`.
+
+The tool's output names owners and counts only, never amounts, names or account IDs. The fingerprint files hold your figures: keep them with your backups, not in the repository.
 
 ## Not there yet
 

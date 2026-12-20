@@ -11,17 +11,22 @@ internal enum ProjectRole
     Contracts,
     Api,
     Web,
+
+    /// <summary>A console tool in <c>src/Tools</c> (plan 2 C23): outside the contexts, referenced by no project.</summary>
+    Tool,
 }
 
 /// <summary>
 /// A source project identified by its name: <c>FinTrack.&lt;Context&gt;.&lt;Layer&gt;</c>,
-/// <c>FinTrack.Shared.Kernel</c>, <c>FinTrack.Shared.Infrastructure</c>, <c>FinTrack.Api</c> or <c>FinTrack.Web</c>.
+/// <c>FinTrack.Shared.Kernel</c>, <c>FinTrack.Shared.Infrastructure</c>, <c>FinTrack.Api</c>, <c>FinTrack.Web</c> or a tool,
+/// <c>FinTrack.Tools.&lt;Name&gt;</c>.
 /// </summary>
 internal sealed record ProjectIdentity(string Name, string Context, ProjectRole Role)
 {
     private const string Prefix = "FinTrack";
     private const string SharedContext = "Shared";
     private const string HostContext = "Host";
+    private const string ToolsContext = "Tools";
 
     /// <summary>Parses a project name; returns <c>null</c> when the name does not fit the layout.</summary>
     public static ProjectIdentity? TryParse(string name)
@@ -58,6 +63,11 @@ internal sealed record ProjectIdentity(string Name, string Context, ProjectRole 
         if (context is "Api" or "Web")
         {
             return null;
+        }
+
+        if (context == ToolsContext)
+        {
+            return new ProjectIdentity(name, context, ProjectRole.Tool);
         }
 
         return layer switch

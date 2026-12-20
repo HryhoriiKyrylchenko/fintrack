@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The one-time migration accounts-from-budget (plan 2 C23) against a real MongoDB. Each test has its own database, because the tool
+    works on every owner of a database. Budget is composed as the Api composes it, to seed the documents Budget still owns; the stage 2a
+    accounts and observations are written by hand in the shapes step 3 pinned.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Tools/FinTrack.Tools.Migrate/FinTrack.Tools.Migrate.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

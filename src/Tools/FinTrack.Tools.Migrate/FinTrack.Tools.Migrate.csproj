@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The one-time migration of a stage 2a database (plan 2 C23): a console tool in the guard role Tool. It may reference MongoDB.Driver,
+    Shared.Infrastructure and each context's Infrastructure; no project references it (ArchitectureRules).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../Shared/FinTrack.Shared.Infrastructure/FinTrack.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="../../Budget/FinTrack.Budget.Infrastructure/FinTrack.Budget.Infrastructure.csproj" />
+    <ProjectReference Include="../../Accounts/FinTrack.Accounts.Infrastructure/FinTrack.Accounts.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FinTrack.Tools.IntegrationTests" />
+  </ItemGroup>
+</Project>

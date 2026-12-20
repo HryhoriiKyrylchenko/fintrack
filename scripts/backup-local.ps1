@@ -9,7 +9,8 @@
     BACKUP (default)
     Dumps the database into <Destination>\yyyy-MM-dd_HHmm (local time) with mongodump. The dump is
     written to <name>.partial first, gets a marker file fintrack-backup.json (database, time, tool
-    version; never the connection string) and is renamed to <name> only when it is complete, so a
+    version, and ledgerHeads: the collection, id and version of every *_ledger_heads document, which
+    the migration tool's --apply compares with the database; never the connection string) and is renamed to <name> only when it is complete, so a
     folder without ".partial" is a finished backup. Afterwards the newest -Keep backups of the same
     database in the destination are kept and older ones are deleted. Only folders that this script
     could have made are ever deleted (name pattern, valid date, marker of the same database);
@@ -249,15 +250,36 @@ function Invoke-MongoshJson([string] $Script) {
     try { return $json | ConvertFrom-Json } catch { return $null }
 }
 
-# Number of collections of a database, and the ledger heads (collection, id, version) as one text.
+# Number of collections of a database, and the ledger heads (collection, id, version): as one text for the
+# consistency check, and as records for the marker's ledgerHeads (plan 2 C23: the migration tool compares them).
 function Get-LedgerState([string] $Name) {
-    $js = "const d=db.getSiblingDB('$Name');const names=d.getCollectionNames();const heads=[];" +
+    $js = "const d=db.getSiblingDB('$Name');const names=d.getCollectionNames();const heads=[];const records=[];" +
         "names.filter(function(n){return n.endsWith('_ledger_heads')}).forEach(function(n){" +
-        "d.getCollection(n).find({}).forEach(function(x){heads.push(n+':'+String(x._id)+':'+String(x.version))})});" +
-        "heads.sort();print(JSON.stringify({collections:names.length,heads:heads}))"
+        "d.getCollection(n).find({}).forEach(function(x){heads.push(n+':'+String(x._id)+':'+String(x.version));" +
+        "records.push({collection:n,id:String(x._id),version:String(x.version)})})});" +
+        "heads.sort();print(JSON.stringify({collections:names.length,heads:heads,records:records}))"
     $state = Invoke-MongoshJson $js
     if (-not $state) { return $null }
-    return [pscustomobject] @{ Collections = [int] $state.collections; Heads = (@($state.heads) -join "`n") }
+    $records = @(@($state.records) | ForEach-Object {
+            [pscustomobject] @{ Collection = [string] $_.collection; Id = [string] $_.id; Version = [long]::Parse([string] $_.version, $Invariant) }
+        } | Sort-Object -Property Collection, Id -CaseSensitive)
+    return [pscustomobject] @{ Collections = [int] $state.collections; Heads = (@($state.heads) -join "`n"); Records = $records }
+}
+
+# The marker fintrack-backup.json as text: LF line endings and a final LF. ledgerHeads lists every *_ledger_heads document
+# ({ collection, id, version }) as the consistency check read it; FinTrack.Tools.Migrate --apply requires it (plan 2 C23).
+function New-MarkerText([string] $Database, [string] $Name, [string] $ToolVersion, [object[]] $Heads) {
+    $ledgerHeads = [object[]] @($Heads | ForEach-Object {
+            [ordered] @{ collection = $_.Collection; id = $_.Id; version = $_.Version }
+        })
+    $marker = [ordered] @{
+        database         = $Database
+        createdAt        = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $Invariant)
+        localName        = $Name
+        mongodumpVersion = $ToolVersion
+        ledgerHeads      = $ledgerHeads
+    }
+    return (($marker | ConvertTo-Json -Depth 5) -replace "`r`n", "`n") + "`n"
 }
 
 function Get-CollectionCount([string] $Name) {
@@ -375,13 +397,7 @@ function Invoke-Backup {
     }
     if (-not $consistent) { Stop-Run 'The database kept changing during the backup (3 attempts); try again when it is quieter.' }
 
-    $marker = [ordered] @{
-        database         = $Database
-        createdAt        = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $Invariant)
-        localName        = $name
-        mongodumpVersion = $toolVersion
-    }
-    $markerText = (($marker | ConvertTo-Json) -replace "`r`n", "`n") + "`n"
+    $markerText = New-MarkerText $Database $name $toolVersion @($after.Records)
     Set-Content -LiteralPath (Join-Path $partialPath $MarkerName) -Value $markerText -NoNewline -Encoding utf8NoBOM
     Rename-Item -LiteralPath $partialPath -NewName $name
     $script:PartialPath = $null
