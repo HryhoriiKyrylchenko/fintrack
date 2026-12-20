@@ -1,0 +1,7 @@
+# CodeQL configuration for JavaScript/TypeScript (.github/workflows/codeql.yml). The scanner skips
+# hidden folders unless they are listed, and the repository's scripts live in .claude/ (hooks and
+# skill helpers; docs/DECISIONS.md, row of 20 Dec 2026). Listing paths limits the scan to them.
+paths:
+  - .claude
+  - src/Web
+  - scripts
