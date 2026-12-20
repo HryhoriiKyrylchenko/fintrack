@@ -93,7 +93,7 @@ public class MonthEndPropertyTests
         new[]
         {
             "Deposit", "Spend", "OpeningBalance", "Adjustment", "Transfer", "Borrow", "Repayment", "RepaymentPlanChanged", "PlanCreated", "PlanAmountChanged",
-            "PlanEndChanged", "PlanPaused", "PlanPauseChanged", "ShortfallWaived", "LimitChanged", "BalanceObserved", "Reversal",
+            "PlanEndChanged", "PlanPaused", "PlanPauseChanged", "ShortfallWaived", "LimitChanged", "Reversal",
             "contributed plan", "capped plan", "effective waiver", "shift pause", "skip pause", "carried shortfall", "reversal after the entry", "repayment plan", "limit breach",
         }.ShouldBeSubsetOf(kinds);
     }
@@ -109,7 +109,7 @@ public class MonthEndPropertyTests
             foreach (var end in ends)
             {
                 var expected = BudgetState.Replay(OwnerBuckets, entries.Where(entry => entry is Reversal || entry.OccurredOn <= end.Day), end.Day);
-                StateView.Describe(end.State, OwnerBuckets, AccountIds, end.Day).ShouldBe(StateView.Describe(expected, OwnerBuckets, AccountIds, end.Day), $"on {end.Day:O}");
+                StateView.Describe(end.State, OwnerBuckets).ShouldBe(StateView.Describe(expected, OwnerBuckets), $"on {end.Day:O}");
             }
         });
 
@@ -124,7 +124,7 @@ public class MonthEndPropertyTests
             foreach (var end in narrow)
             {
                 var wide = all.Single(other => other.Month == end.Month);
-                StateView.Describe(end.State, OwnerBuckets, AccountIds, end.Day).ShouldBe(StateView.Describe(wide.State, OwnerBuckets, AccountIds, wide.Day));
+                StateView.Describe(end.State, OwnerBuckets).ShouldBe(StateView.Describe(wide.State, OwnerBuckets));
             }
         });
 

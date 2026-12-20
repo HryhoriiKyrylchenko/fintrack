@@ -26,6 +26,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../Accounts/FinTrack.Accounts.Application/FinTrack.Accounts.Application.csproj" />
+    <ProjectReference Include="../../Accounts/FinTrack.Accounts.Contracts/FinTrack.Accounts.Contracts.csproj" />
+    <ProjectReference Include="../../Accounts/FinTrack.Accounts.Infrastructure/FinTrack.Accounts.Infrastructure.csproj" />
     <ProjectReference Include="../../Budget/FinTrack.Budget.Application/FinTrack.Budget.Application.csproj" />
     <ProjectReference Include="../../Budget/FinTrack.Budget.Contracts/FinTrack.Budget.Contracts.csproj" />
     <ProjectReference Include="../../Budget/FinTrack.Budget.Infrastructure/FinTrack.Budget.Infrastructure.csproj" />

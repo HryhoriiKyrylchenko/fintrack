@@ -1,11 +1,11 @@
+using FinTrack.Accounts.Application.Accounts;
 using FinTrack.Api.Http;
-using FinTrack.Budget.Application.Accounts;
 using Mediator;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 
-namespace FinTrack.Api.Budget;
+namespace FinTrack.Api.Accounts;
 
 /// <summary><c>POST /api/v1/accounts/{id}/unarchive</c> (no body): 204 when active again (or active already).</summary>
 public sealed class UnarchiveAccountFunction(ISender sender)

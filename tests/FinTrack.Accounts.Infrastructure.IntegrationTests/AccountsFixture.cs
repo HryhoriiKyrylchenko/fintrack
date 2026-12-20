@@ -18,7 +18,7 @@ using MongoDB.Driver;
 namespace FinTrack.Accounts.Infrastructure.IntegrationTests;
 
 /// <summary>
-/// Accounts registered beside Budget as the Api will compose them in step 17 (shared MongoDB setup, ledger,
+/// Accounts registered beside Budget as the Api composes them since plan 2 step 17 (shared MongoDB setup, ledger,
 /// <see cref="BudgetServiceCollectionExtensions.AddBudget"/>, <see cref="AccountsServiceCollectionExtensions.AddAccounts"/>) against a real
 /// MongoDB, in a database of its own that is dropped at the end. The server comes from <c>FINTRACK_TEST_MONGO</c> (default: the local
 /// single-node replica set). The clock is a <see cref="FakeClock"/>, so stored instants are known. The mediator is the host's (its source

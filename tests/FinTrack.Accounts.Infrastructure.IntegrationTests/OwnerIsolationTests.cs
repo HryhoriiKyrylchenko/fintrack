@@ -1,4 +1,3 @@
-// Covers the account parts of FinTrack.Budget.Infrastructure.IntegrationTests.OwnerIsolationTests; step 17 removes those parts there.
 using FinTrack.Accounts.Application;
 using FinTrack.Accounts.Application.Accounts;
 using FinTrack.Accounts.Application.Journal;

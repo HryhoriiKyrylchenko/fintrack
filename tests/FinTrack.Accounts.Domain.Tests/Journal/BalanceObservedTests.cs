@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Domain.Tests.Journal.BalanceObservedTests; step 17 deletes the Budget original.
 using FinTrack.Accounts.Domain.Accounts;
 using FinTrack.Accounts.Domain.Journal;
 using FinTrack.Shared.Kernel.Ids;

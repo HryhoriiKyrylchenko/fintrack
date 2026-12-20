@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Infrastructure.IntegrationTests.Accounts.AccountStorageTests; step 17 deletes the Budget original.
 using System.Reflection;
 using FinTrack.Accounts.Application;
 using FinTrack.Accounts.Domain.Accounts;

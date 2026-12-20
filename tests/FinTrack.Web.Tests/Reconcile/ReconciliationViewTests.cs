@@ -1,4 +1,4 @@
-using FinTrack.Budget.Contracts.V1.Accounts;
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Shared.Kernel.Monetary;

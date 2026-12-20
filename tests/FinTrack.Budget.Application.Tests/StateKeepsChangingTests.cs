@@ -1,4 +1,3 @@
-using FinTrack.Budget.Application.Accounts;
 using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
@@ -8,7 +7,6 @@ using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Reconciliation;
 using FinTrack.Budget.Application.Reports;
 using FinTrack.Budget.Application.Settings;
-using FinTrack.Budget.Contracts.V1.Accounts;
 using FinTrack.Budget.Contracts.V1.Allocations;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
@@ -52,7 +50,7 @@ public class StateKeepsChangingTests
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
         "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "PausePlans", "ChangePlanPauses", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
-        "GetAccounts", "GetReconciliation", "GetMonthlyReport", "CreateAccount", "RenameAccount", "ArchiveAccount", "UnarchiveAccount", "RecordAccountBalances",
+        "GetReconciliation", "GetMonthlyReport",
     ];
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -128,16 +126,8 @@ public class StateKeepsChangingTests
                 new PreviewAllocation(Money.From(10m, Currency.Pln), [new(Money.From(10m, Currency.Pln), Unallocated: Currency.Pln)]), Cancellation),
             "AllocatePayment" => await new AllocatePaymentHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
                 new AllocatePayment(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, [new(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), null, null, null, Currency.Pln)], null, null, null, []), Cancellation),
-            "GetAccounts" => await new GetAccountsHandler(loader, clock).Handle(new GetAccounts(), Cancellation),
-            "GetReconciliation" => await new GetReconciliationHandler(loader, clock).Handle(new GetReconciliation(), Cancellation),
+            "GetReconciliation" => await new GetReconciliationHandler(loader, clock, new AccountsSide()).Handle(new GetReconciliation(), Cancellation),
             "GetMonthlyReport" => await new GetMonthlyReportHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetMonthlyReport(), Cancellation),
-            "CreateAccount" => await new CreateAccountHandler(loader, ledger, owner).Handle(
-                new CreateAccount(Guid.CreateVersion7(), "Main bank", Currency.Pln, AccountKind.Bank), Cancellation),
-            "RenameAccount" => await new RenameAccountHandler(loader, ledger).Handle(new RenameAccount(Guid.CreateVersion7(), "Wallet"), Cancellation),
-            "ArchiveAccount" => await new ArchiveAccountHandler(loader, ledger, clock).Handle(new ArchiveAccount(Guid.CreateVersion7()), Cancellation),
-            "UnarchiveAccount" => await new UnarchiveAccountHandler(loader, ledger).Handle(new UnarchiveAccount(Guid.CreateVersion7()), Cancellation),
-            "RecordAccountBalances" => await new RecordAccountBalancesHandler(new JournalWriter(loader, ledger, owner, clock)).Handle(
-                new RecordAccountBalances(null, today, null, [], [new(Guid.CreateVersion7(), Guid.CreateVersion7(), Money.From(10m, Currency.Pln))]), Cancellation),
             _ => await new ReverseEntryHandler(new JournalWriter(loader, ledger, owner, clock), new JournalEntryDependencies()).Handle(
                 new ReverseEntry(Guid.CreateVersion7(), Guid.CreateVersion7(), today, null, []), Cancellation),
         };

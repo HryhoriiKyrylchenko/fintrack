@@ -143,9 +143,11 @@ public sealed class ReadContractTests(BudgetFixture fixture)
         (await IdsAsync(owner, new GetJournal(BucketId: cushion, From: Today.AddDays(-9)))).ShouldBeEmpty();
     }
 
+    // V1 keeps BalanceObserved, which Budget no longer stores or returns (plan 2 C22: a removal would be a V2). It is the one
+    // contract member without a stored type, and no stored type may be without a contract member.
     [Fact]
-    public void ContractEntryTypes_AreTheStoredTypeNames() =>
-        Enum.GetNames<JournalEntryType>().ShouldBe(BudgetMongoMapping.JournalEntryTypes.Values, ignoreOrder: true);
+    public void ContractEntryTypes_AreTheStoredTypeNames_ExceptTheOneNoLongerStored() =>
+        Enum.GetNames<JournalEntryType>().ShouldBe([.. BudgetMongoMapping.JournalEntryTypes.Values, nameof(JournalEntryType.BalanceObserved)], ignoreOrder: true);
 
     [Fact]
     public async Task Loans_OpenAndClosed_AreReplayedFromMongoDb_AndALoansHistoryPagesThroughTheFilter()

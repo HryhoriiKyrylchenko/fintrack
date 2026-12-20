@@ -1,6 +1,6 @@
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Budget.Domain;
-using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.State;
@@ -26,13 +26,20 @@ namespace FinTrack.Budget.Application.Reconciliation;
 /// Archiving needs zero, so for today nothing changes. Investment buckets never count (phase 3).
 /// </para>
 /// <para>
+/// The accounts side comes from the Accounts context (plan 2 C22): once Budget's own checks pass (settings, a day not after today), the
+/// handler sends <see cref="GetAccountBalancesOn"/> through the mediator and never reads Accounts' collections (rule 3). Each ledger is read
+/// at its own version and no transaction spans the two, so a write to either that lands between the reads shows on the next read. The
+/// answer is advisory: its proposal is confirmed through <c>AddAdjustment</c>, which checks Budget's own invariants. A failure of the query
+/// (a conflict of Accounts' loader) is passed on as it is.
+/// </para>
+/// <para>
 /// A decrease is proposed on <c>Unallocated</c> only when <c>AddAdjustment</c> dated the day would pass invariant 1: a trial entry, built
 /// as that command builds it and recorded now (so it is the last of its day), is replayed with the whole journal, and the proposal names
 /// the bucket only when no savings bucket goes below zero and no repayment exceeds its loan. That is the writer's own check, so a
 /// preselected proposal is accepted and one that is not preselected is refused with <c>bucket.insufficient_funds</c>.
 /// </para>
 /// </remarks>
-public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock clock)
+public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock clock, ISender sender)
     : IQueryHandler<GetReconciliation, Result<IReadOnlyList<ReconciliationDto>>>
 {
     /// <inheritdoc />
@@ -65,23 +72,27 @@ public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock cl
         var buckets = snapshot.Buckets
             .Where(bucket => bucket.Kind == BucketKind.Savings && (bucket.Status == BucketStatus.Active || state.BalanceOf(bucket.BucketId).Available.Amount != 0m))
             .ToList();
-        var accounts = snapshot.Accounts
-            .Select(account => (Account: account, Observed: state.AccountBalanceOn(account.AccountId, asOf)))
-            .Where(pair => pair.Account.Status == AccountStatus.Active || pair.Observed is { Balance.Amount: not 0m })
-            .OrderBy(pair => pair.Account.CreatedAt)
-            .ThenBy(pair => pair.Account.Id)
+        var balances = await sender.Send(new GetAccountBalancesOn(asOf), cancellationToken).ConfigureAwait(false);
+        if (balances.IsFailed)
+        {
+            return balances.ToResult<IReadOnlyList<ReconciliationDto>>();
+        }
+
+        // The query answers every account as created (by creation time, then ID), which is the order of the rows.
+        var accounts = balances.Value
+            .Where(account => account.Status == AccountStatus.Active || account.Balance is { Amount: not 0m })
             .ToList();
 
         IReadOnlyList<ReconciliationDto> rows =
         [
             .. buckets.Select(bucket => bucket.Currency)
-                .Concat(accounts.Select(pair => pair.Account.Currency))
+                .Concat(accounts.Select(account => account.Currency))
                 .Distinct()
                 .OrderBy(currency => currency.Code, StringComparer.Ordinal)
                 .Select(currency => Row(
                     currency,
                     [.. buckets.Where(bucket => bucket.Currency == currency)],
-                    [.. accounts.Where(pair => pair.Account.Currency == currency)],
+                    [.. accounts.Where(account => account.Currency == currency)],
                     state,
                     snapshot,
                     new Trial(settings.OwnerId, asOf, today, now))),
@@ -93,7 +104,7 @@ public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock cl
     private static ReconciliationDto Row(
         Currency currency,
         IReadOnlyList<Bucket> buckets,
-        IReadOnlyList<(Account Account, ObservedBalance? Observed)> accounts,
+        IReadOnlyList<AccountBalanceOnDto> accounts,
         BudgetState state,
         BudgetSnapshot snapshot,
         Trial trial)
@@ -101,13 +112,13 @@ public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock cl
         var bucketsAvailable = buckets.Aggregate(Money.Zero(currency), (sum, bucket) => sum + state.BalanceOf(bucket.BucketId).Available);
         IReadOnlyList<ReconciliationAccountDto> rows =
         [
-            .. accounts.Select(pair => new ReconciliationAccountDto(pair.Account.Id, pair.Observed?.Balance, pair.Observed?.ObservedOn)),
+            .. accounts.Select(account => new ReconciliationAccountDto(account.AccountId, account.Balance, account.ObservedOn)),
         ];
 
-        var mixedDates = accounts.Select(pair => pair.Observed?.ObservedOn).OfType<DateOnly>().Distinct().Count() > 1;
+        var mixedDates = accounts.Select(account => account.ObservedOn).OfType<DateOnly>().Distinct().Count() > 1;
         var reason = accounts.Count == 0
             ? BudgetErrorCodes.ReconciliationNoAccounts
-            : accounts.Any(pair => pair.Observed is null && pair.Account.Status == AccountStatus.Active)
+            : accounts.Any(account => account.Balance is null && account.Status == AccountStatus.Active)
                 ? BudgetErrorCodes.ReconciliationBalanceMissing
                 : null;
         if (reason is not null)
@@ -116,7 +127,7 @@ public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock cl
         }
 
         // Every account that counts has a balance here: an active one without it gave the reason, an archived one counts only with one.
-        var difference = accounts.Aggregate(Money.Zero(currency), (sum, pair) => sum + pair.Observed!.Balance) - bucketsAvailable;
+        var difference = accounts.Aggregate(Money.Zero(currency), (sum, account) => sum + account.Balance!) - bucketsAvailable;
         return new ReconciliationDto(currency, bucketsAvailable, rows, difference, Reason: null, mixedDates, Propose(currency, difference, snapshot, trial));
     }
 

@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Application.Tests.BudgetStateLoaderTests (its account and conflict tests); step 17 deletes the Budget original's account parts.
 using FinTrack.Accounts.Domain.Journal;
 using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;

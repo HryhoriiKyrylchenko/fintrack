@@ -24,7 +24,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The JSON contract (FinTrackJson), kernel types and Budget's read contracts (DTOs, request bodies). -->
+    <!-- The JSON contract (FinTrackJson), kernel types and the read contracts of Budget and Accounts (DTOs, request bodies). -->
+    <ProjectReference Include="../../Accounts/FinTrack.Accounts.Contracts/FinTrack.Accounts.Contracts.csproj" />
     <ProjectReference Include="../../Budget/FinTrack.Budget.Contracts/FinTrack.Budget.Contracts.csproj" />
     <ProjectReference Include="../../Shared/FinTrack.Shared.Kernel/FinTrack.Shared.Kernel.csproj" />
   </ItemGroup>

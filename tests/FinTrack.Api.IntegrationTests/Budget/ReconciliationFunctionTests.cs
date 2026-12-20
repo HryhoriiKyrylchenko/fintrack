@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using FinTrack.Api.Accounts;
 using FinTrack.Api.Budget;
 using FinTrack.Api.Http;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
@@ -18,6 +19,8 @@ namespace FinTrack.Api.IntegrationTests.Budget;
 /// <summary>
 /// <c>GET /api/v1/reconciliation</c> (plan 2 step 4) through the Api's own container: the answer's JSON (camelCase, amounts as strings
 /// with their scale, days as <c>yyyy-MM-dd</c>, the direction as a name), the <c>asOf</c> query, its refusals and the owner's isolation.
+/// The balances are recorded through the Accounts functions, and Budget's handler reads them by sending Accounts' contract query
+/// <c>GetAccountBalancesOn</c> through the Api's source-generated mediator (plan 2 step 17, C22).
 /// Each test is a new owner; the owner's time zone is UTC.
 /// </summary>
 public sealed class ReconciliationFunctionTests(ApiFixture fixture)

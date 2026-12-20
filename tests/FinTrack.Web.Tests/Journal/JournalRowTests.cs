@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using FinTrack.Budget.Contracts.V1.Accounts;
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Shared.Kernel.Monetary;

@@ -1,11 +1,13 @@
 using CsCheck;
-using FinTrack.Budget.Application.Accounts;
+using FinTrack.Accounts.Application;
+using FinTrack.Accounts.Application.Accounts;
+using FinTrack.Accounts.Application.Journal;
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Reconciliation;
 using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Application.Tests.Histories;
-using FinTrack.Budget.Contracts.V1.Accounts;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Budget.Domain.Journal;
@@ -21,7 +23,7 @@ namespace FinTrack.Budget.Application.Tests.Reconciliation;
 /// <summary>
 /// The property of plan 2 step 4: after random histories in two currencies (buckets, accounts, opening balances, deposits, spends,
 /// adjustments, transfers, borrows into a bucket and to the outside, repayments, recorded balances and reversals) run through the real
-/// handlers, and for a random day: a proposal that names <c>Unallocated</c> is accepted by the real <c>AddAdjustment</c> dated that day and
+/// handlers (the accounts and their balances through the real Accounts handlers on the Accounts side, plan 2 step 17), and for a random day: a proposal that names <c>Unallocated</c> is accepted by the real <c>AddAdjustment</c> dated that day and
 /// leaves the difference at zero; a decrease that does not name it is refused with <c>bucket.insufficient_funds</c>; no difference means no
 /// proposal; a reason means neither a difference nor a proposal.
 /// </summary>
@@ -97,7 +99,7 @@ public class ReconciliationPropertyTests
         seen.ShouldBe(["BalanceMissing", "NoDifference", "Increase", "DecreasePreselected", "DecreaseNotPreselected", "MixedDates"], ignoreOrder: true);
     }
 
-    /// <summary>One owner's history, run through the real handlers against <see cref="InMemoryBudget"/>.</summary>
+    /// <summary>One owner's history, run through the real handlers against <see cref="InMemoryBudget"/> and its Accounts side.</summary>
     private sealed class Run
     {
         private readonly InMemoryBudget budget = new();
@@ -205,7 +207,7 @@ public class ReconciliationPropertyTests
         private IReadOnlyList<ReconciliationDto> Reconcile(DateOnly asOf)
         {
             clock.Advance(TimeSpan.FromSeconds(1));
-            return new GetReconciliationHandler(new BudgetStateLoader(budget, budget), clock)
+            return new GetReconciliationHandler(new BudgetStateLoader(budget, budget), clock, budget.Accounts)
                 .Handle(new GetReconciliation(asOf), TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult().Value;
         }
 
@@ -266,17 +268,29 @@ public class ReconciliationPropertyTests
                         id, borrow.Id, Money.From(paid, loan.Outstanding.Currency), occurredOn < borrow.OccurredOn ? borrow.OccurredOn : occurredOn, null, null, null, []);
 
                 case Kind.Observe:
-                    if (budget.Accounts.Count == 0)
+                    var accounts = budget.Accounts.Accounts;
+                    if (accounts.Count == 0)
                     {
                         return null;
                     }
 
-                    var account = budget.Accounts[operation.A % budget.Accounts.Count];
+                    var account = accounts[operation.A % accounts.Count];
                     return new RecordAccountBalances(null, occurredOn, null, [], [new AccountBalanceLine(id, account.Id, Money.From(amountUnits, account.Currency))]);
 
                 default:
-                    var reversible = budget.Journal.Where(entry => entry is not Reversal).ToList();
-                    return reversible.Count == 0 ? null : new ReverseEntry(id, reversible[operation.A % reversible.Count].Id, Today, null, []);
+                    // Budget's entries and the recorded balances, each reversed in its own ledger.
+                    List<Guid> budgetEntries = [.. budget.Journal.Where(entry => entry is not Reversal).Select(entry => entry.Id)];
+                    List<Guid> observations = [.. budget.Accounts.Journal.OfType<FinTrack.Accounts.Domain.Journal.BalanceObserved>().Select(entry => entry.Id)];
+                    var count = budgetEntries.Count + observations.Count;
+                    if (count == 0)
+                    {
+                        return null;
+                    }
+
+                    var index = operation.A % count;
+                    return index < budgetEntries.Count
+                        ? new ReverseEntry(id, budgetEntries[index], Today, null, [])
+                        : new ReverseBalanceObservation(id, observations[index - budgetEntries.Count], Today, null, []);
             }
         }
 
@@ -311,12 +325,15 @@ public class ReconciliationPropertyTests
             var writer = new JournalWriter(loader, budget, owner, clock);
             var entries = new BucketEntryWriter(loader, budget, owner, clock);
             var cancellation = TestContext.Current.CancellationToken;
+            var accounts = budget.Accounts;
+            var accountsLoader = new AccountsStateLoader(accounts, accounts);
+            var accountsWriter = new AccountsJournalWriter(accountsLoader, accounts, owner, clock, accounts);
 
             return (command switch
             {
                 SaveOwnerSettings save => new SaveOwnerSettingsHandler(loader, budget, owner, clock).Handle(save, cancellation),
                 CreateBucket create => new CreateBucketHandler(loader, budget, owner).Handle(create, cancellation),
-                CreateAccount create => new CreateAccountHandler(loader, budget, owner).Handle(create, cancellation),
+                CreateAccount create => new CreateAccountHandler(accountsLoader, accounts, owner).Handle(create, cancellation),
                 AddOpeningBalance opening => new AddOpeningBalanceHandler(entries).Handle(opening, cancellation),
                 AddDeposit deposit => new AddDepositHandler(entries).Handle(deposit, cancellation),
                 AddSpend spend => new AddSpendHandler(entries).Handle(spend, cancellation),
@@ -324,7 +341,8 @@ public class ReconciliationPropertyTests
                 AddTransfer transfer => new AddTransferHandler(writer).Handle(transfer, cancellation),
                 AddBorrow borrow => new AddBorrowHandler(writer).Handle(borrow, cancellation),
                 AddRepayment repayment => new AddRepaymentHandler(writer).Handle(repayment, cancellation),
-                RecordAccountBalances balances => new RecordAccountBalancesHandler(writer).Handle(balances, cancellation),
+                RecordAccountBalances balances => new RecordAccountBalancesHandler(accountsWriter).Handle(balances, cancellation),
+                ReverseBalanceObservation reverse => new ReverseBalanceObservationHandler(accountsWriter).Handle(reverse, cancellation),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),
                 _ => throw new InvalidOperationException($"Unknown command {command.GetType().Name}."),
             }).AsTask().GetAwaiter().GetResult();

@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Domain.Tests.Accounts.StoredAccounts; step 17 deletes the Budget original.
 using System.Reflection;
 using FinTrack.Accounts.Domain.Accounts;
 using FinTrack.Shared.Kernel.Ids;

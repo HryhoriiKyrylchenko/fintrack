@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Infrastructure.IntegrationTests.Accounts.AccountLifeCycleTests (its first test); step 17 deletes the Budget original, its Budget-only second test included.
 using FinTrack.Accounts.Application;
 using FinTrack.Accounts.Application.Accounts;
 using FinTrack.Accounts.Application.Journal;

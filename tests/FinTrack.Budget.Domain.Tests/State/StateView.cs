@@ -1,5 +1,4 @@
 using System.Text;
-using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.State;
 
@@ -9,11 +8,11 @@ namespace FinTrack.Budget.Domain.Tests.State;
 /// Everything observable of a <see cref="BudgetState"/> as one text, so that two states can be compared in one assertion with a readable
 /// difference: balances, loans with their repayment plans, plans (definitions, pauses, waivers, contributions, standing in the state's
 /// current month), each bucket's limit and <c>NetContributed</c> histories and the day its limit has been reached since, limit breaches,
-/// the first overdraft and over-repayment, each account's balance on a day, and today. The same helper exists in the Application tests.
+/// the first overdraft and over-repayment, and today. The same helper exists in the Application tests.
 /// </summary>
 internal static class StateView
 {
-    public static string Describe(BudgetState state, IEnumerable<Bucket> buckets, IEnumerable<AccountId> accounts, DateOnly day)
+    public static string Describe(BudgetState state, IEnumerable<Bucket> buckets)
     {
         var text = new StringBuilder();
         void Line(FormattableString line) => text.AppendLine(FormattableString.Invariant(line));
@@ -86,11 +85,6 @@ internal static class StateView
 
         Line($"first overdraft {state.FirstOverdraft}");
         Line($"first over-repayment {state.FirstOverRepayment}");
-        foreach (var account in accounts)
-        {
-            Line($"account {account} on {day:O}: {state.AccountBalanceOn(account, day)}");
-        }
-
         return text.ToString();
     }
 }

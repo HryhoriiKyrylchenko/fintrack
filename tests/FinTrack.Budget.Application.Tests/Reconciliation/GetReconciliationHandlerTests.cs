@@ -1,15 +1,17 @@
+using FinTrack.Accounts.Domain.Accounts;
 using FinTrack.Budget.Application.Reconciliation;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Budget.Domain;
-using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Tests.Common;
 using System.Text.Json;
 using FinTrack.Shared.Kernel.Json;
 using FluentResults;
+using AccountsReversal = FinTrack.Accounts.Domain.Journal.Reversal;
 using DomainAdjustmentDirection = FinTrack.Budget.Domain.Journal.AdjustmentDirection;
 
 namespace FinTrack.Budget.Application.Tests.Reconciliation;
@@ -17,7 +19,8 @@ namespace FinTrack.Budget.Application.Tests.Reconciliation;
 /// <summary>
 /// <c>GetReconciliation</c> against in-memory fakes (plan 2 step 4): the buckets side (<c>Available</c> of the savings buckets that count)
 /// against the accounts side, per currency, the reasons that leave the difference out, and the proposed adjustment with its trial.
-/// Today is 15 January 2026.
+/// The accounts side is the Accounts context's answer to <c>GetAccountBalancesOn</c> (plan 2 step 17, C22), given by its real handler on an
+/// in-memory Accounts store (<see cref="AccountsSide"/>). Today is 15 January 2026.
 /// </summary>
 public class GetReconciliationHandlerTests
 {
@@ -467,10 +470,81 @@ public class GetReconciliationHandlerTests
 
         Json(second).ShouldBe(Json(first));
         scenario.Ledger.Commits.ShouldBeEmpty();
+        scenario.Accounts.Commits.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task TheAccountsAreAskedForTheDay_OnceBudgetIsRead()
+    {
+        var main = scenario.Savings("Main");
+        scenario.Opening(main, 100m, daysAgo: 30);
+        scenario.Observe(scenario.Account("Bank"), 100m, daysAgo: 12);
+
+        (await Reconcile(Today.AddDays(-10))).IsSuccess.ShouldBeTrue();
+
+        scenario.Accounts.AskedOn.ShouldBe([Today.AddDays(-10)]);
+        scenario.Log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "balances"]);
+    }
+
+    [Fact]
+    public async Task WithoutAnAsOf_TheAccountsAreAskedForTodayInTheOwnersTimeZone()
+    {
+        // 23:30 UTC on 15 January is already 16 January in Warsaw.
+        scenario.Clock.Set(new DateTimeOffset(2026, 1, 15, 23, 30, 0, TimeSpan.Zero));
+
+        (await Reconcile()).IsSuccess.ShouldBeTrue();
+
+        scenario.Accounts.AskedOn.ShouldBe([Today.AddDays(1)]);
+    }
+
+    [Fact]
+    public async Task WithoutSettings_TheAccountsAreNeverAsked()
+    {
+        scenario.Store.Settings = null;
+
+        (await Reconcile()).IsFailed.ShouldBeTrue();
+
+        scenario.Accounts.AskedOn.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ForADayAfterToday_TheAccountsAreNeverAsked()
+    {
+        (await Reconcile(Today.AddDays(1))).IsFailed.ShouldBeTrue();
+
+        scenario.Accounts.AskedOn.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AFailureOfTheAccountsQuery_IsPassedOnAsItIs()
+    {
+        var main = scenario.Savings("Main");
+        scenario.Opening(main, 100m, daysAgo: 30);
+        scenario.Accounts.Failure = AppError.Conflict(ErrorCodes.ConcurrencyConflict);
+
+        (await Reconcile()).ShouldFailWith(ErrorCodes.ConcurrencyConflict, ErrorKind.Conflict);
+    }
+
+    [Fact]
+    public async Task AReversedBalance_DoesNotCount_WhateverTheDateOfItsReversal()
+    {
+        // Accounts' answer is as known today: a reversal dated after the day still takes the balance out (plan 2 C6, step 4).
+        var main = scenario.Savings("Main");
+        scenario.Opening(main, 100m, daysAgo: 30);
+        var bank = scenario.Account("Bank");
+        scenario.Observe(bank, 100m, daysAgo: 20);
+        var wrong = scenario.Observe(bank, 130m, daysAgo: 12);
+        scenario.Accounts.Store(AccountsReversal.Create(
+            JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, wrong.EntryId, Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value);
+
+        var row = (await Reconcile(Today.AddDays(-10))).Value.Single();
+
+        row.Accounts.ShouldBe([new ReconciliationAccountDto(bank.Id, Pln(100m), Today.AddDays(-20))]);
+        row.Difference.ShouldBe(Pln(0m));
     }
 
     private async Task<Result<IReadOnlyList<ReconciliationDto>>> Reconcile(DateOnly? asOf = null) =>
-        await new GetReconciliationHandler(scenario.Loader, scenario.Clock).Handle(new GetReconciliation(asOf), Cancellation);
+        await new GetReconciliationHandler(scenario.Loader, scenario.Clock, scenario.Accounts).Handle(new GetReconciliation(asOf), Cancellation);
 
     private static string Json(IReadOnlyList<ReconciliationDto> rows) => JsonSerializer.Serialize(rows, FinTrackJson.Options);
 

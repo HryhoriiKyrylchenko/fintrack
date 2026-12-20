@@ -1,5 +1,7 @@
+using FinTrack.Accounts.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
+using BalanceObserved = FinTrack.Accounts.Domain.Journal.BalanceObserved;
 using FinTrack.Budget.Domain.Plans;
 using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Journal;
@@ -11,7 +13,8 @@ namespace FinTrack.Budget.Application.Tests;
 
 /// <summary>
 /// An in-memory journal for the read-query tests: settings for the owner, buckets and entries written straight into the fake store
-/// (as stored entries, without the write path's rules), with today fixed at 15 January 2026 (the clock's default). Entries are
+/// (as stored entries, without the write path's rules), accounts and recorded balances written the same way into the Accounts side
+/// (<see cref="AccountsSide"/>, plan 2 C22), with today fixed at 15 January 2026 (the clock's default). Entries are
 /// recorded one second apart in the order they are added, so a replay never depends on random ID bits.
 /// </summary>
 internal sealed class ReadScenario
@@ -24,9 +27,13 @@ internal sealed class ReadScenario
     {
         Ledger = new FakeLedger(Log);
         Store = new FakeBudgetStore(Log) { Settings = StoredSettings.Of(Currency.Pln, "Europe/Warsaw", "pl-PL") };
+        Accounts = new AccountsSide(Log);
     }
 
     public CallLog Log { get; } = new();
+
+    /// <summary>The Accounts context: its accounts and recorded balances, and the sender that answers <c>GetAccountBalancesOn</c>.</summary>
+    public AccountsSide Accounts { get; }
 
     public FakeLedger Ledger { get; }
 
@@ -59,15 +66,13 @@ internal sealed class ReadScenario
         return bucket;
     }
 
-    public Domain.Accounts.Account Account(string name, Currency? currency = null, Domain.Accounts.AccountStatus status = Domain.Accounts.AccountStatus.Active)
-    {
-        var account = StoredAccounts.Of(Guid.CreateVersion7(), name, currency ?? Currency.Pln, status: status);
-        Store.Accounts.Add(account);
-        return account;
-    }
+    /// <summary>An account of the Accounts context (plan 2 C22), stored on <see cref="Accounts"/>.</summary>
+    public Account Account(string name, Currency? currency = null, AccountStatus status = AccountStatus.Active) =>
+        Accounts.Store(StoredAccounts.Of(Guid.CreateVersion7(), name, currency ?? Currency.Pln, status: status));
 
-    public BalanceObserved Observe(Domain.Accounts.Account account, decimal balance, int daysAgo = 0) =>
-        Add(BalanceObserved.Create(NewId(), FakeOwnerContext.Owner, account, Money.From(balance, account.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
+    /// <summary>A recorded balance in the Accounts journal (not Budget's), stored on <see cref="Accounts"/>.</summary>
+    public BalanceObserved Observe(Account account, decimal balance, int daysAgo = 0) =>
+        Accounts.Store(BalanceObserved.Create(NewId(), FakeOwnerContext.Owner, account, Money.From(balance, account.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);
 
     public OpeningBalance Opening(Bucket bucket, decimal amount, int daysAgo = 30) =>
         Add(OpeningBalance.Create(NewId(), FakeOwnerContext.Owner, bucket.BucketId, Money.From(amount, bucket.Currency), Today.AddDays(-daysAgo), Today, EntryInfo.None, NextRecordedAt()).Value);

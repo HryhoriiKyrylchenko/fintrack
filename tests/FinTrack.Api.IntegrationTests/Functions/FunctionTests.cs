@@ -47,14 +47,22 @@ public sealed class FunctionTests(ApiFixture fixture)
     // A validator that is not registered never runs: the pipeline finds none and the handler sees unchecked input (found in plan 1b
     // step 10: the plan commands' validators of step 9 were missing). Every validator of Budget's Application must be in the container.
     [Fact]
-    public void EveryValidatorOfTheBudgetApplication_IsRegistered()
+    public void EveryValidatorOfTheBudgetApplication_IsRegistered() =>
+        EveryValidatorIsRegistered(typeof(FinTrack.Budget.Application.Journal.AddDepositValidator).Assembly, atLeast: 16);
+
+    // The same for Accounts' Application (plan 2 step 17), registered by AddAccounts.
+    [Fact]
+    public void EveryValidatorOfTheAccountsApplication_IsRegistered() =>
+        EveryValidatorIsRegistered(typeof(FinTrack.Accounts.Application.Journal.ReverseBalanceObservationValidator).Assembly, atLeast: 4);
+
+    private void EveryValidatorIsRegistered(System.Reflection.Assembly application, int atLeast)
     {
         using var scope = fixture.Services.CreateScope();
-        var validators = typeof(FinTrack.Budget.Application.Journal.AddDepositValidator).Assembly.GetTypes()
+        var validators = application.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && type.GetInterfaces().Any(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(FluentValidation.IValidator<>)))
             .ToList();
 
-        validators.Count.ShouldBeGreaterThan(15);
+        validators.Count.ShouldBeGreaterThanOrEqualTo(atLeast);
         foreach (var validator in validators)
         {
             var message = validator.GetInterfaces().Single(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(FluentValidation.IValidator<>))

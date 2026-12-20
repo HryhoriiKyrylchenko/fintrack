@@ -1,11 +1,11 @@
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Api.Http;
-using FinTrack.Budget.Contracts.V1.Accounts;
 using Mediator;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 
-namespace FinTrack.Api.Budget;
+namespace FinTrack.Api.Accounts;
 
 /// <summary><c>GET /api/v1/accounts[?includeArchived=true]</c>: 200 with the owner's accounts as created, each with its latest recorded balance.</summary>
 public sealed class GetAccountsFunction(ISender sender)

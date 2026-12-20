@@ -6,6 +6,8 @@ FinTrack runs entirely on your own machine. The cloud deployment is optional.
 
 > **Status:** phase 1b, the Budget core, is complete. Built so far: buckets in several currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal and adjustment; monthly contribution plans with carry-over of shortfalls, pauses and waivers; bucket limits; loans from your own savings with repayment plans; splitting one payment across plans, loans and buckets; an overview with totals in your reporting currency and what needs attention; and the journal. Stage 2a of phase 2 is complete too: accounts and reconciliation with your bank balances, a monthly report with CSV export, pausing and resuming several plans at once, repaying all loans of a bucket in proportion, and a backup script. It is meant to be used next to your existing spreadsheet for now. Stage 2b is next: charts, goals with a date, priorities and automatic allocation. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 
+> **Upgrading from stage 2a:** accounts and their balances now live in their own part of the app. A database used with stage 2a needs a one-time migration, which comes with the next update, before it is used with this build; until then do not create accounts with it (that stops the migration for that database) and stay on the merge commit of step 16 (`ebf28c4`). See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
+
 ## Principles
 
 - **Your data stays yours.** Everything is stored in your own database. The app only calls the internet for exchange rates (and, from phase 3, asset prices).
