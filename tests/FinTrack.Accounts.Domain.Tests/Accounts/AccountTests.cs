@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Domain.Tests.Accounts.AccountTests; step 17 deletes the Budget original.
 using FinTrack.Accounts.Domain.Accounts;
 using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Monetary;

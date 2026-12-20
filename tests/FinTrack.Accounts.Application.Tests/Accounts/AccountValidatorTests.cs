@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Application.Tests.Accounts.AccountValidatorTests; step 17 deletes the Budget original.
 using FinTrack.Accounts.Application.Accounts;
 using FinTrack.Accounts.Application.Journal;
 using FinTrack.Accounts.Contracts.V1;

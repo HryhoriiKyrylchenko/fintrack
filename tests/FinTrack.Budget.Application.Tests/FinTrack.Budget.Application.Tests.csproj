@@ -1,5 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/Budget/FinTrack.Budget.Application/FinTrack.Budget.Application.csproj" />
+    <!-- The Accounts side of reconciliation: the real Accounts handlers answer GetAccountBalancesOn on an in-memory store (plan 2 step 17). -->
+    <ProjectReference Include="../../src/Accounts/FinTrack.Accounts.Application/FinTrack.Accounts.Application.csproj" />
   </ItemGroup>
 </Project>

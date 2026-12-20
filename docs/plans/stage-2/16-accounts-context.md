@@ -77,3 +77,5 @@ Proposed by the orchestrator on 14 Dec 2026 with step 15's kernel move; none of 
   - Hand mutations (by `test-writer`), all caught: `AccountsState`'s "on or before the day" made "before" (Domain.Tests 2, Application.Tests 5 including the model test); a reversed observation still counting (Domain.Tests 4); `entry.already_reversed` never firing (Application.Tests 4); a positive balance reaching `Archive` as none (Application.Tests 5); `balance` stored as `amount` (Infrastructure.IntegrationTests 7, two of them premise tests).
   - `git diff --check main` clean; LF endings; no new characters above U+007F in the new files.
 - **Not verified:** no end-to-end run (nothing is wired into the Api until step 17); CI (runs on the pull request).
+
+*Merged as PR #100 (`ebf28c4`); CI green on the pull request and on `main` (4315 tests, 3 explicit skipped).*

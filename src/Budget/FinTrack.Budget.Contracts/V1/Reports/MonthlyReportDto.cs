@@ -47,7 +47,7 @@ public sealed record MonthlyReportDto(
 /// One currency's month (<see cref="MonthlyReportDto.Currencies"/>). Every amount is in <paramref name="Currency"/> and zero (never missing)
 /// when nothing of that kind happened. Lines read the effective entries (not reversed, never reversals) dated in the month (after
 /// <see cref="MonthlyReportDto.StartDay"/>) through <see cref="MonthlyReportDto.EndDay"/>; entries that move no money (plan, pause, waiver,
-/// limit and repayment-plan definitions, recorded account balances) give no line.
+/// limit and repayment-plan definitions) give no line.
 /// </summary>
 /// <remarks>
 /// For every section, in its currency: <c>NetWorthChange = Income + OpeningBalances + TransfersIn - TransfersOut - Spends + AdjustmentsUp -

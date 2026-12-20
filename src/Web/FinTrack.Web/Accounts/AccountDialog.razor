@@ -1,7 +1,7 @@
 @* Creates or renames an account (DESIGN 8: one column, label above, message under the field, primary action at the bottom
    right). The name rules are in AccountFormModel; a refusal from the Api stays visible in the dialog (DESIGN 9).
    Closes with the account's name when the Api accepted it. *@
-@using FinTrack.Budget.Contracts.V1.Accounts
+@using FinTrack.Accounts.Contracts.V1
 @inject AccountsClient Accounts
 @inject IStringLocalizer<SharedResource> L
 

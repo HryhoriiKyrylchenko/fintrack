@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Domain.Tests.State.AccountBalanceTests; step 17 deletes the Budget original.
 using CsCheck;
 using FinTrack.Accounts.Domain.Accounts;
 using FinTrack.Accounts.Domain.Journal;

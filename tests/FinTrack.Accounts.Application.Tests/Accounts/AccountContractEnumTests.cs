@@ -1,4 +1,3 @@
-// Copy of FinTrack.Budget.Application.Tests.Accounts.AccountContractEnumTests; step 17 deletes the Budget original.
 using Contract = FinTrack.Accounts.Contracts.V1;
 using Model = FinTrack.Accounts.Domain.Accounts;
 

@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using FinTrack.Budget.Contracts.V1.Accounts;
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Web.Api;
 

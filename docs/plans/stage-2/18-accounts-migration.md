@@ -16,6 +16,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
     5. The proof of C23 (1), comparing before and after.
     - Exit code 0 when everything passed (or there was nothing to do), 1 otherwise.
     - The output names owners and counts, never amounts, names or account IDs.
+  - *Note from step 17's review (the migration window):* between steps 17 and 18, `POST /v1/accounts` still succeeds on an unmigrated database and writes `accounts_*`, so `accounts_*` can hold documents for an owner that are not the moved ones. The closure-check refusal must name that case and the way back: restore the backup, or remove the accounts created in the window. (Pinned today by `MigrationWindowFunctionTests`.)
   - *`backup-local.ps1`:* the marker gains `ledgerHeads` (`{ collection, id, version }` for every `*_ledger_heads` document, already read for the consistency check). This is additive, and an older marker is refused by `--apply` with a message.
   - *`scripts/dev/api-fingerprint.ps1 -Out <file> [-Days <file>]` and `-Compare <a> <b>`:*
     - it reads the GET routes of C23 (2) into one canonical JSON;

@@ -352,7 +352,7 @@ public class GetJournalHandlerTests
 
         await Journal(new GetJournal());
 
-        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version"]);
         ledger.Commits.ShouldBeEmpty();
     }
 

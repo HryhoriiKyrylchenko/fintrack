@@ -281,7 +281,7 @@ public class GetBudgetOverviewHandlerTests
 
         await Overview();
 
-        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version"]);
         ledger.Commits.ShouldBeEmpty();
     }
 

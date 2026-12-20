@@ -2,6 +2,8 @@
 
 How to start using FinTrack next to your spreadsheet (as built through stage 2a: the Budget core, accounts and reconciliation, and the monthly report). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
+> **A database you used with stage 2a needs a one-time migration before this build.** From this build on, accounts and their balances are kept apart from the budget, and a database that still holds balances recorded with stage 2a cannot be read: every budget screen shows an error and saves nothing. Do not create accounts in the meantime: an account created with this build stops the migration for that database until it is removed or the backup is restored. The migration that moves them comes with the next update. Until then, keep using the last build before the change, the merge commit of step 16 (`git switch --detach ebf28c4`), and back up as usual. A new, empty database works with this build.
+
 ## Start the app
 
 ```
@@ -95,7 +97,7 @@ Entries are never edited or deleted. To correct one, reverse it in the **Journal
 
 The **Overview** shows, for each bucket, what it holds, the progress to its limit, what its plans ask now and any shortfall, and the money it has lent out. **Needs attention** above the cards lists plan shortfalls, loans behind their repayment plan, and buckets at their limit that still have an active plan (the goal is reached: consider ending the plan).
 
-The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans, recorded account balances), marked "No money moved"; the switch *Show entries that move no money* shows or hides them. A balance recorded with a wrong figure is reversed there like any entry (unarchive the account first if it is archived), and recorded again. *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
+The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans), marked "No money moved"; the switch *Show entries that move no money* shows or hides them. Recorded account balances are no longer in the Journal, and reversing a balance recorded with a wrong figure is not available in the app for now; it returns on the Accounts tab with an account's balance history. Until then, record the right figure for the same day: the later one counts (for a wrong date, record the right figure on a later day). *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
 
 ## Accounts and bank balances
 

@@ -51,7 +51,7 @@ public class JournalWriterGroupTests
         var result = await Write(group, lines);
 
         result.IsSuccess.ShouldBeTrue();
-        log.Calls.ShouldBe(["version", "settings", "buckets", "accounts", "journal", "version", "commit"]);
+        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version", "commit"]);
         var commit = ledger.Commits.ShouldHaveSingleItem();
         commit.ExpectedVersion.ShouldBe(4);
         commit.Saves.ShouldBeEmpty();

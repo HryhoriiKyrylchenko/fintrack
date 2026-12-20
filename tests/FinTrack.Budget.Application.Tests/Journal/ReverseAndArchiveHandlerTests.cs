@@ -271,7 +271,7 @@ public class ReverseAndArchiveHandlerTests
             "Borrow" => Borrow.Create(id, FakeOwnerContext.Owner, cushion.BucketId, amount, null, Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value,
             _ => Reversal.Create(id, FakeOwnerContext.Owner, deposit.EntryId, Today, Today, EntryInfo.None, FakeClock.DefaultStart).Value,
         };
-        var snapshot = new BudgetSnapshot(1, store.Settings, [.. store.Buckets], [.. store.Accounts], [.. store.Journal, entry]);
+        var snapshot = new BudgetSnapshot(1, store.Settings, [.. store.Buckets], [.. store.Journal, entry]);
 
         new JournalEntryDependencies().HasDependents(entry, snapshot).ShouldBeFalse();
         new JournalEntryDependencies().HasDependents(deposit, snapshot).ShouldBeFalse();
@@ -377,7 +377,7 @@ public class ReverseAndArchiveHandlerTests
         ledger.Commits.ShouldBeEmpty();
     }
 
-    private BudgetSnapshot Snapshot(params JournalEntry[] entries) => new(1, store.Settings, [.. store.Buckets], [.. store.Accounts], [.. store.Journal, .. entries]);
+    private BudgetSnapshot Snapshot(params JournalEntry[] entries) => new(1, store.Settings, [.. store.Buckets], [.. store.Journal, .. entries]);
 
     private Task<FluentResults.Result> Reverse(Guid target) => Send(new ReverseEntry(Guid.CreateVersion7(), target, Today, null, []));
 

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Loans;
@@ -49,11 +48,6 @@ namespace FinTrack.Budget.Domain.State;
 /// checked. Each plan gets its bucket's histories and earlier plans (<see cref="PlanCap"/>) for its limit cap.
 /// </para>
 /// <para>
-/// Account balances (4.8, plan 2 C2) are replayed from <see cref="BalanceObserved"/> entries, kept in replay order and keyed by
-/// account ID (accounts are documents of their own and not needed here); <see cref="AccountBalanceOn"/> reads them. An observation moves
-/// no money.
-/// </para>
-/// <para>
 /// Invariant 1 holds at every point of the replay order (D2): each balance remembers the first date its
 /// <c>Available</c> went below zero, and <see cref="FirstOverdraft"/> reports the earliest such date of a
 /// savings bucket. A command checks it on the replay that includes its new entry; investment buckets may
@@ -75,7 +69,6 @@ public sealed class BudgetState
     private readonly ImmutableList<BucketPoint<NetContributedPoint>> netContributedChanges;
     private readonly ImmutableList<CheckedEntry> checkedEntries;
     private readonly ImmutableList<RepaymentPlanChanged> repaymentPlanEntries;
-    private readonly ImmutableList<BalanceObserved> observations;
     private IReadOnlyList<Plan>? plans;
     private IReadOnlyList<Loan>? loansWithPlans;
     private IReadOnlyList<LimitBreach>? limitBreaches;
@@ -90,7 +83,6 @@ public sealed class BudgetState
         ImmutableList<BucketPoint<NetContributedPoint>> netContributedChanges,
         ImmutableList<CheckedEntry> checkedEntries,
         ImmutableList<RepaymentPlanChanged> repaymentPlanEntries,
-        ImmutableList<BalanceObserved> observations,
         OverRepayment? firstOverRepayment,
         DateOnly today)
     {
@@ -101,7 +93,6 @@ public sealed class BudgetState
         this.netContributedChanges = netContributedChanges;
         this.checkedEntries = checkedEntries;
         this.repaymentPlanEntries = repaymentPlanEntries;
-        this.observations = observations;
         FirstOverRepayment = firstOverRepayment;
         Today = today;
     }
@@ -240,13 +231,13 @@ public sealed class BudgetState
     }
 
     private static BudgetState Empty(IEnumerable<Bucket> buckets, DateOnly today) =>
-        new([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], [], [], firstOverRepayment: null, today);
+        new([.. buckets.Select(BucketBalance.Empty)], [], [], [], [], [], [], firstOverRepayment: null, today);
 
     // The same state for another day: only Today changes (a checkpoint's day is not the replay's today).
     private BudgetState OnDay(DateOnly day) =>
         day == Today
             ? this
-            : new BudgetState(balances, loans, planEntries, limitChanges, netContributedChanges, checkedEntries, repaymentPlanEntries, observations, FirstOverRepayment, day);
+            : new BudgetState(balances, loans, planEntries, limitChanges, netContributedChanges, checkedEntries, repaymentPlanEntries, FirstOverRepayment, day);
 
     /// <summary>The IDs of the entries that a reversal in <paramref name="journal"/> cancels.</summary>
     public static IReadOnlySet<Guid> ReversedEntryIds(IEnumerable<JournalEntry> journal)
@@ -300,7 +291,6 @@ public sealed class BudgetState
         PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived => WithPlanEntry(entry),
         LimitChanged changed => WithLimit(changed),
         RepaymentPlanChanged changed => Copy(repaymentPlanEntries: repaymentPlanEntries.Add(changed)),
-        BalanceObserved observed => Copy(observations: observations.Add(observed)),
         Reversal => this,
         _ => throw new InvalidOperationException($"The state builder does not know the entry type {entry?.GetType().Name}."),
     };
@@ -336,16 +326,6 @@ public sealed class BudgetState
     /// <exception cref="InvalidOperationException">The bucket is unknown (a bug).</exception>
     public DateOnly? LimitReachedSince(BucketId bucketId) =>
         LimitHistory.ReachedSince(LimitsOf(bucketId), NetContributedOf(bucketId), Today, BalanceOf(bucketId).NetContributed.Currency);
-
-    /// <summary>
-    /// The balance of <paramref name="accountId"/> on <paramref name="day"/> (ARCHITECTURE 4.8, plan 2 C2): its latest effective
-    /// <see cref="BalanceObserved"/> dated on or before the day, the later in replay order of several dated that day; <c>null</c> when it has
-    /// none by then. Observations are kept in replay order, so the last one dated on or before the day is it.
-    /// </summary>
-    public ObservedBalance? AccountBalanceOn(AccountId accountId, DateOnly day) =>
-        observations.LastOrDefault(observed => observed.AccountId == accountId && observed.OccurredOn <= day) is { } latest
-            ? new ObservedBalance(latest.AccountId, latest.Balance, latest.OccurredOn)
-            : null;
 
     /// <summary>The loan <paramref name="loanId"/>, or <c>null</c> when no effective borrow opened it (yet, in replay order).</summary>
     public Loan? FindLoan(LoanId loanId) => Loans.FirstOrDefault(loan => loan.LoanId == loanId);
@@ -498,7 +478,6 @@ public sealed class BudgetState
         ImmutableList<BucketPoint<NetContributedPoint>>? netContributedChanges = null,
         ImmutableList<CheckedEntry>? checkedEntries = null,
         ImmutableList<RepaymentPlanChanged>? repaymentPlanEntries = null,
-        ImmutableList<BalanceObserved>? observations = null,
         OverRepayment? firstOverRepayment = null) =>
         new(
             balances ?? this.balances,
@@ -508,7 +487,6 @@ public sealed class BudgetState
             netContributedChanges ?? this.netContributedChanges,
             checkedEntries ?? this.checkedEntries,
             repaymentPlanEntries ?? this.repaymentPlanEntries,
-            observations ?? this.observations,
             firstOverRepayment ?? FirstOverRepayment,
             Today);
 
@@ -667,12 +645,6 @@ public sealed record BucketBalance(
         return new BucketBalance(bucket.BucketId, bucket.Kind, zero, zero, zero, zero, zero, HasOpeningBalance: false, FirstNegativeOn: null);
     }
 }
-
-/// <summary>An account's balance as last observed (plan 2 C2): what it held, in its currency, and the day it was read.</summary>
-/// <param name="AccountId">The account.</param>
-/// <param name="Balance">The observed balance, zero or above, in the account's currency.</param>
-/// <param name="ObservedOn">The day of the observation (its <c>OccurredOn</c>).</param>
-public sealed record ObservedBalance(AccountId AccountId, Money Balance, DateOnly ObservedOn);
 
 /// <summary>A savings bucket below zero at some point of the replay order (invariant 1 broken).</summary>
 /// <param name="BucketId">The bucket.</param>

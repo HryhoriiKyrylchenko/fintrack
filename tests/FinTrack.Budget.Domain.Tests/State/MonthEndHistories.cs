@@ -1,5 +1,4 @@
 using CsCheck;
-using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
@@ -15,7 +14,7 @@ namespace FinTrack.Budget.Domain.Tests.State;
 /// <summary>
 /// Random journals over about eight months for the month-end properties (plan 2 C6, step 6): deposits, spends, opening balances,
 /// adjustments, transfers (also across currencies), borrows, repayments and their plans, contribution plans with versions, ends,
-/// pauses of both modes, waivers and deposits and transfers linked to them, limits, observed balances and reversals. Every ID comes
+/// pauses of both modes, waivers and deposits and transfers linked to them, limits and reversals. Every ID comes
 /// from the generator, so a failing seed replays. An operation that needs something earlier in the history (a plan, a loan) and finds
 /// nothing, or that an entry rule refuses, adds no entry. Today is 15 June 2026; entries are dated up to 240 days back.
 /// </summary>
@@ -34,19 +33,11 @@ internal static class MonthEndHistories
         Bucket.Create(BucketId.From(Guid.Parse("01900000-0000-7000-8000-0000000000a3")), Owner, "Euro", Currency.Eur, BucketKind.Savings, null, []).Value,
     ];
 
-    public static readonly Account[] Accounts =
-    [
-        Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b1")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value,
-        Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b2")), Owner, "Cash box", Currency.Eur, AccountKind.Cash, []).Value,
-    ];
-
-    public static readonly IReadOnlyList<AccountId> AccountIds = [.. Accounts.Select(account => account.AccountId)];
-
     /// <summary>One generated operation; its numbers are interpreted against the history built so far.</summary>
     public sealed record Op(int Kind, int A, int B, long Units, int DaysBack, bool Flag, Guid Id);
 
     private static readonly Gen<Op> Operations = Gen.Select(
-        Gen.Int[0, 28], Gen.Int[0, 60], Gen.Int[0, 60], Gen.Long[1, 200_000], Gen.Int[0, 240], Gen.Bool, Gen.Guid,
+        Gen.Int[0, 27], Gen.Int[0, 60], Gen.Int[0, 60], Gen.Long[1, 200_000], Gen.Int[0, 240], Gen.Bool, Gen.Guid,
         (kind, a, b, units, daysBack, flag, id) => new Op(kind, a, b, units, daysBack, flag, id));
 
     public static readonly Gen<Op[]> Histories = Operations.Array[1, 70];
@@ -177,11 +168,7 @@ internal static class MonthEndHistories
                 case 25:
                     entry = Ok(LimitChanged.Create(id, Owner, bucket.BucketId, op.B % 5 == 0 ? null : Money.From(Math.Round(op.Units / 20m, 2), bucket.Currency), on, Today, info, at));
                     break;
-                case 26:
-                    var account = Accounts[op.A % Accounts.Length];
-                    entry = Ok(BalanceObserved.Create(id, Owner, account, Money.From(amount, account.Currency), on, Today, info, at));
-                    break;
-                case >= 27 when reversible.Count > 0:
+                case >= 26 when reversible.Count > 0:
                     var reversed = reversible[op.A % reversible.Count];
                     entry = Ok(Reversal.Create(id, Owner, reversed.EntryId, on, Today, info, at));
                     if (entry is not null)

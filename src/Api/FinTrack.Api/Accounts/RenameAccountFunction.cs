@@ -1,12 +1,12 @@
+using FinTrack.Accounts.Application.Accounts;
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Api.Http;
-using FinTrack.Budget.Application.Accounts;
-using FinTrack.Budget.Contracts.V1.Accounts;
 using Mediator;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 
-namespace FinTrack.Api.Budget;
+namespace FinTrack.Api.Accounts;
 
 /// <summary><c>POST /api/v1/accounts/{id}/rename</c> with a <see cref="RenameAccountRequest"/>: 204 when renamed.</summary>
 public sealed class RenameAccountFunction(ISender sender)

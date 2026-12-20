@@ -1,4 +1,4 @@
-using FinTrack.Budget.Contracts.V1.Accounts;
+using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Web.Api;
 
 namespace FinTrack.Web.Accounts;

@@ -1,5 +1,4 @@
 using CsCheck;
-using FinTrack.Budget.Application.Accounts;
 using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
@@ -7,7 +6,6 @@ using FinTrack.Budget.Application.Loans;
 using FinTrack.Budget.Application.Overview;
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Settings;
-using FinTrack.Budget.Domain.Accounts;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Loans;
@@ -19,7 +17,6 @@ using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 using FluentResults;
 using Contract = FinTrack.Budget.Contracts.V1.Buckets;
-using AccountContract = FinTrack.Budget.Contracts.V1.Accounts;
 using GetBudgetOverview = FinTrack.Budget.Contracts.V1.Overview.GetBudgetOverview;
 using GetJournal = FinTrack.Budget.Contracts.V1.Journal.GetJournal;
 using GetLoans = FinTrack.Budget.Contracts.V1.Loans.GetLoans;
@@ -36,7 +33,7 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
 /// (step 9), pauses, their changes and waivers (step 10), bulk pauses and their changes in one group (plan 2 step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
 /// loans (step 12), allocations of new money and from a bucket with their raises (step 17), reversals, archiving,
-/// unarchiving (plan 1b step 2), renaming, accounts with their renames, archiving and recorded balances (plan 2 step 3), backdating,
+/// unarchiving (plan 1b step 2), renaming, backdating,
 /// and repeats of earlier commands) run through
 /// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold, and after every
 /// accepted command no entry it wrote left a bucket above the limit of the entry's date (B12). At the
@@ -49,9 +46,10 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// Every allocation (step 17) is previewed first, so invariant 9 is checked on every answer (the same answer twice, the split summing
 /// exactly to the payment, no line above its request, its loan's outstanding principal or its bucket's room); a request the preview
 /// refuses is refused by the command with the same code (their rules are shared); and an accepted allocation's entries are checked
-/// against its lines. Accounts are checked at the end: each recorded balance against a walk of the effective observations, archived
-/// accounts at zero or none, and the account list. The month-end checkpoints (plan 2 step 6) are checked on every history: each equals a
-/// replay of the entries dated through its day plus every reversal, and each plan's monthly contributions add up to its own.
+/// against its lines. Accounts and their balances belong to the Accounts context (plan 2 step 17, C22; its own model test is
+/// <c>AccountsModelTests</c>): no Budget command writes there, and the journal never shows an observation or names an account. The
+/// month-end checkpoints (plan 2 step 6) are checked on every history: each equals a replay of the entries dated through its day plus
+/// every reversal, and each plan's monthly contributions add up to its own.
 /// </summary>
 public class BudgetModelTests
 {
@@ -88,11 +86,6 @@ public class BudgetModelTests
         Archive,
         Unarchive,
         Rename,
-        CreateAccount,
-        RenameAccount,
-        ArchiveAccount,
-        UnarchiveAccount,
-        RecordAccountBalances,
         Repeat,
     }
 
@@ -131,8 +124,7 @@ public class BudgetModelTests
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
         (4, Gen.Const(Kind.Allocate)),
-        (8, Gen.Const(Kind.AllocateLoans)),
-        (3, Gen.OneOf(Gen.Const(Kind.CreateAccount), Gen.Const(Kind.RecordAccountBalances))));
+        (8, Gen.Const(Kind.AllocateLoans)));
 
     private static readonly Gen<Operation> Operations =
         Gen.Select(
@@ -224,7 +216,6 @@ public class BudgetModelTests
             var version = budget.Version;
             var entries = budget.Journal.Count;
             var buckets = budget.Buckets.ToList();
-            var accounts = budget.Accounts.ToList();
             var journalBefore = budget.Journal.ToList();
 
             // Invariant 9 and the rules the preview and the command share (B16): the preview of the very request, before it is sent.
@@ -245,11 +236,6 @@ public class BudgetModelTests
                 {
                     result.Errors.ShouldHaveSingleItem().Message.ShouldBe(Domain.BudgetErrorCodes.BucketIdReused);
                 }
-                else if (command is CreateAccount createAccount && accounts.Single(account => account.Id == createAccount.Id).Name != createAccount.Name)
-                {
-                    // The same for an account renamed since (plan 2 step 3).
-                    result.Errors.ShouldHaveSingleItem().Message.ShouldBe(Domain.BudgetErrorCodes.AccountIdReused);
-                }
                 else
                 {
                     result.IsSuccess.ShouldBeTrue($"a repeat of {command.GetType().Name} failed: {string.Join(", ", result.Errors.Select(error => error.Message))}");
@@ -261,7 +247,6 @@ public class BudgetModelTests
                 budget.Version.ShouldBe(version);
                 budget.Journal.Count.ShouldBe(entries);
                 budget.Buckets.ShouldBe(buckets);
-                budget.Accounts.ShouldBe(accounts);
             }
             else
             {
@@ -582,7 +567,7 @@ public class BudgetModelTests
             CheckOverview(state, bucketList);
             CheckLoans(state, journal);
             CheckPlanReads(state, bucketList, journal, effective);
-            CheckAccounts(state, bucketList, effective);
+            CheckNoAccounts();
             CheckMonthEnds(bucketList, journal, effective);
             CheckJournalPages(journal);
         }
@@ -591,9 +576,8 @@ public class BudgetModelTests
         // Replay of the entries dated through its day plus every reversal (compared by every observable view, StateView), the last one
         // equals the state for today, and per plan the monthly contributions, checked against sums filtered from the effective journal,
         // add up to the plan's, and the current month carries out the plan's due amount.
-        private void CheckMonthEnds(List<Bucket> bucketList, List<JournalEntry> journal, List<JournalEntry> effective)
+        private static void CheckMonthEnds(List<Bucket> bucketList, List<JournalEntry> journal, List<JournalEntry> effective)
         {
-            var accountIds = budget.Accounts.Select(account => account.AccountId).ToList();
             var first = journal.Count == 0 ? CurrentMonth : YearMonth.FromDate(journal.Min(entry => entry.OccurredOn));
             var ends = BudgetState.ReplayMonthEnds(bucketList, Enumerable.Reverse(journal), Today, first, CurrentMonth);
 
@@ -601,11 +585,11 @@ public class BudgetModelTests
             foreach (var end in ends)
             {
                 var expected = BudgetState.Replay(bucketList, journal.Where(entry => entry is Reversal || entry.OccurredOn <= end.Day), end.Day);
-                StateView.Describe(end.State, bucketList, accountIds, end.Day).ShouldBe(StateView.Describe(expected, bucketList, accountIds, end.Day), $"month end {end.Month}");
+                StateView.Describe(end.State, bucketList).ShouldBe(StateView.Describe(expected, bucketList), $"month end {end.Month}");
             }
 
             var last = ends[^1].State;
-            StateView.Describe(last, bucketList, accountIds, Today).ShouldBe(StateView.Describe(BudgetState.Replay(bucketList, journal, Today), bucketList, accountIds, Today));
+            StateView.Describe(last, bucketList).ShouldBe(StateView.Describe(BudgetState.Replay(bucketList, journal, Today), bucketList));
             foreach (var plan in last.Plans)
             {
                 var rows = ends.Select(end => PlanSchedule.StandingAt(plan, end.Month)).ToList();
@@ -622,67 +606,13 @@ public class BudgetModelTests
             }
         }
 
-        // Accounts and their recorded balances (plan 2 C2, C3), against a walk that does not use BudgetState: an account's balance on a
-        // day is its effective observation latest in replay order dated on or before it. Checked on every day an observation was
-        // recorded for and the day before, and today. Archived accounts hold zero or nothing; active names are unique without regard
-        // to case; GetAccounts lists the accounts as created with today's balances; and no bucket's journal shows an observation.
-        private void CheckAccounts(BudgetState state, List<Bucket> bucketList, List<JournalEntry> effective)
+        // Accounts are the Accounts context's (plan 2 C22): no Budget command writes to its ledger (a commit to another ledger throws in
+        // InMemoryBudget and AccountsSide; the journal pages below never show an observation or name an account).
+        private void CheckNoAccounts()
         {
-            var observations = ReplayOrder.Sort(effective).OfType<BalanceObserved>().ToList();
-            observations.ShouldAllBe(observed => observed.Balance.Amount >= 0m);
-            (ObservedBalance? Expected, BalanceObserved? Latest) Walk(Account account, DateOnly day)
-            {
-                var latest = observations.LastOrDefault(observed => observed.AccountId == account.AccountId && observed.OccurredOn <= day);
-                return (latest is null ? null : new ObservedBalance(account.AccountId, latest.Balance, latest.OccurredOn), latest);
-            }
-
-            foreach (var account in budget.Accounts)
-            {
-                observations.Where(observed => observed.AccountId == account.AccountId).ShouldAllBe(observed => observed.Balance.Currency == account.Currency);
-                var days = observations.Where(observed => observed.AccountId == account.AccountId)
-                    .SelectMany(observed => new[] { observed.OccurredOn, observed.OccurredOn.AddDays(-1) })
-                    .Append(Today)
-                    .Distinct();
-                foreach (var day in days)
-                {
-                    state.AccountBalanceOn(account.AccountId, day).ShouldBe(Walk(account, day).Expected, $"account {account.Id} on {day}");
-                }
-
-                if (account.Status == AccountStatus.Archived)
-                {
-                    (Walk(account, Today).Latest?.Balance.Amount ?? 0m).ShouldBe(0m, $"archived account {account.Id} holds a balance");
-                }
-            }
-
-            budget.Accounts.Where(account => account.Status == AccountStatus.Active)
-                .GroupBy(account => account.Name.ToUpperInvariant())
-                .ShouldAllBe(group => group.Count() == 1);
-
-            var token = TestContext.Current.CancellationToken;
-            var handler = new GetAccountsHandler(new BudgetStateLoader(budget, budget), clock);
-            var listed = handler.Handle(new AccountContract.GetAccounts(IncludeArchived: true), token).AsTask().GetAwaiter().GetResult().Value;
-            var created = budget.Accounts.OrderBy(account => account.CreatedAt).ThenBy(account => account.Id).ToList();
-            listed.Select(dto => dto.Id).ShouldBe(created.Select(account => account.Id));
-            foreach (var (dto, account) in listed.Zip(created))
-            {
-                var (expected, _) = Walk(account, Today);
-                (dto.Name, dto.Currency, dto.Status.ToString(), dto.Kind.ToString()).ShouldBe((account.Name, account.Currency, account.Status.ToString(), account.Kind.ToString()));
-                dto.LatestBalance.ShouldBe(expected?.Balance);
-                dto.LatestBalanceOn.ShouldBe(expected?.ObservedOn);
-            }
-
-            handler.Handle(new AccountContract.GetAccounts(), token).AsTask().GetAwaiter().GetResult().Value.Select(dto => dto.Id)
-                .ShouldBe(created.Where(account => account.Status == AccountStatus.Active).Select(account => account.Id));
-
-            if (observations.Count > 0)
-            {
-                var journalHandler = new GetJournalHandler(new BudgetStateLoader(budget, budget));
-                foreach (var bucket in bucketList)
-                {
-                    journalHandler.Handle(new GetJournal(Limit: GetJournal.MaxLimit, BucketId: bucket.Id), token).AsTask().GetAwaiter().GetResult().Value.Entries
-                        .ShouldAllBe(entry => entry.Type != Contracts.V1.Journal.JournalEntryType.BalanceObserved);
-                }
-            }
+            budget.Accounts.Version.ShouldBe(0);
+            budget.Accounts.Journal.ShouldBeEmpty();
+            budget.Accounts.Accounts.ShouldBeEmpty();
         }
 
         // Every plan's dues, checked independently: accrued through the current month (or its end) month by month, credit the
@@ -1047,8 +977,8 @@ public class BudgetModelTests
             }
         }
 
-        // Read page by page, the journal is every entry exactly once, newest first, and each reversed entry
-        // names its reversal.
+        // Read page by page, the journal is every entry exactly once, newest first, each reversed entry
+        // names its reversal, and no entry is an observation or names an account.
         private void CheckJournalPages(List<JournalEntry> journal)
         {
             var handler = new GetJournalHandler(new BudgetStateLoader(budget, budget));
@@ -1066,6 +996,9 @@ public class BudgetModelTests
             read.Select(entry => entry.Id).ShouldBe(ReplayOrder.Sort(journal).Reverse().Select(entry => entry.Id));
             var reversals = journal.OfType<Reversal>().ToDictionary(reversal => reversal.ReversedEntryId.Value, reversal => reversal.Id);
             read.ShouldAllBe(entry => entry.ReversedBy == (reversals.ContainsKey(entry.Id) ? reversals[entry.Id] : null));
+
+            // V1 keeps BalanceObserved and AccountId, never returned since plan 2 step 17 (C22).
+            read.ShouldAllBe(entry => entry.Type != Contracts.V1.Journal.JournalEntryType.BalanceObserved && entry.AccountId == null);
         }
 
         // How an effective entry changes NetContributed, written without BudgetState (a lender's does not change).
@@ -1090,7 +1023,7 @@ public class BudgetModelTests
             Borrow borrow => [(borrow.LenderBucketId, -borrow.Principal.Amount), .. (borrow.ToBucketId is { } to ? [(to, borrow.Principal.Amount)] : Array.Empty<(BucketId, decimal)>())],
             Repayment repayment => [(borrows[repayment.LoanId.Value].LenderBucketId, repayment.Amount.Amount),
                 .. (repayment.FromBucketId is { } from ? [(from, -repayment.Amount.Amount)] : Array.Empty<(BucketId, decimal)>())],
-            PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived or LimitChanged or RepaymentPlanChanged or BalanceObserved => [],
+            PlanCreated or PlanAmountChanged or PlanEndChanged or PlanPaused or PlanPauseChanged or ShortfallWaived or LimitChanged or RepaymentPlanChanged => [],
             _ => throw new InvalidOperationException($"The model does not know the entry type {entry.GetType().Name}."),
         };
 
@@ -1491,44 +1424,9 @@ public class BudgetModelTests
                 case Kind.Rename:
                     return new RenameBucket(all.Count == 0 ? Guid.CreateVersion7() : all[operation.A % all.Count].Id, $"Bucket {operation.B % 6}");
 
-                case Kind.CreateAccount:
-                    // Four names, so a name is often taken (and free again once its account is archived).
-                    var accountKind = (operation.A % 3) switch
-                    {
-                        0 => AccountContract.AccountKind.Bank,
-                        1 => AccountContract.AccountKind.Cash,
-                        _ => AccountContract.AccountKind.Other,
-                    };
-                    return new CreateAccount(id, $"Account {operation.B % 4}", Currencies[operation.A % 3], accountKind);
-
-                case Kind.RenameAccount:
-                    // Any account, archived ones included (refused), or an unknown one when there is none.
-                    var accountList = budget.Accounts;
-                    return new RenameAccount(accountList.Count == 0 ? Guid.CreateVersion7() : accountList[operation.A % accountList.Count].Id, $"Account {operation.B % 4}");
-
-                case Kind.ArchiveAccount:
-                    // Half of the time an active account whose balance today is zero or none, so archiving succeeds often enough
-                    // to matter; otherwise any account (a non-zero balance is refused) or an unknown one (Fee 3).
-                    var accountState = BudgetState.Replay(all, budget.Journal, Today);
-                    var empty = budget.Accounts.Where(account => account.Status == AccountStatus.Active
-                        && accountState.AccountBalanceOn(account.AccountId, Today) is not { Balance.Amount: not 0m }).ToList();
-                    return new ArchiveAccount(operation.Unallocated && empty.Count > 0 ? empty[operation.A % empty.Count].Id
-                        : operation.Fee == 3 || budget.Accounts.Count == 0 ? Guid.CreateVersion7()
-                        : budget.Accounts[operation.A % budget.Accounts.Count].Id);
-
-                case Kind.UnarchiveAccount:
-                    // Half of the time an archived account (its name may have been taken again); otherwise any account or an unknown one.
-                    var archivedAccounts = budget.Accounts.Where(account => account.Status == AccountStatus.Archived).ToList();
-                    return new UnarchiveAccount(operation.Unallocated && archivedAccounts.Count > 0 ? archivedAccounts[operation.A % archivedAccounts.Count].Id
-                        : operation.Fee == 3 || budget.Accounts.Count == 0 ? Guid.CreateVersion7()
-                        : budget.Accounts[operation.A % budget.Accounts.Count].Id);
-
-                case Kind.RecordAccountBalances:
-                    return Balances(operation, occurredOn);
-
                 default:
                     // A repeat of an earlier successful command that has a client ID (CreateBucket or an entry).
-                    var repeatable = succeeded.Where(command => command is CreateBucket or CreateAccount or RecordAccountBalances or IBucketEntryCommand or AddTransfer or AddBorrow or AddRepayment or ReverseEntry
+                    var repeatable = succeeded.Where(command => command is CreateBucket or IBucketEntryCommand or AddTransfer or AddBorrow or AddRepayment or ReverseEntry
                         or CreatePlan or ChangePlanAmount or SetPlanEnd or PausePlan or ChangePlanPause or PausePlans or ChangePlanPauses or WaiveShortfall or SetBucketLimit or SetRepaymentPlan or AllocatePayment).ToList();
                     return repeatable.Count == 0
                         ? new CreateBucket(id, "Repeatable", Currency.Pln, Contract.BucketKind.Savings, null)
@@ -1960,39 +1858,6 @@ public class BudgetModelTests
             written.Count.ShouldBe(index);
         }
 
-        // Recorded balances (plan 2 step 3): one to three different accounts, usually (Fee 0 to 2) active ones in their currencies;
-        // Fee 3 takes any account (archived ones too, refused), adds an unknown one when B is even, or names another currency when B is
-        // odd. A third of the balances are zero, so accounts can be archived after them. A single line has a group half of the time;
-        // several lines always have one (the handler runs without the validator, which requires it).
-        private RecordAccountBalances Balances(Operation operation, DateOnly occurredOn)
-        {
-            var candidates = operation.Fee < 3 ? budget.Accounts.Where(account => account.Status == AccountStatus.Active).ToList() : [.. budget.Accounts];
-            var count = Math.Min(1 + (int)(operation.OtherUnits % 3), Math.Max(1, candidates.Count));
-            var targets = new List<(Guid Account, Currency Currency)>();
-            for (var index = 0; index < count && candidates.Count > 0; index++)
-            {
-                var account = candidates[(operation.A + index) % candidates.Count];
-                if (!targets.Exists(target => target.Account == account.Id))
-                {
-                    targets.Add((account.Id, account.Currency));
-                }
-            }
-
-            if (targets.Count == 0 || (operation.Fee == 3 && operation.B % 2 == 0))
-            {
-                targets.Add((Guid.CreateVersion7(), Currencies[operation.A % 3]));
-            }
-
-            var lines = targets.Select((target, index) =>
-            {
-                var currency = operation.Fee == 3 && operation.B % 2 == 1 ? Currencies[(Array.IndexOf(Currencies, target.Currency) + 1) % 3] : target.Currency;
-                var amount = (operation.Units + index) % 3 == 0 ? 0m : ((operation.Units * (index + 1)) % 30_000) / 100m;
-                return new AccountBalanceLine(Derived(operation.IdSeed, (byte)(2 + index)), target.Account, Money.From(amount, currency));
-            }).ToList();
-            Guid? group = lines.Count > 1 || operation.Unallocated ? Derived(operation.IdSeed, 1) : null;
-            return new RecordAccountBalances(group, occurredOn, null, [], lines);
-        }
-
         // A target: one of the active buckets, or Unallocated of a currency (also when there is no bucket yet).
         private static (Guid? BucketId, Currency? Unallocated, Currency Currency) Target(bool unallocated, int index, List<Bucket> active, IReadOnlyList<Bucket> all)
         {
@@ -2058,11 +1923,6 @@ public class BudgetModelTests
                 AllocatePayment allocation => new AllocatePaymentHandler(writer).Handle(allocation, cancellation),
                 RefusedPreview refused => ValueTask.FromResult(Result.Fail(refused.Error)),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),
-                CreateAccount create => new CreateAccountHandler(loader, budget, owner).Handle(create, cancellation),
-                RenameAccount rename => new RenameAccountHandler(loader, budget).Handle(rename, cancellation),
-                ArchiveAccount archive => new ArchiveAccountHandler(loader, budget, clock).Handle(archive, cancellation),
-                UnarchiveAccount unarchive => new UnarchiveAccountHandler(loader, budget).Handle(unarchive, cancellation),
-                RecordAccountBalances balances => new RecordAccountBalancesHandler(writer).Handle(balances, cancellation),
                 _ => throw new InvalidOperationException($"Unknown command {command.GetType().Name}."),
             }).AsTask().GetAwaiter().GetResult();
         }

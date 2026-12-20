@@ -2,9 +2,10 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using FinTrack.Accounts.Contracts.V1;
+using FinTrack.Api.Accounts;
 using FinTrack.Api.Budget;
 using FinTrack.Api.Http;
-using FinTrack.Budget.Contracts.V1.Accounts;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Shared.Infrastructure.Mongo;
 using FinTrack.Shared.Infrastructure.Owners;
@@ -16,13 +17,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace FinTrack.Api.IntegrationTests.Budget;
+namespace FinTrack.Api.IntegrationTests.Accounts;
 
 /// <summary>
 /// The account functions of plan 2 step 3 (<c>GET</c> and <c>POST /api/v1/accounts</c>, <c>/{id}/rename</c>, <c>/{id}/archive</c>,
-/// <c>/{id}/unarchive</c>, <c>POST /api/v1/accounts/balances</c>) through the Api's own container: status codes and error codes, the
-/// bodies, routes and queries the Api cannot take, the account list's JSON and the journal's JSON for <c>BalanceObserved</c>. Each test is
-/// a new owner; the owner's time zone is UTC.
+/// <c>/{id}/unarchive</c>, <c>POST /api/v1/accounts/balances</c>), served by the Accounts context since step 17 (C22), and its two new
+/// routes (<c>GET /api/v1/accounts/{id}/balances</c>, <c>POST /api/v1/accounts/balances/reversals</c>) through the Api's own container:
+/// status codes and error codes, the bodies, routes and queries the Api cannot take, the account list's JSON and a recorded balance's JSON.
+/// Budget's journal no longer holds balances. Each test is a new owner; the owner's time zone is UTC.
 /// </summary>
 public sealed class AccountFunctionTests(ApiFixture fixture)
 {
@@ -253,7 +255,7 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task TheJournal_ShowsABalance_WithItsAccount_AndAZeroAsAString()
+    public async Task ARecordedBalance_IsInItsHistory_AsJson_AndBudgetsJournalHoldsNone()
     {
         await SaveSettingsAsync();
         var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
@@ -262,13 +264,123 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
         (await BalancesAsync($$$"""{"groupId":"{{{group}}}","occurredOn":"{{{Day(0)}}}","note":"Month end","tags":["review"],"lines":[{"id":"{{{line}}}","accountId":"{{{bank}}}","balance":{"amount":"0","currency":"PLN"}}]}"""))
             .ShouldBeOfType<NoContentResult>();
 
-        var page = (await JournalAsync()).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<JournalPageDto>();
+        Json(History(await HistoryAsync(bank.ToString())).ShouldHaveSingleItem()).ShouldBe(
+            "{\"id\":\"" + line + "\",\"observedOn\":\"" + Day(0) + "\",\"balance\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"note\":\"Month end\",\"tags\":[\"review\"],"
+            + "\"groupId\":\"" + group + "\",\"source\":\"Manual\",\"externalId\":null,\"reversedBy\":null}");
+        (await JournalAsync()).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<JournalPageDto>().Entries.ShouldBeEmpty();
+    }
 
-        Json(page.Entries.ShouldHaveSingleItem()).ShouldBe(
-            "{\"id\":\"" + line + "\",\"type\":\"BalanceObserved\",\"occurredOn\":\"" + Day(0) + "\",\"note\":\"Month end\",\"tags\":[\"review\"],\"groupId\":\"" + group
-            + "\",\"source\":\"Manual\",\"externalId\":null,\"bucketId\":null,\"amount\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"fromBucketId\":null,\"toBucketId\":null,"
-            + "\"fromAmount\":null,\"toAmount\":null,\"fee\":null,\"rate\":null,\"reversedEntryId\":null,\"reversedBy\":null,\"direction\":null,\"loanId\":null,\"planId\":null,"
-            + "\"fromMonth\":null,\"toMonth\":null,\"pauseId\":null,\"pauseMode\":null,\"limit\":null,\"accountId\":\"" + bank + "\"}");
+    [Fact]
+    public async Task History_IsNewestFirst_WithEachReversal_AndArchivedAccountsKeepTheirs()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var older = Guid.CreateVersion7();
+        var newer = Guid.CreateVersion7();
+        await BalancesAsync(Balances(Day(-2), (older, bank, "50", "PLN")));
+        await BalancesAsync(Balances(Day(-1), (newer, bank, "0", "PLN")));
+        var reversal = Guid.CreateVersion7();
+        (await ReverseAsync(Reversal(reversal, older, Day(0)))).ShouldBeOfType<NoContentResult>();
+        (await ArchiveAsync(bank.ToString())).ShouldBeOfType<NoContentResult>();
+
+        History(await HistoryAsync(bank.ToString())).Select(row => (row.Id, row.ReversedBy)).ShouldBe([(newer, (Guid?)null), (older, reversal)]);
+    }
+
+    [Fact]
+    public async Task History_OfAnUnknownAccount_Is404AccountNotFound() =>
+        Code(await HistoryAsync(Guid.CreateVersion7().ToString()), 404).ShouldBe("account.not_found");
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("0190a1b2c3d47e5f8a6b7c8d9e0f1a2b")]
+    [InlineData("")]
+    public async Task History_WithAMalformedId_Is400RouteFormat(string id)
+    {
+        var parameters = Parameters(await HistoryAsync(id), 400);
+
+        parameters["field"].ShouldBe("id");
+        parameters["rule"].ShouldBe(RequestValues.RouteFormatRule);
+    }
+
+    [Fact]
+    public async Task Reverse_Is204_TheBalanceNoLongerCounts_AndARepeatIs204()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var first = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        await BalancesAsync(Balances(Day(-2), (first, bank, "40", "PLN")));
+        await BalancesAsync(Balances(Day(-1), (second, bank, "75", "PLN")));
+        var reversal = Guid.CreateVersion7();
+
+        (await ReverseAsync(Reversal(reversal, second, Day(0), ""","note":"Typo","tags":["fix"]"""))).ShouldBeOfType<NoContentResult>();
+        (await ReverseAsync(Reversal(reversal, second, Day(0), ""","note":"Typo","tags":["fix"]"""))).ShouldBeOfType<NoContentResult>();
+
+        Accounts(await ListAsync()).ShouldHaveSingleItem().LatestBalance.ShouldBe(Money.From(40m, Currency.Pln));
+        Code(await ReverseAsync(Reversal(reversal, second, Day(0))), 409).ShouldBe("entry.id_reused");
+    }
+
+    [Fact]
+    public async Task Reverse_Refusals_HaveTheirStatusAndCode()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var observed = Guid.CreateVersion7();
+        await BalancesAsync(Balances(Day(-1), (observed, bank, "40", "PLN")));
+        var reversal = Guid.CreateVersion7();
+
+        Code(await ReverseAsync(Reversal(Guid.NewGuid(), observed, Day(0))), 400).ShouldBe(ErrorCodes.IdInvalid);
+        Code(await ReverseAsync(Reversal(Guid.CreateVersion7(), Guid.CreateVersion7(), Day(0))), 404).ShouldBe("entry.not_found");
+        Code(await ReverseAsync(Reversal(Guid.CreateVersion7(), observed, Day(2))), 422).ShouldBe("entry.date_in_future");
+        (await ReverseAsync(Reversal(reversal, observed, Day(0)))).ShouldBeOfType<NoContentResult>();
+        Code(await ReverseAsync(Reversal(Guid.CreateVersion7(), observed, Day(0))), 422).ShouldBe("entry.already_reversed");
+        Code(await ReverseAsync(Reversal(Guid.CreateVersion7(), reversal, Day(0))), 422).ShouldBe("entry.not_reversible");
+    }
+
+    [Fact]
+    public async Task Reverse_OfTheBalanceOfAnArchivedAccount_Is422AccountArchived()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var zero = Guid.CreateVersion7();
+        await BalancesAsync(Balances(Day(-1), (zero, bank, "0", "PLN")));
+        (await ArchiveAsync(bank.ToString())).ShouldBeOfType<NoContentResult>();
+
+        Code(await ReverseAsync(Reversal(Guid.CreateVersion7(), zero, Day(0))), 422).ShouldBe("account.archived");
+    }
+
+    [Fact]
+    public async Task Reverse_BeforeTheFirstRun_Is404SettingsNotFound() =>
+        Code(await ReverseAsync(Reversal(Guid.CreateVersion7(), Guid.CreateVersion7(), Day(0))), 404).ShouldBe("settings.not_found");
+
+    [Fact]
+    public async Task ABalance_IsUnknownToBudgetsReversalRoute()
+    {
+        await SaveSettingsAsync();
+        var bank = await CreateAccountAsync("Main bank", "PLN", "Bank");
+        var observed = Guid.CreateVersion7();
+        await BalancesAsync(Balances(Day(-1), (observed, bank, "40", "PLN")));
+
+        Code(await JournalReverseAsync(Reversal(Guid.CreateVersion7(), observed, Day(0))), 404).ShouldBe("entry.not_found");
+        History(await HistoryAsync(bank.ToString())).ShouldHaveSingleItem().ReversedBy.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("""{"id":"ID","reversedEntryId":"ENTRY","occurredOn":"DAY","note":" Typo"}""", "note", "NoSurroundingWhiteSpace")]
+    [InlineData("""{"id":"ID","reversedEntryId":"ENTRY","occurredOn":"DAY","tags":["a","a"]}""", "tags", "DistinctTags")]
+    [InlineData("""{"id":"ID","reversedEntryId":"ENTRY","occurredOn":"15.01.2026"}""", "occurredOn", RequestBody.UnreadableRule)]
+    [InlineData("""{"id":"ID","reversedEntryId":"ENTRY","occurredOn":"DAY","reason":"typo"}""", "reason", RequestBody.UnreadableRule)]
+    public async Task Reverse_WithInvalidInput_Is400ValidationFailed_AtTheField(string template, string field, string rule)
+    {
+        var json = template
+            .Replace("ID", Guid.CreateVersion7().ToString(), StringComparison.Ordinal)
+            .Replace("ENTRY", Guid.CreateVersion7().ToString(), StringComparison.Ordinal)
+            .Replace("DAY", Day(0), StringComparison.Ordinal);
+
+        var parameters = Parameters(await ReverseAsync(json), 400);
+
+        parameters["field"].ShouldBe(field);
+        parameters["rule"].ShouldBe(rule);
     }
 
     private static string Day(int offset) => DateOnly.FromDateTime(DateTime.UtcNow.AddDays(offset)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -284,10 +396,13 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
         return "{" + group + "\"occurredOn\":\"" + day + "\",\"lines\":[" + body + "]}";
     }
 
-    // The entry as JSON, without the instant it was recorded (set by the clock).
-    private static string Json(JournalEntryDto entry)
+    private static string Reversal(Guid id, Guid reversedEntryId, string day, string more = "") =>
+        "{\"id\":\"" + id + "\",\"reversedEntryId\":\"" + reversedEntryId + "\",\"occurredOn\":\"" + day + "\"" + more + "}";
+
+    // The recorded balance as JSON, without the instant it was recorded (set by the clock).
+    private static string Json(BalanceObservationDto observation)
     {
-        var node = JsonNode.Parse(JsonSerializer.Serialize(entry, FinTrackJson.Options))!.AsObject();
+        var node = JsonNode.Parse(JsonSerializer.Serialize(observation, FinTrackJson.Options))!.AsObject();
         node.Remove("recordedAt");
         return node.ToJsonString();
     }
@@ -344,6 +459,24 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
         return await ActivatorUtilities.CreateInstance<GetAccountsFunction>(scope.ServiceProvider).Run(request, Cancellation);
     }
 
+    private async Task<IActionResult> HistoryAsync(string id)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<GetAccountBalanceHistoryFunction>(scope.ServiceProvider).Run(new DefaultHttpContext().Request, id, Cancellation);
+    }
+
+    private async Task<IActionResult> ReverseAsync(string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<ReverseBalanceObservationFunction>(scope.ServiceProvider).Run(JsonRequest(json), Cancellation);
+    }
+
+    private async Task<IActionResult> JournalReverseAsync(string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<ReverseEntryFunction>(scope.ServiceProvider).Run(JsonRequest(json), Cancellation);
+    }
+
     private async Task<IActionResult> JournalAsync()
     {
         await using var scope = await ScopeAsync();
@@ -369,6 +502,9 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
 
     private static IReadOnlyList<AccountDto> Accounts(IActionResult result) =>
         result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeAssignableTo<IReadOnlyList<AccountDto>>()!;
+
+    private static IReadOnlyList<BalanceObservationDto> History(IActionResult result) =>
+        result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeAssignableTo<IReadOnlyList<BalanceObservationDto>>()!;
 
     private static string Code(IActionResult result, int status) =>
         (string)Problem(result, status).Extensions["code"]!;

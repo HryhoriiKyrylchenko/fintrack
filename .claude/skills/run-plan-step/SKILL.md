@@ -47,6 +47,13 @@ Brief the agent with only what it needs. Subagents start cold, and `CLAUDE.md` a
 - "Do not run the end-to-end run, the hand mutations or the full suite: the orchestrator does. Report each doubt as a decision for the orchestrator; do not settle it yourself."
 - The shell pitfalls from `CLAUDE.local.md` if that file exists, Python above all: never `python -c` or `python -`; a script file in the scratchpad, run with `python -I`; the Edit tool for edits.
 
+**A C step is briefed in two slices**, each a new agent call with a fresh context (a new `Agent` call, not `SendMessage` to the first agent). In plan 2 step 16, one `ledger` call ran 184 turns up to 366k context and took 76 % of the step's tokens (`.claude/skills/token-usage/results.md`).
+- **Slice 1, the pure layers:** Domain and Application with their tests (state, rules, invariants, handlers, the model test).
+- **Slice 2, the edges:** what touches storage, the Api or another context: the storage mapping, functions and composition, the raw-BSON, pinned-JSON and premise tests, and code removed from another context.
+- Name the split in the step plan you show the developer. Where the step file's work does not divide this way, say how you split it instead; keep one call only for a step too small to split, and say so.
+- Between the slices, read slice 1's diff against the decided block, and settle its doubts. Brief slice 2 with the step file, the slice 1 summary (files changed, decisions taken, the tests it added) and "build on the working tree; do not redo or restructure slice 1 unless a test forces it".
+- One review covers both slices (section 3), after slice 2.
+
 While it works:
 - Never build or run tests yourself while an agent builds. Stop the app before an agent builds.
 - A subagent can stop with "background work still running", and its later reports may not arrive. Check the working tree, the tests and the running processes yourself (`ps -ef | grep -iE "python|testhost|mongo|node"`), verify, and stop the agent.
