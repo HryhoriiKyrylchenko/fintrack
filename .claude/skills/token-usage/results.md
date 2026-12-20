@@ -76,3 +76,19 @@ The first C step briefed in two slices, each a fresh `ledger` call. The step was
 | **total** | | 366 | | | 45.3M | 229.0k |
 
 Lesson: the two slices lowered the implementer's peak from 366k (step 16) to 279k and 251k, but not its cost: together they read 30.5M (step 16: 36.2M), still 67 % of the step, for a larger change. The handover kept both mains under 130k (step 16: 156k). Review fixes on Sonnet were cheap (1.0M). The preparation session cost about half the step on its own; preparing briefs in the step's own session, or in a delegated planner call, would save most of it.
+
+### Step 18 (tool, C: migration, scripts, docs), session `9a1fd0d9`
+
+One session with a `/compact` at the handover instead of a second session; the developer's own run was a separate, later action. The `ledger` fix call was resumed once with `SendMessage` for the review's MINORs, so its row holds both rounds.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 105 | 80.6k | 176.9k | 13.4M | 62.5k |
+| ledger (slice 1: migration core) | Opus | 70 | - | 233.5k | 10.8M | 96.1k |
+| ledger (slice 2: backup marker, fingerprint) | Opus | 43 | - | 144.0k | 4.2M | 50.6k |
+| test-writer (verification run) | Sonnet | 63 | - | 115.5k | 4.7M | 32.4k |
+| ledger (M1 test, then review fixes) | Opus | 38 | - | 116.2k | 2.8M | 27.7k |
+| code-reviewer (review) | Opus | 25 | - | 139.6k | 2.4M | 20.9k |
+| **total** | | 344 | | | 38.3M | 290.2k |
+
+Lesson: compared with step 17 (C, two slices), the slices read half as much (15.0M against 30.5M, 39 % of the step) and peaked lower (234k and 144k against 279k and 251k), since slice 2 only added the edges. The orchestrator grew instead: 13.4M (35 %), from staying in one session across the compact, the waits on agents and CI, the PR flow and the developer's run script. Briefing the fix rounds on Opus cost little (2.8M), and one review round sufficed.
