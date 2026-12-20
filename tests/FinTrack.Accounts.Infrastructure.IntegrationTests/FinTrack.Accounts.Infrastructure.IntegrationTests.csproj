@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Accounts stored format and its handlers against a real MongoDB. Budget's Infrastructure is referenced too: Budget's settings
+    handler answers "today" (as the Api will compose both), and the premise of the one-time migration (plan 2 C23) is tested with
+    Budget's mapping and the Accounts mapping in one process.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Accounts/FinTrack.Accounts.Infrastructure/FinTrack.Accounts.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Budget/FinTrack.Budget.Infrastructure/FinTrack.Budget.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+</Project>

@@ -21,6 +21,8 @@ namespace FinTrack.Shared.Infrastructure.Mongo;
 /// read in that spelling only;</description></item>
 /// <item><description><see cref="DateTimeOffset"/> as a BSON date: UTC, whole milliseconds (as <c>IClock</c> returns);</description></item>
 /// <item><description><c>Currency</c> as its code; <c>Money</c> as <c>{ amount, currency }</c>;</description></item>
+/// <item><description>a journal entry's <c>EntrySource</c> as its text (<c>Manual</c>, <c>Import:&lt;name&gt;</c>, <c>Agent:&lt;name&gt;</c>), read in
+/// exactly those forms; registered once here because every journal (Budget's, Accounts') stores it and a serializer belongs to the whole process;</description></item>
 /// <item><description>an element the type does not know makes reading fail.</description></item>
 /// </list>
 /// <para>
@@ -54,6 +56,7 @@ public static class MongoSerialization
             BsonSerializer.RegisterSerializer(new UtcInstantSerializer());
             BsonSerializer.RegisterSerializer(new CurrencySerializer());
             BsonSerializer.RegisterSerializer(new MoneySerializer());
+            BsonSerializer.RegisterSerializer(new EntrySourceSerializer());
             BsonSerializer.RegisterSerializationProvider(new StronglyTypedIdSerializationProvider());
             BsonSerializer.RegisterSerializationProvider(new EnumNameSerializationProvider());
 

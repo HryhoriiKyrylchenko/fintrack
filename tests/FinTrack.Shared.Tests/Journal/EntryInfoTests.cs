@@ -1,6 +1,6 @@
-using FinTrack.Budget.Domain.Journal;
+using FinTrack.Shared.Kernel.Journal;
 
-namespace FinTrack.Budget.Domain.Tests.Journal;
+namespace FinTrack.Shared.Tests.Journal;
 
 /// <summary>
 /// The descriptive fields every entry has (ARCHITECTURE 4.2): note, tags and source. Input is checked

@@ -1,4 +1,5 @@
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Results;
 using FluentResults;
 

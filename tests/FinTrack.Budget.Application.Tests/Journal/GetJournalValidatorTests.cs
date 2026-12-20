@@ -1,6 +1,6 @@
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Contracts.V1.Journal;
-using FinTrack.Budget.Domain.Journal;
+using FinTrack.Shared.Kernel.Journal;
 
 namespace FinTrack.Budget.Application.Tests.Journal;
 

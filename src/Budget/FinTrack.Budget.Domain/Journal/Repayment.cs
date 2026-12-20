@@ -1,6 +1,7 @@
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Loans;
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FluentResults;

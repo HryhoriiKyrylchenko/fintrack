@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Buffers.Text;
-using FinTrack.Budget.Domain.Journal;
+using FinTrack.Shared.Kernel.Journal;
 
 namespace FinTrack.Budget.Application.Journal;
 

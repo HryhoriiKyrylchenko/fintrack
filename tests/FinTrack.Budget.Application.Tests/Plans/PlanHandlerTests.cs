@@ -6,6 +6,7 @@ using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
 using FinTrack.Budget.Domain.State;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Shared.Kernel.Time;
@@ -287,7 +288,7 @@ public class PlanHandlerTests
         (await Reverse(plan.Value)).ShouldFailWith(BudgetErrorCodes.PlanPastPeriodChanged, ErrorKind.BusinessRule).Parameters["month"].ShouldBe("2025-11");
 
         // A version written in December, from December: reversing it now changes December.
-        var version = PlanAmountChanged.Create(Domain.Journal.JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, plan, Pln(700m), December,
+        var version = PlanAmountChanged.Create(JournalEntryId.From(Guid.CreateVersion7()), FakeOwnerContext.Owner, plan, Pln(700m), December,
             new DateOnly(2025, 12, 3), new DateOnly(2025, 12, 3), EntryInfo.None, FakeClock.DefaultStart.AddDays(-43)).Value;
         store.Journal.Add(version);
         (await Reverse(version.Id)).ShouldFailWith(BudgetErrorCodes.PlanPastPeriodChanged, ErrorKind.BusinessRule).Parameters["month"].ShouldBe("2025-12");

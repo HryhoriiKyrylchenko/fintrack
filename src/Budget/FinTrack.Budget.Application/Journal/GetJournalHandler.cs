@@ -3,6 +3,7 @@ using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Results;
 using FluentResults;
 using FluentValidation;
@@ -86,7 +87,7 @@ public sealed class GetJournalHandler(BudgetStateLoader loader) : IQueryHandler<
             .Where(entry => query.LoanId is null || BelongsTo(entry, query.LoanId.Value, byId))
             .Where(entry => query.PlanId is null || BelongsToPlan(entry, PlanId.From(query.PlanId.Value), byId))
             .Where(entry => after is null || ReplayPosition.Of(entry) < after.Value)
-            .OrderDescending(ReplayOrder.Instance)
+            .OrderDescending<JournalEntry>(ReplayOrder.Instance)
             .Take(query.Limit + 1)
             .ToList();
 
