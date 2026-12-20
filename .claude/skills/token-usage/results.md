@@ -58,3 +58,21 @@ The first step run with the `run-plan-step` rules of 13 Dec (no broad reading by
 | **total** | | 294 | | | 47.6M | 269.2k |
 
 Lesson: the orchestrator rules worked: main delegated at 101.5k (step 13: 138.5k) and took 14 % of the cache reads (step 13: 86 %). The cost moved to the implementer: `ledger` on Opus ran 184 turns up to 366k without compacting, 76 % of the step. The next lever is the implementer's context: from step 17, a C step is briefed in two slices, each a fresh agent call (skill `run-plan-step`, section 2).
+
+### Step 17 (back end, C, with Api and docs), sessions `bf3a2076` and `69b610d0`
+
+The first C step briefed in two slices, each a fresh `ledger` call. The step was handed over to a fresh session after the implementation: `bf3a2076` ran the slices, `69b610d0` the verification, review and fixes. The end-to-end run was part of the Sonnet verification. Not counted: the earlier session `738e30a6` (main only, 127 turns, 23.6M cache reads), which recorded step 16's usage, changed the skills and wrote the slice briefs.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main (implementation session) | Opus | 22 | 83.3k | 115.9k | 2.0M | 13.1k |
+| main (review session) | Opus | 47 | 76.9k | 129.5k | 4.9M | 24.5k |
+| ledger (slice 1: Budget pure layers) | Opus | 101 | - | 278.7k | 17.3M | 66.4k |
+| ledger (slice 2: edges, Api, docs) | Opus | 84 | - | 250.7k | 13.2M | 62.3k |
+| test-writer (verification run) | Sonnet | 41 | - | 89.4k | 2.6M | 23.8k |
+| code-reviewer (review) | Opus | 41 | - | 159.7k | 4.1M | 22.9k |
+| ledger (review fixes) | Sonnet | 24 | - | 56.9k | 1.0M | 12.8k |
+| code-reviewer (re-review) | Opus | 6 | - | 47.1k | 0.2M | 3.3k |
+| **total** | | 366 | | | 45.3M | 229.0k |
+
+Lesson: the two slices lowered the implementer's peak from 366k (step 16) to 279k and 251k, but not its cost: together they read 30.5M (step 16: 36.2M), still 67 % of the step, for a larger change. The handover kept both mains under 130k (step 16: 156k). Review fixes on Sonnet were cheap (1.0M). The preparation session cost about half the step on its own; preparing briefs in the step's own session, or in a delegated planner call, would save most of it.
