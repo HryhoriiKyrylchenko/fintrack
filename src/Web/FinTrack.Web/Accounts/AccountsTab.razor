@@ -1,6 +1,7 @@
 @* The Accounts tab of the Buckets screen (plan 2 step 5): where the owner's money actually is. Oldest first, each with its
    latest recorded balance and the day of it. A table on wide screens, cards below the md breakpoint (DESIGN 8). Create and rename
-   are one dialog; archive and unarchive ask first and name the account and its latest balance (DESIGN 9). *@
+   are one dialog; archive and unarchive ask first and name the account and its latest balance (DESIGN 9). Each account opens its balance history
+   in a dialog, where a recorded balance can be reversed (plan 2 step 19). *@
 @using FinTrack.Web.Formatting
 @inject AccountsClient Accounts
 @inject OwnerSettingsState Settings
@@ -82,6 +83,9 @@ else
                             }
                         </td>
                         <td class="fintrack-actions-column">
+                            <MudTooltip Text="@L["Accounts.History"]">
+                                <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="@L["Accounts.HistoryNamed", name]" OnClick="() => ShowHistoryAsync(row)" />
+                            </MudTooltip>
                             @if (row.CanRename)
                             {
                                 <MudTooltip Text="@L["Accounts.Rename"]">
@@ -124,6 +128,11 @@ else
                         <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Accounts.CardLine", row.Account.Currency.Code, L[row.KindKey]]</MudText>
                         <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-figures mt-1">@row.BalanceText(L, CultureInfo.CurrentCulture)</MudText>
                     </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.History" aria-label="@L["Accounts.HistoryNamed", name]" OnClick="() => ShowHistoryAsync(row)">
+                            @L["Accounts.History"]
+                        </MudButton>
+                    </MudCardActions>
                     @if (row.CanRename || row.CanArchive)
                     {
                         <MudCardActions>
@@ -200,6 +209,15 @@ else
             Snackbar.Add(L["Accounts.Renamed", name], Severity.Success);
             await LoadAsync();
         }
+    }
+
+    private async Task ShowHistoryAsync(AccountRow row)
+    {
+        var parameters = new DialogParameters<BalanceHistoryDialog> { { dialog => dialog.Account, row.Account } };
+        var reference = await Dialogs.ShowAsync<BalanceHistoryDialog>(L["Accounts.HistoryTitle", row.Account.Name], parameters, Options);
+        await reference.Result;
+        // A balance may have been reversed in the dialog, so the latest balance may have changed.
+        await LoadAsync();
     }
 
     private async Task ArchiveAsync(AccountRow row, bool unarchive)

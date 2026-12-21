@@ -77,6 +77,35 @@ public class AccountsClientTests
     }
 
     [Fact]
+    public async Task BalanceHistory_AsksForTheAccountsBalances_AndReadsTheirReversals()
+    {
+        var reversalId = Guid.Parse(LineIdText);
+        var client = Client("[{\"id\":\"" + IdText + "\",\"observedOn\":\"2026-11-15\",\"balance\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},"
+            + "\"recordedAt\":\"2026-11-15T09:30:00Z\",\"note\":\"Statement\",\"tags\":[],\"groupId\":\"" + GroupIdText + "\",\"source\":\"Manual\","
+            + "\"externalId\":null,\"reversedBy\":\"" + LineIdText + "\"}]");
+
+        var result = await client.BalanceHistoryAsync(Id, Cancellation);
+
+        var observation = result.Value!.ShouldHaveSingleItem();
+        observation.Id.ShouldBe(Id);
+        observation.ObservedOn.ShouldBe(new DateOnly(2026, 11, 15));
+        observation.Balance.ShouldBe(Money.From(100m, Currency.Pln));
+        observation.Note.ShouldBe("Statement");
+        observation.GroupId.ShouldBe(Guid.Parse(GroupIdText));
+        observation.ReversedBy.ShouldBe(reversalId);
+        sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Get, Base + "v1/accounts/" + IdText + "/balances", null));
+    }
+
+    [Fact]
+    public async Task ReverseBalance_PostsTheRequest_ToTheAccountsReversalRoute()
+    {
+        await Client().ReverseBalanceAsync(new ReverseBalanceObservationRequest(Guid.Parse(LineIdText), Id, new DateOnly(2026, 11, 29), "Wrong day"), Cancellation);
+
+        sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Post, Base + "v1/accounts/balances/reversals",
+            "{\"id\":\"" + LineIdText + "\",\"reversedEntryId\":\"" + IdText + "\",\"occurredOn\":\"2026-11-29\",\"note\":\"Wrong day\",\"tags\":null}"));
+    }
+
+    [Fact]
     public async Task RecordBalances_PostsTheLinesWithTheirIds_AndTheGroup()
     {
         var request = new RecordAccountBalancesRequest(

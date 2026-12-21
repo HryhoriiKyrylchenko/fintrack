@@ -97,7 +97,7 @@ Entries are never edited or deleted. To correct one, reverse it in the **Journal
 
 The **Overview** shows, for each bucket, what it holds, the progress to its limit, what its plans ask now and any shortfall, and the money it has lent out. **Needs attention** above the cards lists plan shortfalls, loans behind their repayment plan, and buckets at their limit that still have an active plan (the goal is reached: consider ending the plan).
 
-The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans), marked "No money moved"; the switch *Show entries that move no money* shows or hides them. Recorded account balances are no longer in the Journal, and reversing a balance recorded with a wrong figure is not available in the app for now; it returns on the Accounts tab with an account's balance history. Until then, record the right figure for the same day: the later one counts (for a wrong date, record the right figure on a later day). *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
+The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans), marked "No money moved"; the switch *Show entries that move no money* shows or hides them. Recorded account balances are not in the Journal: on the Accounts tab, *Balance history* on an account lists its balances, newest first, and *Reverse* on one that counts cancels it (for an active account only; a reversed balance stays in the list, struck through and marked "Reversed"). After reversing a balance with a wrong figure or date, record the right one. *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
 
 ## Accounts and bank balances
 
