@@ -1,7 +1,9 @@
 @* Confirms a reversal (DESIGN 9: names the entry and its amount; the title does). Explains what reversing does,
    takes an optional note, and writes the reversal dated today. A refusal (for example a bucket that would go below
-   zero) stays in the dialog. One ID per dialog, so a double click writes one reversal. Closes with true when written. *@
+   zero) stays in the dialog. One ID per dialog, so a double click writes one reversal. Closes with true when written.
+   A recorded balance (Form.IsBalance) is reversed through the Accounts Api; everything else through the journal's. *@
 @inject JournalClient Journal
+@inject AccountsClient Accounts
 @inject IStringLocalizer<SharedResource> L
 
 <MudDialog>
@@ -49,7 +51,9 @@
 
         // Set before the first await: a second click finds the button disabled, and it would send the same ID anyway.
         busy = true;
-        var result = await Journal.ReverseAsync(Form.ToRequest(), CancellationToken.None);
+        var result = Form.IsBalance
+            ? await Accounts.ReverseBalanceAsync(Form.ToBalanceRequest(), CancellationToken.None)
+            : await Journal.ReverseAsync(Form.ToRequest(), CancellationToken.None);
         if (result.IsSuccess)
         {
             Dialog.Close(DialogResult.Ok(true));

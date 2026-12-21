@@ -1,0 +1,117 @@
+@* One account's recorded balances (plan 2 step 19, C22), newest first: the day, the balance, the note and whether it was recorded
+   together with other accounts. A reversed balance is struck through and marked "Reversed" (icon and label, never colour alone). A
+   balance that counts, of an active account, can be reversed here with the Journal's confirmation dialog. A dialog with a list (the
+   pattern of a loan's history) rather than an expanding row: it reads the same on a phone and on a wide screen. *@
+@using FinTrack.Accounts.Contracts.V1
+@inject AccountsClient Accounts
+@inject OwnerSettingsState Settings
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        @if (error is not null)
+        {
+            <ErrorAlert Error="error" Class="mb-2" />
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+        }
+        else if (view is null)
+        {
+            <TableSkeleton Rows="3" />
+        }
+        else if (view.IsEmpty)
+        {
+            <EmptyState Icon="@Icons.Material.Outlined.EditNote" Title="@L["Accounts.History.Empty.Title"]" Text="@L["Accounts.History.Empty.Text"]">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@ReconcileLinks.RecordBalancesToday" StartIcon="@Icons.Material.Outlined.EditNote" OnClick="Close">
+                    @L["Accounts.RecordBalances"]
+                </MudButton>
+            </EmptyState>
+        }
+        else
+        {
+            <MudStack Spacing="0">
+                @foreach (var row in view.Rows)
+                {
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Spacing="3" Class="py-3 fintrack-history-row">
+                        <div class="fintrack-history-row__text">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@row.DateText(CultureInfo.CurrentCulture)</MudText>
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
+                                <div class="@(row.IsReversed ? "fintrack-reversed" : null) fintrack-figures">
+                                    <Amount Value="row.Observation.Balance" />
+                                </div>
+                                @if (row.IsReversed)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Undo">@L["Journal.Reversed"]</MudChip>
+                                }
+                                @if (row.HasGroup)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Link">@L["Accounts.History.Group"]</MudChip>
+                                }
+                            </MudStack>
+                            @if (row.Note is { } note)
+                            {
+                                <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-note">@note</MudText>
+                            }
+                        </div>
+                        @if (row.CanReverse)
+                        {
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Undo" Class="fintrack-touch-target flex-shrink-0"
+                                       aria-label="@row.ReverseLabel(L, CultureInfo.CurrentCulture)" OnClick="() => ReverseAsync(row)">
+                                @L["Journal.Reverse"]
+                            </MudButton>
+                        }
+                    </MudStack>
+                }
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">@L["Common.Close"]</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly DialogOptions Options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+
+    private BalanceHistoryView? view;
+    private ErrorInfo? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The account whose recorded balances are shown.</summary>
+    [Parameter, EditorRequired]
+    public AccountDto Account { get; set; } = default!;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        view = null;
+        error = null;
+        var result = await Accounts.BalanceHistoryAsync(Account.Id, CancellationToken.None);
+        if (result.Value is not { } observations)
+        {
+            error = ErrorInfo.From(result);
+            return;
+        }
+
+        view = BalanceHistoryView.From(Account, observations);
+    }
+
+    private async Task ReverseAsync(BalanceHistoryRow row)
+    {
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        var parameters = new DialogParameters<ReverseEntryDialog> { { dialog => dialog.Form, row.NewReversalForm(today) } };
+        var reference = await Dialogs.ShowAsync<ReverseEntryDialog>(row.ReversalTitle(L, CultureInfo.CurrentCulture), parameters, Options);
+        if (await reference.Result is { Canceled: false })
+        {
+            Snackbar.Add(L["Accounts.History.ReversedDone"], Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private void Close() => Dialog.Close();
+}

@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
-using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Shared.Kernel.Monetary;
@@ -45,14 +44,23 @@ public sealed class JournalRowTests : IDisposable
 
     public static TheoryData<JournalEntryType> EntryTypes => [.. Enum.GetValues<JournalEntryType>()];
 
-    // Every type the Api can send has a name and a name in a sentence, so the Journal never shows a resource key
-    // (Adjustment from plan 1b step 4; its row, with the signed amount, comes with the forms in step 7).
+    // Every type of the V1 enum has a name and a name in a sentence, so the Journal never shows a resource key (Adjustment from plan 1b
+    // step 4). BalanceObserved stays in the enum but is never returned since plan 2 step 17, so its texts are only a guard.
     [Theory]
     [MemberData(nameof(EntryTypes))]
     public void EveryEntryType_HasItsTexts(JournalEntryType type)
     {
         L[JournalRow.TypeKeyOf(type)].ResourceNotFound.ShouldBeFalse();
         L["Journal.TheType." + type].ResourceNotFound.ShouldBeFalse();
+    }
+
+    // Recorded balances left the Budget journal in plan 2 step 17: a stray BalanceObserved is an ordinary row, never one that moves no money.
+    [Fact]
+    public void ABalanceObservedEntry_IsNoLongerSpecial()
+    {
+        JournalRow.MovesNoMoneyType(JournalEntryType.BalanceObserved).ShouldBeFalse();
+        JournalRow.MovesNoMoneyType(JournalEntryType.LimitChanged).ShouldBeTrue();
+        Row(Single(JournalEntryType.BalanceObserved, Cushion, 5m)).MovesNoMoney.ShouldBeFalse();
     }
 
     [Theory]
@@ -255,7 +263,7 @@ public sealed class JournalRowTests : IDisposable
 
     private static JournalRow Row(JournalEntryDto entry, IReadOnlyList<JournalEntryDto>? loaded = null) =>
         new(entry, new Dictionary<Guid, BucketDto> { [Cushion.Id] = Cushion, [Holiday.Id] = Holiday, [Old.Id] = Old, [UnallocatedPln.Id] = UnallocatedPln },
-            (loaded ?? [entry]).ToDictionary(item => item.Id), new Dictionary<Guid, AccountDto>());
+            (loaded ?? [entry]).ToDictionary(item => item.Id));
 
     private static JournalEntryDto Single(JournalEntryType type, BucketDto bucket, decimal amount) =>
         new(Guid.CreateVersion7(), type, Today, Recorded, null, [], null, "Manual", null,

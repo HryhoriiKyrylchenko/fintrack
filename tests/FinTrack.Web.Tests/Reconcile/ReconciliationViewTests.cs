@@ -222,7 +222,7 @@ public class ReconciliationViewTests
         "Balances.Date", "Balances.Date.Help", "Balances.LineLabel", "Balances.LastHint", "Balances.NoneYet", "Accounts.ArchiveText.NoBalance", "Accounts.UnarchiveText.NoBalance", "Balances.Note", "Balances.Note.Help", "Balances.Review", "Balances.Back",
         "Balances.Confirm", "Balances.SummaryTitle", "Balances.Summary.Day", "Balances.Summary.Balances", "Balances.Summary.Line", "Balances.Summary.Note",
         "Balances.Summary.NotRecorded", "Balances.Summary.NotRecorded.Help", "Balances.NoAccounts.Title", "Balances.NoAccounts.Text", "Balances.NoAccounts.Action",
-        "Balances.Saved", "Balances.ToReconcile", "Journal.Line.BalanceObserved", "Journal.ReverseBalanceTitle", "Journal.ForAccount", "Journal.ReverseBalanceText",
+        "Balances.Saved", "Balances.ToReconcile", "Journal.ReverseBalanceTitle", "Journal.ReverseBalanceText",
     ];
 
     [Theory]
