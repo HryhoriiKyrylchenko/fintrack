@@ -20,7 +20,7 @@
 
   <ItemGroup Label="Infrastructure">
     <!-- Apache-2.0 -->
-    <PackageVersion Include="MongoDB.Driver" Version="3.14.1" />
+    <PackageVersion Include="MongoDB.Driver" Version="3.14.2" />
     <!-- MIT (checked 16 Nov 2026; Microsoft.Extensions.Http re-read 17 Nov 2026) -->
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.16" />
@@ -37,7 +37,7 @@
 
   <ItemGroup Label="Web">
     <!-- MIT -->
-    <PackageVersion Include="MudBlazor" Version="9.15.0" />
+    <PackageVersion Include="MudBlazor" Version="9.16.0" />
     <!-- MIT (checked 16 Nov 2026); .NET 10 LTS line, not 11 -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" />
