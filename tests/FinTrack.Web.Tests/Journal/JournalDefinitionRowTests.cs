@@ -1,4 +1,3 @@
-using FinTrack.Accounts.Contracts.V1;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Loans;
@@ -33,7 +32,7 @@ public sealed class JournalDefinitionRowTests
             bucket ?? Holiday.Id, amount, null, null, null, null, null, null, null, null);
 
     private static JournalRow JRow(JournalEntryDto entry, params JournalEntryDto[] others) =>
-        new(entry, Buckets, new[] { entry }.Concat(others).DistinctBy(item => item.Id).ToDictionary(item => item.Id), new Dictionary<Guid, AccountDto>());
+        new(entry, Buckets, new[] { entry }.Concat(others).DistinctBy(item => item.Id).ToDictionary(item => item.Id));
 
     private static JournalEntryDto Created(YearMonth? to) =>
         Entry(JournalEntryType.PlanCreated, amount: Pln(500m)) with { PlanId = Guid.CreateVersion7(), FromMonth = M(2026, 11), ToMonth = to };
@@ -250,7 +249,7 @@ public sealed class JournalDefinitionRowTests
     public void DefinitionEntries_CanBeReversed_UnlessTheirBucketIsArchived()
     {
         var archived = Bucket("Old", Currency.Pln) with { Status = BucketStatus.Archived };
-        var row = new JournalRow(Limit(10m) with { BucketId = archived.Id }, new Dictionary<Guid, BucketDto> { [archived.Id] = archived }, new Dictionary<Guid, JournalEntryDto>(), new Dictionary<Guid, AccountDto>());
+        var row = new JournalRow(Limit(10m) with { BucketId = archived.Id }, new Dictionary<Guid, BucketDto> { [archived.Id] = archived }, new Dictionary<Guid, JournalEntryDto>());
 
         JRow(Limit(10m)).CanReverse.ShouldBeTrue();
         row.CanReverse.ShouldBeFalse();

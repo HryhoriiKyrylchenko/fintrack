@@ -31,4 +31,12 @@ public sealed class AccountsClient(ApiClient api)
     /// <summary>Records the balances of one or more accounts as read on one day; repeating the same request writes nothing.</summary>
     public Task<ApiResult> RecordBalancesAsync(RecordAccountBalancesRequest request, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/balances", request, cancellationToken);
+
+    /// <summary>The balances recorded for the account <paramref name="id"/>, newest first, reversed ones with the reversal that cancelled them (<c>account.not_found</c> for an account the owner does not have).</summary>
+    public Task<ApiResult<IReadOnlyList<BalanceObservationDto>>> BalanceHistoryAsync(Guid id, CancellationToken cancellationToken) =>
+        api.GetAsync<IReadOnlyList<BalanceObservationDto>>($"{Path}/{id:D}/balances", cancellationToken);
+
+    /// <summary>Cancels one recorded balance; repeating the same request writes nothing. Refused for an archived account (<c>account.archived</c>) and a balance reversed already (<c>entry.already_reversed</c>).</summary>
+    public Task<ApiResult> ReverseBalanceAsync(ReverseBalanceObservationRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/balances/reversals", request, cancellationToken);
 }

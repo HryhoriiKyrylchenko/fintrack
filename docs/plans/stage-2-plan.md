@@ -184,7 +184,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 16 | [The Accounts context, built beside Budget](stage-2/16-accounts-context.md) | C | `ledger` (opus) | 15 | done |
 | 17 | [Switch to the Accounts context; Budget without accounts](stage-2/17-accounts-switch.md) | C | `ledger` (opus) | 16 | done |
 | 18 | [Migration of accounts and balances out of Budget](stage-2/18-accounts-migration.md) | C | `ledger` (opus); the run on `fintrack` by the developer | 17 | done |
-| 19 | [Web: an account's balance history; the Journal without balances](stage-2/19-accounts-history-web.md) | M | `frontend-implementer` | 17 | todo |
+| 19 | [Web: an account's balance history; the Journal without balances](stage-2/19-accounts-history-web.md) | M | `frontend-implementer` | 17 | done |
 | 20 | [Home accounts and account purpose, back end](stage-2/20-home-accounts.md) | M | `ledger` | 18 | todo |
 | 21 | [Reconciliation by groups of linked accounts](stage-2/21-group-reconciliation.md) | C | `implementer` | 20 | todo |
 | 22 | [Web: home accounts, purpose and group reconciliation](stage-2/22-group-reconciliation-web.md) | C | `frontend-implementer` | 19, 21 | todo |

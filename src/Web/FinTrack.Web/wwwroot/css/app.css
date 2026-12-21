@@ -440,6 +440,13 @@ h1:focus {
     overflow-wrap: anywhere;
 }
 
+/* A balance history row (plan 2 step 19): the text shrinks and wraps, so the Reverse button keeps its width at 360 px. */
+.fintrack-history-row__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
 .fintrack-summary-line__amount {
     flex: none;
     text-align: end;

@@ -1865,10 +1865,10 @@
     <value>Nothing to show yet</value>
   </data>
   <data name="Journal.AllHidden.More" xml:space="preserve">
-    <value>Every entry loaded so far moves no money (plan, limit, repayment-plan and balance entries), and they are hidden. Choose Load more to look further back, or turn the switch on.</value>
+    <value>Every entry loaded so far moves no money (plan, limit and repayment-plan entries), and they are hidden. Choose Load more to look further back, or turn the switch on.</value>
   </data>
   <data name="Journal.AllHidden.NoMore" xml:space="preserve">
-    <value>Every entry moves no money (plan, limit, repayment-plan and balance entries), and they are hidden. Turn the switch on to see them.</value>
+    <value>Every entry moves no money (plan, limit and repayment-plan entries), and they are hidden. Turn the switch on to see them.</value>
   </data>
   <data name="Plans.ShowInJournal" xml:space="preserve">
     <value>Show in the Journal</value>
@@ -2428,12 +2428,6 @@
   <data name="Reconcile.ChooseBucket" xml:space="preserve">
     <value>Choose a bucket that holds at least {0}.</value>
   </data>
-  <data name="Journal.Line.BalanceObserved" xml:space="preserve">
-    <value>{0}: balance {1}</value>
-  </data>
-  <data name="Journal.ForAccount" xml:space="preserve">
-    <value>for {0}</value>
-  </data>
   <data name="Journal.ReverseBalanceText" xml:space="preserve">
     <value>The recorded balance will count as if it never happened, on its original date. No money moves. A reversal cannot be undone; to record the balance again, add a new one.</value>
   </data>
@@ -2865,5 +2859,29 @@
   </data>
   <data name="Error.input.plans_too_many.WithParams" xml:space="preserve">
     <value>Too many plans for one change: at most {max} can be changed together. Untick some, or choose one bucket.</value>
+  </data>
+  <data name="Accounts.History" xml:space="preserve">
+    <value>Balance history</value>
+  </data>
+  <data name="Accounts.HistoryNamed" xml:space="preserve">
+    <value>Balance history of {0}</value>
+  </data>
+  <data name="Accounts.HistoryTitle" xml:space="preserve">
+    <value>Balances recorded for {0}</value>
+  </data>
+  <data name="Accounts.History.Empty.Title" xml:space="preserve">
+    <value>No balance recorded yet</value>
+  </data>
+  <data name="Accounts.History.Empty.Text" xml:space="preserve">
+    <value>Record what this account holds, and every balance you record appears here.</value>
+  </data>
+  <data name="Accounts.History.Group" xml:space="preserve">
+    <value>Recorded with other accounts</value>
+  </data>
+  <data name="Accounts.History.ReverseNamed" xml:space="preserve">
+    <value>Reverse the balance of {0}: {1}</value>
+  </data>
+  <data name="Accounts.History.ReversedDone" xml:space="preserve">
+    <value>Balance reversed.</value>
   </data>
 </root>
