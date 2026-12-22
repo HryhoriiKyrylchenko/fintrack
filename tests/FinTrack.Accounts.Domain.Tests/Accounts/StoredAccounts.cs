@@ -16,13 +16,14 @@ internal static class StoredAccounts
         Currency currency,
         AccountKind kind,
         AccountStatus status,
+        AccountPurpose purpose = AccountPurpose.Savings,
         long version = 1)
     {
         var constructor = typeof(Account).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Account)constructor.Invoke(
         [
             id.Value, ownerId, Account.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart,
-            name, currency, kind, status,
+            name, currency, kind, status, purpose,
         ]);
     }
 }

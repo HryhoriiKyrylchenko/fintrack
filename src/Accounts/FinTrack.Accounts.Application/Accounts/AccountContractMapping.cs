@@ -26,6 +26,20 @@ internal static class AccountContractMapping
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown account kind."),
     };
 
+    public static Model.AccountPurpose ToDomain(AccountPurpose purpose) => purpose switch
+    {
+        AccountPurpose.Savings => Model.AccountPurpose.Savings,
+        AccountPurpose.Spending => Model.AccountPurpose.Spending,
+        _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, "Unknown account purpose."),
+    };
+
+    public static AccountPurpose ToContract(Model.AccountPurpose purpose) => purpose switch
+    {
+        Model.AccountPurpose.Savings => AccountPurpose.Savings,
+        Model.AccountPurpose.Spending => AccountPurpose.Spending,
+        _ => throw new ArgumentOutOfRangeException(nameof(purpose), purpose, "Unknown account purpose."),
+    };
+
     public static AccountStatus ToContract(Model.AccountStatus status) => status switch
     {
         Model.AccountStatus.Active => AccountStatus.Active,
@@ -41,7 +55,8 @@ internal static class AccountContractMapping
         ToContract(account.Kind),
         ToContract(account.Status),
         latest?.Balance,
-        latest?.ObservedOn);
+        latest?.ObservedOn,
+        ToContract(account.Purpose));
 
     /// <summary>The account with its balance on a day, or none.</summary>
     public static AccountBalanceOnDto ToBalanceOnDto(Model.Account account, ObservedBalance? balance) => new(
@@ -51,5 +66,6 @@ internal static class AccountContractMapping
         ToContract(account.Kind),
         ToContract(account.Status),
         balance?.Balance,
-        balance?.ObservedOn);
+        balance?.ObservedOn,
+        ToContract(account.Purpose));
 }

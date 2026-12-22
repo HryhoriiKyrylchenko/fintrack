@@ -33,7 +33,7 @@ public class StateKeepsChangingTests
     public static TheoryData<string> Handlers =>
     [
         "GetAccounts", "GetAccountBalanceHistory", "GetAccountBalancesOn",
-        "CreateAccount", "RenameAccount", "ArchiveAccount", "UnarchiveAccount", "RecordAccountBalances", "ReverseBalanceObservation",
+        "CreateAccount", "RenameAccount", "SetAccountPurpose", "ArchiveAccount", "UnarchiveAccount", "RecordAccountBalances", "ReverseBalanceObservation",
     ];
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -76,6 +76,7 @@ public class StateKeepsChangingTests
             "CreateAccount" => await new CreateAccountHandler(loader, ledger, owner).Handle(
                 new CreateAccount(Guid.CreateVersion7(), "Main bank", Currency.Pln, AccountKind.Bank), Cancellation),
             "RenameAccount" => await new RenameAccountHandler(loader, ledger).Handle(new RenameAccount(Guid.CreateVersion7(), "Wallet"), Cancellation),
+            "SetAccountPurpose" => await new SetAccountPurposeHandler(loader, ledger).Handle(new SetAccountPurpose(Guid.CreateVersion7(), AccountPurpose.Spending), Cancellation),
             "ArchiveAccount" => await new ArchiveAccountHandler(loader, ledger, settings, clock).Handle(new ArchiveAccount(Guid.CreateVersion7()), Cancellation),
             "UnarchiveAccount" => await new UnarchiveAccountHandler(loader, ledger).Handle(new UnarchiveAccount(Guid.CreateVersion7()), Cancellation),
             "RecordAccountBalances" => await new RecordAccountBalancesHandler(writer).Handle(

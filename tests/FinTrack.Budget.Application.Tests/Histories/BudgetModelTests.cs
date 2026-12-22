@@ -55,6 +55,19 @@ public class BudgetModelTests
 {
     private static readonly Currency[] Currencies = [Currency.Pln, Currency.Eur, Currency.Usd];
 
+    // The owner's accounts in the Accounts context (plan 2 step 20): fixed, stored without the write path, never changed by a Budget command.
+    // Two active ones in each of two currencies, one in the third, and an archived one of Pln and of Usd.
+    private static readonly IReadOnlyList<FinTrack.Accounts.Domain.Accounts.Account> HomeAccountPool =
+    [
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000001"), "Pln one", Currency.Pln),
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000002"), "Pln two", Currency.Pln),
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000003"), "Pln old", Currency.Pln, status: FinTrack.Accounts.Domain.Accounts.AccountStatus.Archived),
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000004"), "Eur one", Currency.Eur),
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000005"), "Eur two", Currency.Eur),
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000006"), "Usd one", Currency.Usd),
+        StoredAccounts.Of(Guid.Parse("0190a1b2-0000-7000-8000-000000000007"), "Usd old", Currency.Usd, status: FinTrack.Accounts.Domain.Accounts.AccountStatus.Archived),
+    ];
+
     // The fake clock starts at 2026-01-15 09:30 UTC; the owner is in Warsaw.
     private static readonly DateOnly Today = new(2026, 1, 15);
     private static readonly YearMonth CurrentMonth = YearMonth.FromDate(Today);
@@ -86,6 +99,7 @@ public class BudgetModelTests
         Archive,
         Unarchive,
         Rename,
+        SetHomeAccounts,
         Repeat,
     }
 
@@ -124,7 +138,8 @@ public class BudgetModelTests
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
         (4, Gen.Const(Kind.Allocate)),
-        (8, Gen.Const(Kind.AllocateLoans)));
+        (8, Gen.Const(Kind.AllocateLoans)),
+        (3, Gen.Const(Kind.SetHomeAccounts)));
 
     private static readonly Gen<Operation> Operations =
         Gen.Select(
@@ -194,6 +209,11 @@ public class BudgetModelTests
 
         public ModelRun()
         {
+            foreach (var account in HomeAccountPool)
+            {
+                budget.Accounts.Store(account);
+            }
+
             var saved = Send(new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL"));
             saved.IsSuccess.ShouldBeTrue();
         }
@@ -258,9 +278,65 @@ public class BudgetModelTests
                 {
                     CheckAllocationWritten(allocation, journalBefore, written);
                 }
+
+                if (command is SetBucketHomeAccounts homeAccounts)
+                {
+                    CheckHomeAccounts(homeAccounts, buckets, version);
+                }
             }
 
             return (operation.Kind, result);
+        }
+
+        // Fee 0 and 1 name active accounts of the bucket's currency (accepted when the bucket may have them), Fee 2 any account of the pool
+        // (archived and other currencies), Fee 3 adds an account the owner does not have; B picks how many (0 clears the set, 4 names one
+        // twice when the currency has only 3 candidates), and the flag adds the first account again.
+        private static SetBucketHomeAccounts HomeAccountsCommand(Operation operation, IReadOnlyList<Bucket> all)
+        {
+            if (all.Count == 0)
+            {
+                return new SetBucketHomeAccounts(Guid.CreateVersion7(), []);
+            }
+
+            var bucket = all[operation.A % all.Count];
+            var candidates = HomeAccountPool
+                .Where(account => operation.Fee == 2 || (account.Currency == bucket.Currency && account.Status == FinTrack.Accounts.Domain.Accounts.AccountStatus.Active))
+                .ToList();
+            var ids = candidates.Count == 0
+                ? []
+                : Enumerable.Range(0, operation.B % 4).Select(index => candidates[(operation.B / 4 + index) % candidates.Count].Id).Distinct().ToList();
+            if (operation.Fee == 3)
+            {
+                ids.Add(Guid.CreateVersion7());
+            }
+
+            if (operation.Unallocated && ids.Count > 0)
+            {
+                ids.Add(ids[0]);
+            }
+
+            return new SetBucketHomeAccounts(bucket.Id, ids);
+        }
+
+        // Checked without the handler's code: an accepted command left the bucket active and savings, with exactly the distinct accounts
+        // named, each active and of the bucket's currency, in ascending order; and a set that did not change wrote nothing.
+        private void CheckHomeAccounts(SetBucketHomeAccounts command, List<Bucket> bucketsBefore, long versionBefore)
+        {
+            var bucket = budget.Buckets.Single(candidate => candidate.Id == command.Id);
+            bucket.Status.ShouldBe(BucketStatus.Active);
+            bucket.Kind.ShouldBe(BucketKind.Savings);
+            bucket.HomeAccountIds.ShouldBe([.. command.AccountIds.Distinct().Order()]);
+            command.AccountIds.Count.ShouldBeLessThanOrEqualTo(10);
+            command.AccountIds.Distinct().Count().ShouldBe(command.AccountIds.Count);
+            foreach (var accountId in command.AccountIds)
+            {
+                var account = HomeAccountPool.Single(candidate => candidate.Id == accountId);
+                account.Currency.ShouldBe(bucket.Currency);
+                account.Status.ShouldBe(FinTrack.Accounts.Domain.Accounts.AccountStatus.Active);
+            }
+
+            var before = bucketsBefore.Single(candidate => candidate.Id == command.Id);
+            budget.Version.ShouldBe(before.HomeAccountIds.SequenceEqual(bucket.HomeAccountIds) ? versionBefore : versionBefore + 1);
         }
 
         // Invariant 6, checked independently: an accepted plan, limit or repayment-plan command, a deposit with a raise, or the reversal
@@ -612,7 +688,7 @@ public class BudgetModelTests
         {
             budget.Accounts.Version.ShouldBe(0);
             budget.Accounts.Journal.ShouldBeEmpty();
-            budget.Accounts.Accounts.ShouldBeEmpty();
+            budget.Accounts.Accounts.ShouldBe(HomeAccountPool);
         }
 
         // Every plan's dues, checked independently: accrued through the current month (or its end) month by month, credit the
@@ -1421,6 +1497,9 @@ public class BudgetModelTests
                         ? archived[operation.A % archived.Count].Id
                         : all.Count == 0 ? Guid.CreateVersion7() : all[operation.A % all.Count].Id);
 
+                case Kind.SetHomeAccounts:
+                    return HomeAccountsCommand(operation, all);
+
                 case Kind.Rename:
                     return new RenameBucket(all.Count == 0 ? Guid.CreateVersion7() : all[operation.A % all.Count].Id, $"Bucket {operation.B % 6}");
 
@@ -1901,6 +1980,7 @@ public class BudgetModelTests
                 SaveOwnerSettings save => new SaveOwnerSettingsHandler(loader, budget, owner, clock).Handle(save, cancellation),
                 CreateBucket create => new CreateBucketHandler(loader, budget, owner).Handle(create, cancellation),
                 RenameBucket rename => new RenameBucketHandler(loader, budget).Handle(rename, cancellation),
+                SetBucketHomeAccounts homeAccounts => new SetBucketHomeAccountsHandler(loader, budget, budget.Accounts).Handle(homeAccounts, cancellation),
                 ArchiveBucket archive => new ArchiveBucketHandler(loader, budget, clock).Handle(archive, cancellation),
                 UnarchiveBucket unarchive => new UnarchiveBucketHandler(loader, budget).Handle(unarchive, cancellation),
                 AddOpeningBalance opening => new AddOpeningBalanceHandler(entries).Handle(opening, cancellation),

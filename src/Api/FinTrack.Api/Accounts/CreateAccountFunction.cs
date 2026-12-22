@@ -26,7 +26,7 @@ public sealed class CreateAccountFunction(ISender sender)
             return ProblemDetailsMapper.ToActionResult(body.ToResult());
         }
 
-        var command = new CreateAccount(body.Value.Id, body.Value.Name, body.Value.Currency, body.Value.Kind);
+        var command = new CreateAccount(body.Value.Id, body.Value.Name, body.Value.Currency, body.Value.Kind, body.Value.Purpose);
         return ProblemDetailsMapper.ToActionResult(await sender.Send(command, cancellationToken).ConfigureAwait(false));
     }
 }

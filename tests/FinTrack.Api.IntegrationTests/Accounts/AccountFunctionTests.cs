@@ -42,7 +42,99 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
         var accounts = Accounts(await ListAsync());
         accounts.ShouldBe([new AccountDto(id, "Main bank", Currency.Pln, AccountKind.Bank, AccountStatus.Active, null, null)]);
         JsonSerializer.Serialize(accounts, FinTrackJson.Options).ShouldBe(
-            "[{\"id\":\"" + id + "\",\"name\":\"Main bank\",\"currency\":\"PLN\",\"kind\":\"Bank\",\"status\":\"Active\",\"latestBalance\":null,\"latestBalanceOn\":null}]");
+            "[{\"id\":\"" + id + "\",\"name\":\"Main bank\",\"currency\":\"PLN\",\"kind\":\"Bank\",\"status\":\"Active\",\"latestBalance\":null,\"latestBalanceOn\":null,\"purpose\":\"Savings\"}]");
+    }
+
+    [Fact]
+    public async Task Create_WithAPurpose_Is204_AndTheAccountIsListedWithIt()
+    {
+        var id = Guid.CreateVersion7();
+
+        (await CreateAsync($$"""{"id":"{{id}}","name":"Wallet","currency":"PLN","kind":"Cash","purpose":"Spending"}""")).ShouldBeOfType<NoContentResult>();
+
+        var account = Accounts(await ListAsync()).ShouldHaveSingleItem();
+        account.Purpose.ShouldBe(AccountPurpose.Spending);
+        JsonSerializer.Serialize(account, FinTrackJson.Options).ShouldEndWith("\"purpose\":\"Spending\"}");
+    }
+
+    [Fact]
+    public async Task RepeatedCreate_WithAnotherPurpose_Is409IdReused()
+    {
+        var id = Guid.CreateVersion7();
+        var body = $$"""{"id":"{{id}}","name":"Wallet","currency":"PLN","kind":"Cash","purpose":"Spending"}""";
+        await CreateAsync(body);
+
+        (await CreateAsync(body)).ShouldBeOfType<NoContentResult>();
+        Code(await CreateAsync(Body(id, "Wallet", "PLN", "Cash")), 409).ShouldBe("account.id_reused");
+    }
+
+    [Theory]
+    [InlineData("Brokerage")]
+    [InlineData("spending")]
+    [InlineData("1")]
+    public async Task Create_WithAnUnknownPurpose_Is400Unreadable(string purpose)
+    {
+        var json = $$"""{"id":"{{Guid.CreateVersion7()}}","name":"Wallet","currency":"PLN","kind":"Cash","purpose":{{(purpose == "1" ? purpose : "\"" + purpose + "\"")}}}""";
+
+        var parameters = Parameters(await CreateAsync(json), 400);
+
+        parameters["field"].ShouldBe("purpose");
+        parameters["rule"].ShouldBe(RequestBody.UnreadableRule);
+    }
+
+    [Fact]
+    public async Task SetPurpose_Is204_AndTheNewPurposeIsListed_AndTheSameOneChangesNothing()
+    {
+        var id = await CreateAccountAsync("Wallet", "PLN", "Cash");
+
+        (await PurposeAsync(id.ToString(), """{"purpose":"Spending"}""")).ShouldBeOfType<NoContentResult>();
+        (await PurposeAsync(id.ToString(), """{"purpose":"Spending"}""")).ShouldBeOfType<NoContentResult>();
+
+        Accounts(await ListAsync()).ShouldHaveSingleItem().Purpose.ShouldBe(AccountPurpose.Spending);
+
+        (await PurposeAsync(id.ToString(), """{"purpose":"Savings"}""")).ShouldBeOfType<NoContentResult>();
+        Accounts(await ListAsync()).ShouldHaveSingleItem().Purpose.ShouldBe(AccountPurpose.Savings);
+    }
+
+    [Fact]
+    public async Task SetPurpose_OfAnUnknownAccount_Is404_AndOfAnArchivedOne_Is422()
+    {
+        await SaveSettingsAsync();
+        var id = await CreateAccountAsync("Wallet", "PLN", "Cash");
+        (await ArchiveAsync(id.ToString())).ShouldBeOfType<NoContentResult>();
+
+        Code(await PurposeAsync(Guid.CreateVersion7().ToString(), """{"purpose":"Spending"}"""), 404).ShouldBe("account.not_found");
+        Code(await PurposeAsync(id.ToString(), """{"purpose":"Spending"}"""), 422).ShouldBe("account.archived");
+    }
+
+    [Theory]
+    [InlineData("""{"purpose":"Brokerage"}""", "purpose")]
+    [InlineData("""{"purpose":0}""", "purpose")]
+    [InlineData("""{"purpose":"Spending","colour":"red"}""", "colour")]
+    public async Task SetPurpose_WithInvalidInput_Is400ValidationFailed_AtTheField(string json, string field)
+    {
+        var parameters = Parameters(await PurposeAsync(Guid.CreateVersion7().ToString(), json), 400);
+
+        parameters["field"].ShouldBe(field);
+    }
+
+    [Fact]
+    public async Task SetPurpose_WithoutAPurpose_Is400ValidationFailed()
+    {
+        var problem = Problem(await PurposeAsync(Guid.CreateVersion7().ToString(), "{}"), 400);
+
+        problem.Extensions["code"].ShouldBe(ErrorCodes.ValidationFailed);
+    }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("")]
+    public async Task SetPurpose_WithAMalformedId_Is400RouteFormat(string id)
+    {
+        var parameters = Parameters(await PurposeAsync(id, """{"purpose":"Spending"}"""), 400);
+
+        parameters["field"].ShouldBe("id");
+        parameters["rule"].ShouldBe(RequestValues.RouteFormatRule);
     }
 
     [Fact]
@@ -431,6 +523,12 @@ public sealed class AccountFunctionTests(ApiFixture fixture)
     {
         await using var scope = await ScopeAsync();
         return await ActivatorUtilities.CreateInstance<RenameAccountFunction>(scope.ServiceProvider).Run(JsonRequest(json), id, Cancellation);
+    }
+
+    private async Task<IActionResult> PurposeAsync(string id, string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<SetAccountPurposeFunction>(scope.ServiceProvider).Run(JsonRequest(json), id, Cancellation);
     }
 
     private async Task<IActionResult> ArchiveAsync(string id)

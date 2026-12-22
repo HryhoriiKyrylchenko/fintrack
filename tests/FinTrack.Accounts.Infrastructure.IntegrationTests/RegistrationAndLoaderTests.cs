@@ -29,7 +29,7 @@ public sealed class RegistrationAndLoaderTests(AccountsFixture fixture)
             .Where(type => type is { IsClass: true, IsAbstract: false } && type.GetInterfaces().Any(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IValidator<>)))
             .ToList();
 
-        validators.Count.ShouldBe(4);
+        validators.Count.ShouldBe(5);
         foreach (var validator in validators)
         {
             var message = validator.GetInterfaces().Single(contract => contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IValidator<>)).GetGenericArguments()[0];
@@ -42,7 +42,7 @@ public sealed class RegistrationAndLoaderTests(AccountsFixture fixture)
     public async Task ACommitBetweenTheReads_IsDetected_AndTheStateIsReadAgain()
     {
         var owner = AccountsFixture.NewOwner();
-        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
         var observed = BalanceObserved.Create(JournalEntryId.From(Guid.CreateVersion7()), owner, account, Money.From(40m, Currency.Pln), Day, Day, EntryInfo.None, FakeClock.DefaultStart).Value;
 
         await using var scope = fixture.ScopeFor(owner);

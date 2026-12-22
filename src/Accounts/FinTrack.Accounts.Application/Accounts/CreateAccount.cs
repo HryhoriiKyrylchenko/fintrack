@@ -15,7 +15,7 @@ namespace FinTrack.Accounts.Application.Accounts;
 
 /// <summary>
 /// Creates an account (<c>POST /api/v1/accounts</c>, ARCHITECTURE 14.2, plan 2 C2). The client generates <paramref name="Id"/>; a repeat
-/// with the same ID and the same name (exact), currency and kind succeeds and writes nothing, with other values it fails with
+/// with the same ID and the same name (exact), currency, kind and purpose succeeds and writes nothing, with other values it fails with
 /// <see cref="AccountsErrorCodes.AccountIdReused"/> (409, invariant 13). Fails with <c>id.invalid</c> (400) and
 /// <see cref="AccountsErrorCodes.AccountNameTaken"/> (422). Needs no owner settings.
 /// </summary>
@@ -23,7 +23,8 @@ namespace FinTrack.Accounts.Application.Accounts;
 /// <param name="Name">The name (the rules of <see cref="AccountNameRules"/>).</param>
 /// <param name="Currency">The account's currency.</param>
 /// <param name="Kind">A bank account, cash or another place.</param>
-public sealed record CreateAccount(Guid Id, string Name, Currency Currency, AccountKind Kind) : ICommand<Result>, ILedgerCommand;
+/// <param name="Purpose">Savings (the default) or spending (plan 2 C24); part of what a repeat must match.</param>
+public sealed record CreateAccount(Guid Id, string Name, Currency Currency, AccountKind Kind, AccountPurpose Purpose = AccountPurpose.Savings) : ICommand<Result>, ILedgerCommand;
 
 /// <summary>Shape checks. Whether the name is free is a domain rule (<see cref="Account.Create"/>).</summary>
 public sealed class CreateAccountValidator : AbstractValidator<CreateAccount>
@@ -34,6 +35,7 @@ public sealed class CreateAccountValidator : AbstractValidator<CreateAccount>
         RuleFor(command => command.Name).AccountName();
         RuleFor(command => command.Currency).NotNull();
         RuleFor(command => command.Kind).IsInEnum();
+        RuleFor(command => command.Purpose).IsInEnum();
     }
 }
 
@@ -52,6 +54,7 @@ public sealed class CreateAccountHandler(AccountsStateLoader loader, ILedger led
         }
 
         var kind = AccountContractMapping.ToDomain(command.Kind);
+        var purpose = AccountContractMapping.ToDomain(command.Purpose);
         var loaded = await loader.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (loaded.IsFailed)
         {
@@ -61,12 +64,12 @@ public sealed class CreateAccountHandler(AccountsStateLoader loader, ILedger led
         var state = loaded.Value;
         if (state.FindAccount(command.Id) is { } existing)
         {
-            return existing.HasDefinition(command.Name, command.Currency, kind)
+            return existing.HasDefinition(command.Name, command.Currency, kind, purpose)
                 ? Result.Ok()
                 : Result.Fail(AppError.Conflict(AccountsErrorCodes.AccountIdReused));
         }
 
-        var account = Account.Create(id.Value, owner.OwnerId, command.Name, command.Currency, kind, state.Accounts);
+        var account = Account.Create(id.Value, owner.OwnerId, command.Name, command.Currency, kind, state.Accounts, purpose);
         if (account.IsFailed)
         {
             return account.ToResult();

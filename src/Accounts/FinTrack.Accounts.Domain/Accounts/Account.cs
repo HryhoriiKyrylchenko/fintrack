@@ -14,8 +14,8 @@ namespace FinTrack.Accounts.Domain.Accounts;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Created with <see cref="Create"/>, changed with <see cref="Rename"/>, <see cref="Archive"/> and <see cref="Unarchive"/>; each returns a
-/// new object. Currency and kind are fixed at creation; only the name changes. The constructor is private: the database mapping
+/// Created with <see cref="Create"/>, changed with <see cref="Rename"/>, <see cref="SetPurpose"/>, <see cref="Archive"/> and <see cref="Unarchive"/>; each returns a
+/// new object. Currency and kind are fixed at creation; only the name and the purpose change. The constructor is private: the database mapping
 /// restores stored accounts through it.
 /// </para>
 /// <para>
@@ -43,7 +43,8 @@ public sealed class Account : IMutableDocument
         string name,
         Currency currency,
         AccountKind kind,
-        AccountStatus status)
+        AccountStatus status,
+        AccountPurpose purpose)
     {
         Id = id;
         OwnerId = ownerId;
@@ -55,6 +56,7 @@ public sealed class Account : IMutableDocument
         Currency = currency;
         Kind = kind;
         Status = status;
+        Purpose = purpose;
     }
 
     /// <inheritdoc />
@@ -90,19 +92,22 @@ public sealed class Account : IMutableDocument
     /// <summary>Active or archived.</summary>
     public AccountStatus Status { get; }
 
+    /// <summary>What the account is for (plan 2 C24): savings, or day-to-day spending. Stored only when <see cref="AccountPurpose.Spending"/>.</summary>
+    public AccountPurpose Purpose { get; }
+
     /// <summary>
     /// A new account (version 0, not stored yet). Fails with <see cref="AccountsErrorCodes.AccountNameTaken"/> when an active account of
     /// <paramref name="ownersAccounts"/> has the same name.
     /// </summary>
     /// <exception cref="ArgumentException">The name is invalid (a bug: input is validated first).</exception>
-    public static Result<Account> Create(AccountId id, OwnerId ownerId, string name, Currency currency, AccountKind kind, IEnumerable<Account> ownersAccounts)
+    public static Result<Account> Create(AccountId id, OwnerId ownerId, string name, Currency currency, AccountKind kind, IEnumerable<Account> ownersAccounts, AccountPurpose purpose)
     {
         ArgumentNullException.ThrowIfNull(currency);
         EnsureValidName(name);
 
         return NameTaken(name, ownersAccounts, except: null)
             ? Result.Fail<Account>(AppError.BusinessRule(AccountsErrorCodes.AccountNameTaken))
-            : Result.Ok(new Account(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, AccountStatus.Active));
+            : Result.Ok(new Account(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, AccountStatus.Active, purpose));
     }
 
     /// <summary>Whether <paramref name="name"/> may be an account's name: 1 to <see cref="MaxNameLength"/> characters, no surrounding white space, no control characters.</summary>
@@ -134,7 +139,7 @@ public sealed class Account : IMutableDocument
 
         return NameTaken(name, ownersAccounts, except: Id)
             ? Result.Fail<Account>(AppError.BusinessRule(AccountsErrorCodes.AccountNameTaken))
-            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Status));
+            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Status, Purpose));
     }
 
     /// <summary>
@@ -158,7 +163,7 @@ public sealed class Account : IMutableDocument
 
         return balanceToday is { Amount: not 0m }
             ? Result.Fail<Account>(AppError.BusinessRule(AccountsErrorCodes.AccountNotEmpty))
-            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, AccountStatus.Archived));
+            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, AccountStatus.Archived, Purpose));
     }
 
     /// <summary>
@@ -175,17 +180,34 @@ public sealed class Account : IMutableDocument
 
         return NameTaken(Name, ownersAccounts, except: Id)
             ? Result.Fail<Account>(AppError.BusinessRule(AccountsErrorCodes.AccountNameTaken))
-            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, AccountStatus.Active));
+            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, AccountStatus.Active, Purpose));
     }
 
     /// <summary>
     /// Whether this account is exactly what <see cref="Create"/> would make from these values; a repeated create with the same ID is then
     /// harmless (invariant 13). The name is compared exactly.
     /// </summary>
-    public bool HasDefinition(string name, Currency currency, AccountKind kind) =>
+    public bool HasDefinition(string name, Currency currency, AccountKind kind, AccountPurpose purpose) =>
         string.Equals(Name, name, StringComparison.Ordinal)
         && Currency == currency
-        && Kind == kind;
+        && Kind == kind
+        && Purpose == purpose;
+
+    /// <summary>
+    /// The same account with another purpose (plan 2 C24); identity and version are kept, so the ledger replaces the stored version. An
+    /// archived account is refused with <see cref="AccountsErrorCodes.AccountArchived"/>. The same purpose returns the account itself.
+    /// </summary>
+    public Result<Account> SetPurpose(AccountPurpose purpose)
+    {
+        if (Status == AccountStatus.Archived)
+        {
+            return Result.Fail<Account>(AppError.BusinessRule(AccountsErrorCodes.AccountArchived));
+        }
+
+        return Purpose == purpose
+            ? Result.Ok(this)
+            : Result.Ok(new Account(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Status, purpose));
+    }
 
     private static bool NameTaken(string name, IEnumerable<Account> ownersAccounts, Guid? except)
     {

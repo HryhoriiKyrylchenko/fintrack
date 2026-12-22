@@ -24,7 +24,7 @@ public sealed class AccountStorageTests(AccountsFixture fixture)
     public async Task Account_HasThePinnedShape()
     {
         var owner = AccountsFixture.NewOwner();
-        var account = Account.Create(NewId(), owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+        var account = Account.Create(NewId(), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
         await CommitAsync(owner, account);
 
         var raw = await RawAsync(owner, account.Id);
@@ -46,19 +46,100 @@ public sealed class AccountStorageTests(AccountsFixture fixture)
     }
 
     [Fact]
+    public async Task SpendingAccount_HasThePurposeLast_AndASavingsOneHasNone()
+    {
+        var owner = AccountsFixture.NewOwner();
+        var spending = Account.Create(NewId(), owner, "Wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value;
+        var savings = Account.Create(NewId(), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
+        await CommitAsync(owner, spending, savings);
+
+        var raw = await RawAsync(owner, spending.Id);
+        raw.Names.ShouldBe(["_id", "ownerId", "schemaVersion", "version", "createdAt", "updatedAt", "name", "currency", "kind", "status", "purpose"]);
+        raw["purpose"].ShouldBe(new BsonString("Spending"));
+
+        (await RawAsync(owner, savings.Id)).Contains("purpose").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task APurposeSetBack_ToSavings_IsNoLongerStored()
+    {
+        var owner = AccountsFixture.NewOwner();
+        var account = Account.Create(NewId(), owner, "Wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value;
+        await CommitAsync(owner, account);
+
+        var stored = (await ReadAsync(owner)).Single();
+        await CommitAsync(owner, stored.SetPurpose(AccountPurpose.Savings).Value);
+
+        var raw = await RawAsync(owner, account.Id);
+        raw.Contains("purpose").ShouldBeFalse();
+        raw["version"].ShouldBe(new BsonInt64(2));
+        (await ReadAsync(owner)).ShouldHaveSingleItem().Purpose.ShouldBe(AccountPurpose.Savings);
+    }
+
+    [Fact]
+    public async Task StoredAccounts_WithAndWithoutAPurpose_ReadBack()
+    {
+        var owner = AccountsFixture.NewOwner();
+        var spending = Account.Create(NewId(), owner, "Wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value;
+        var archived = Account.Create(NewId(), owner, "Old wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value.Archive(null).Value;
+        await CommitAsync(owner, spending, archived);
+
+        var read = (await ReadAsync(owner)).ToDictionary(account => account.Id);
+
+        read[spending.Id].Purpose.ShouldBe(AccountPurpose.Spending);
+        read[archived.Id].Purpose.ShouldBe(AccountPurpose.Spending);
+        read[archived.Id].Status.ShouldBe(AccountStatus.Archived);
+    }
+
+    [Fact]
+    public async Task StoredAccount_WithoutAPurpose_ReadsAsSavings()
+    {
+        var owner = AccountsFixture.NewOwner();
+        await fixture.Raw(AccountsCollections.Accounts).InsertOneAsync(ValidDocument(owner), cancellationToken: Cancellation);
+
+        (await ReadAsync(owner)).ShouldHaveSingleItem().Purpose.ShouldBe(AccountPurpose.Savings);
+    }
+
+    [Fact]
+    public async Task StoredAccount_WithASavingsPurposeWrittenByHand_IsRead()
+    {
+        var owner = AccountsFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["purpose"] = "Savings";
+        await fixture.Raw(AccountsCollections.Accounts).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        (await ReadAsync(owner)).ShouldHaveSingleItem().Purpose.ShouldBe(AccountPurpose.Savings);
+    }
+
+    [Theory]
+    [InlineData("an unknown purpose", "Investing")]
+    [InlineData("a purpose in another case", "spending")]
+    [InlineData("a purpose as a number", 1)]
+    [InlineData("a null purpose", null)]
+    public async Task StoredAccount_WithAPurposeThatDoesNotFitTheFormat_FailsToRead(string reason, object? value)
+    {
+        var owner = AccountsFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["purpose"] = BsonValue.Create(value);
+        await fixture.Raw(AccountsCollections.Accounts).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        await Should.ThrowAsync<Exception>(() => ReadAsync(owner), reason);
+    }
+
+    [Fact]
     public async Task StoredAccounts_ReadBackEqual_AnArchivedOneIncluded()
     {
         var owner = AccountsFixture.NewOwner();
-        var bank = Account.Create(NewId(), owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
-        var cash = Account.Create(NewId(), owner, "Wallet", Currency.Eur, AccountKind.Cash, []).Value;
-        var other = Account.Create(NewId(), owner, "Broker cash", Currency.Usd, AccountKind.Other, []).Value.Archive(null).Value;
+        var bank = Account.Create(NewId(), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
+        var cash = Account.Create(NewId(), owner, "Wallet", Currency.Eur, AccountKind.Cash, [], AccountPurpose.Savings).Value;
+        var other = Account.Create(NewId(), owner, "Broker cash", Currency.Usd, AccountKind.Other, [], AccountPurpose.Savings).Value.Archive(null).Value;
         await CommitAsync(owner, bank, cash, other);
 
         var read = (await ReadAsync(owner)).ToDictionary(account => account.Id);
 
-        read[bank.Id].HasDefinition("Main bank", Currency.Pln, AccountKind.Bank).ShouldBeTrue();
-        read[cash.Id].HasDefinition("Wallet", Currency.Eur, AccountKind.Cash).ShouldBeTrue();
-        read[other.Id].HasDefinition("Broker cash", Currency.Usd, AccountKind.Other).ShouldBeTrue();
+        read[bank.Id].HasDefinition("Main bank", Currency.Pln, AccountKind.Bank, AccountPurpose.Savings).ShouldBeTrue();
+        read[cash.Id].HasDefinition("Wallet", Currency.Eur, AccountKind.Cash, AccountPurpose.Savings).ShouldBeTrue();
+        read[other.Id].HasDefinition("Broker cash", Currency.Usd, AccountKind.Other, AccountPurpose.Savings).ShouldBeTrue();
         read[other.Id].Status.ShouldBe(AccountStatus.Archived);
         read[bank.Id].AccountId.ShouldBe(bank.AccountId);
         read.Values.ShouldAllBe(account => account.Version == 1 && account.OwnerId == owner && account.SchemaVersion == Account.CurrentSchemaVersion);

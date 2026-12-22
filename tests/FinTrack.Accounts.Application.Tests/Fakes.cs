@@ -130,10 +130,10 @@ internal sealed class FakeOwnerSettingsSender(CallLog? log = null) : ISender
 /// <summary>Builds accounts as the database returns them (through the private constructor, as the mapping does).</summary>
 internal static class StoredAccounts
 {
-    public static Account Of(Guid id, string name, Currency currency, AccountKind kind = AccountKind.Bank, AccountStatus status = AccountStatus.Active, long version = 1)
+    public static Account Of(Guid id, string name, Currency currency, AccountKind kind = AccountKind.Bank, AccountStatus status = AccountStatus.Active, long version = 1, AccountPurpose purpose = AccountPurpose.Savings)
     {
         var constructor = typeof(Account).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Account)constructor.Invoke(
-            [id, FakeOwnerContext.Owner, Account.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, name, currency, kind, status]);
+            [id, FakeOwnerContext.Owner, Account.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, name, currency, kind, status, purpose]);
     }
 }

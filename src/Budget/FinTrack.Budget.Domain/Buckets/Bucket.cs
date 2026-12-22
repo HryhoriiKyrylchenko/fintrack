@@ -47,7 +47,8 @@ public sealed class Bucket : IMutableDocument
         BucketKind kind,
         InvestmentProfile? profile,
         BucketStatus status,
-        BucketSystemRole systemRole)
+        BucketSystemRole systemRole,
+        IReadOnlyList<Guid>? homeAccountIds)
     {
         Id = id;
         OwnerId = ownerId;
@@ -61,6 +62,7 @@ public sealed class Bucket : IMutableDocument
         Profile = profile;
         Status = status;
         SystemRole = systemRole;
+        HomeAccountIds = homeAccountIds ?? [];
     }
 
     /// <inheritdoc />
@@ -103,6 +105,42 @@ public sealed class Bucket : IMutableDocument
     public BucketSystemRole SystemRole { get; }
 
     /// <summary>
+    /// The accounts of the Accounts context where this bucket's money is (plan 2 C24), in ascending order of ID, without duplicates; empty
+    /// when none is named. Plain GUIDs: Domain does not reference <c>Accounts.Contracts</c>. A document field, not a replayed figure: it has no history.
+    /// </summary>
+    public IReadOnlyList<Guid> HomeAccountIds { get; }
+
+    /// <summary>
+    /// Whether this bucket may name home accounts (plan 2 C24): fails, in this order, with <see cref="BudgetErrorCodes.BucketArchived"/> and
+    /// with <see cref="BudgetErrorCodes.BucketHomeAccountsNotAllowed"/> for an investment bucket (savings buckets and <c>Unallocated</c> are allowed).
+    /// </summary>
+    public Result EnsureCanHaveHomeAccounts()
+    {
+        if (Status == BucketStatus.Archived)
+        {
+            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.BucketArchived));
+        }
+
+        return Kind == BucketKind.Investment
+            ? Result.Fail(AppError.BusinessRule(BudgetErrorCodes.BucketHomeAccountsNotAllowed))
+            : Result.Ok();
+    }
+
+    /// <summary>
+    /// The same bucket with these home accounts (a set: stored in ascending order of ID, so the order given and repeats do not matter); this
+    /// very object when the set is unchanged, so the caller writes nothing. Identity and version are kept. The caller has checked
+    /// <see cref="EnsureCanHaveHomeAccounts"/> and the accounts.
+    /// </summary>
+    public Bucket WithHomeAccounts(IEnumerable<Guid> accountIds)
+    {
+        ArgumentNullException.ThrowIfNull(accountIds);
+        var set = accountIds.Distinct().Order().ToArray();
+        return set.SequenceEqual(HomeAccountIds)
+            ? this
+            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, set);
+    }
+
+    /// <summary>
     /// A new bucket of the user (version 0, not stored yet). Fails with
     /// <see cref="BudgetErrorCodes.BucketNameTaken"/> when an active bucket of
     /// <paramref name="ownersBuckets"/> has the same name.
@@ -127,14 +165,14 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(name, ownersBuckets, except: null)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, profile, BucketStatus.Active, BucketSystemRole.None));
+            : Result.Ok(new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, profile, BucketStatus.Active, BucketSystemRole.None, []));
     }
 
     /// <summary>The system bucket <c>Unallocated</c> for <paramref name="currency"/> (version 0): savings, no name.</summary>
     public static Bucket Unallocated(BucketId id, OwnerId ownerId, Currency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        return new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name: null, currency, BucketKind.Savings, profile: null, BucketStatus.Active, BucketSystemRole.Unallocated);
+        return new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name: null, currency, BucketKind.Savings, profile: null, BucketStatus.Active, BucketSystemRole.Unallocated, []);
     }
 
     /// <summary>Whether <paramref name="name"/> may be a bucket's name (length, no surrounding white space, no control characters).</summary>
@@ -172,7 +210,7 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(name, ownersBuckets, except: Id)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Profile, Status, SystemRole));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds));
     }
 
     /// <summary>
@@ -212,7 +250,7 @@ public sealed class Bucket : IMutableDocument
 
         return balance.NetContributed.Amount != 0m
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNotEmpty))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Archived, SystemRole));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Archived, SystemRole, HomeAccountIds));
     }
 
     /// <summary>
@@ -237,7 +275,7 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(Name!, ownersBuckets, except: Id)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Active, SystemRole));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Active, SystemRole, HomeAccountIds));
     }
 
     /// <summary>

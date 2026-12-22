@@ -13,5 +13,8 @@ public class AccountContractEnumTests
     public void Kinds_Match() => Enum.GetNames<Contract.AccountKind>().ShouldBe(Enum.GetNames<Model.AccountKind>());
 
     [Fact]
+    public void Purposes_Match() => Enum.GetNames<Contract.AccountPurpose>().ShouldBe(Enum.GetNames<Model.AccountPurpose>());
+
+    [Fact]
     public void Statuses_Match() => Enum.GetNames<Contract.AccountStatus>().ShouldBe(Enum.GetNames<Model.AccountStatus>());
 }

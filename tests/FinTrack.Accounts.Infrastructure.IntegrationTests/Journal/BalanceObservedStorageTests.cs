@@ -26,7 +26,7 @@ public sealed class BalanceObservedStorageTests(AccountsFixture fixture)
     public async Task BalanceObserved_HasThePinnedShape()
     {
         var owner = AccountsFixture.NewOwner();
-        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
         var group = Guid.CreateVersion7();
         var observed = BalanceObserved.Create(NewId(), owner, account, Money.From(1250.4m, Currency.Pln), Day.AddDays(-1), Day,
             new EntryInfo("Statement", ["bank"], EntrySource.Manual, group), FakeClock.DefaultStart).Value;
@@ -57,7 +57,7 @@ public sealed class BalanceObservedStorageTests(AccountsFixture fixture)
     public async Task AZeroBalance_IsStoredWithItsScale_AndWithoutTheOptionalElements()
     {
         var owner = AccountsFixture.NewOwner();
-        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Wallet", Currency.Eur, AccountKind.Cash, []).Value;
+        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Wallet", Currency.Eur, AccountKind.Cash, [], AccountPurpose.Savings).Value;
         var observed = BalanceObserved.Create(NewId(), owner, account, Money.From(0m, Currency.Eur), Day, Day, EntryInfo.None, FakeClock.DefaultStart).Value;
         await AppendAsync(owner, observed);
 

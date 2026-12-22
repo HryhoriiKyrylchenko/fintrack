@@ -156,7 +156,7 @@ public class AccountBalanceQueryTests
         var constructor = typeof(Domain.Accounts.Account).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Single();
         var created = FakeClock.DefaultStart.AddMinutes(createdAt);
         return (Domain.Accounts.Account)constructor.Invoke(
-            [account.Id, account.OwnerId, account.SchemaVersion, account.Version, created, created, account.Name, account.Currency, account.Kind, account.Status]);
+            [account.Id, account.OwnerId, account.SchemaVersion, account.Version, created, created, account.Name, account.Currency, account.Kind, account.Status, account.Purpose]);
     }
 
     private static Domain.Journal.BalanceObserved Observation(Domain.Accounts.Account account, decimal balance, DateOnly on) =>

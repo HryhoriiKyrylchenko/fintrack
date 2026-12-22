@@ -92,3 +92,16 @@ One session with a `/compact` at the handover instead of a second session; the d
 | **total** | | 344 | | | 38.3M | 290.2k |
 
 Lesson: compared with step 17 (C, two slices), the slices read half as much (15.0M against 30.5M, 39 % of the step) and peaked lower (234k and 144k against 279k and 251k), since slice 2 only added the edges. The orchestrator grew instead: 13.4M (35 %), from staying in one session across the compact, the waits on agents and CI, the PR flow and the developer's run script. Briefing the fix rounds on Opus cost little (2.8M), and one review round sufficed.
+
+### Step 19 (Web, M), session `e7cc9060`
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 84 | 77.0k | 164.0k | 10.1M | 33.4k |
+| frontend-implementer (implementation) | Sonnet | 45 | - | 134.6k | 4.6M | 35.9k |
+| test-writer (verification run) | Sonnet | 47 | - | 74.6k | 2.4M | 21.1k |
+| test-writer (re-shoot history dialog, 360 px) | Sonnet | 12 | - | 40.0k | 0.4M | 6.7k |
+| code-reviewer (review) | Opus | 13 | - | 74.7k | 0.6M | 9.4k |
+| **total** | | 201 | | | 18.0M | 106.4k |
+
+Lesson: half the cost of step 11, the baseline Web M step (18.0M against 36.6M; main 10.1M against 25.6M, peak 164k against 313k), but the orchestrator was 56 % of it (10.1M), more than every subagent together: with Sonnet doing the work, the main session's reading and checking is now the cost to cut. The review was cheap (0.6M) for a Web-only diff.

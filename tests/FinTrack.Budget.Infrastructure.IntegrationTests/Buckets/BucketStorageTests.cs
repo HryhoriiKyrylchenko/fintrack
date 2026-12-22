@@ -45,6 +45,73 @@ public sealed class BucketStorageTests(BudgetFixture fixture)
     }
 
     [Fact]
+    public async Task HomeAccounts_AreWrittenAsAnArrayOfUuids_InAscendingOrder_AfterTheSystemRole()
+    {
+        var owner = BudgetFixture.NewOwner();
+        var low = Guid.Parse("0190a1b2-0000-7000-8000-000000000001");
+        var high = Guid.Parse("0190a1b2-0000-7000-8000-000000000002");
+        var bucket = Bucket.Create(NewId(), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value.WithHomeAccounts([high, low]);
+        await CommitAsync(owner, bucket);
+
+        var stored = await RawAsync(owner, bucket.Id);
+
+        stored.Names.ShouldBe(["_id", "ownerId", "schemaVersion", "version", "createdAt", "updatedAt", "name", "currency", "kind", "status", "systemRole", "homeAccountIds"]);
+        stored["homeAccountIds"].ShouldBe(new BsonArray { Uuid(low), Uuid(high) });
+        (await ReadAsync(owner)).ShouldHaveSingleItem().HomeAccountIds.ShouldBe([low, high]);
+    }
+
+    [Fact]
+    public async Task ClearedHomeAccounts_AreNotWrittenAtAll()
+    {
+        var owner = BudgetFixture.NewOwner();
+        var bucket = Bucket.Create(NewId(), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value.WithHomeAccounts([Guid.CreateVersion7()]);
+        await CommitAsync(owner, bucket);
+        var stored = (await ReadAsync(owner)).Single();
+
+        await CommitAsync(owner, stored.WithHomeAccounts([]));
+
+        (await RawAsync(owner, bucket.Id)).Contains("homeAccountIds").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task BucketOfAnEarlierStep_WithoutTheElement_ReadsWithAnEmptySet()
+    {
+        // A document as steps 1a, 1b and 2a wrote it (the pinned shape of the first test above, no homeAccountIds).
+        var owner = BudgetFixture.NewOwner();
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(ValidDocument(owner), cancellationToken: Cancellation);
+
+        var bucket = (await ReadAsync(owner)).ShouldHaveSingleItem();
+
+        bucket.HomeAccountIds.ShouldBeEmpty();
+        bucket.Name.ShouldBe("Cushion");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_StoredAsNull_ReadAsAnEmptySet()
+    {
+        // Like every optional element (MapOptional), an explicit null is the same as no element.
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["homeAccountIds"] = BsonNull.Value;
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        (await ReadAsync(owner)).ShouldHaveSingleItem().HomeAccountIds.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("a string")]
+    [InlineData("an array of strings")]
+    public async Task HomeAccounts_OfAnotherShape_FailToRead(string shape)
+    {
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["homeAccountIds"] = shape == "a string" ? new BsonString("x") : new BsonArray { "not-a-uuid" };
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        await Should.ThrowAsync<Exception>(() => ReadAsync(owner));
+    }
+
+    [Fact]
     public async Task InvestmentBucket_HasItsProfile()
     {
         var owner = BudgetFixture.NewOwner();

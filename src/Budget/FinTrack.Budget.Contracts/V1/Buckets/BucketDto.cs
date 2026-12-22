@@ -17,4 +17,8 @@ public sealed record BucketDto(
     BucketKind Kind,
     InvestmentProfile? Profile,
     BucketStatus Status,
-    BucketSystemRole SystemRole);
+    BucketSystemRole SystemRole)
+{
+    /// <summary>The accounts where the bucket's money is (plan 2 C24), ascending by ID; empty when none. Added in step 20, so a reader of an older answer sees an empty list.</summary>
+    public IReadOnlyList<Guid> HomeAccountIds { get; init; } = [];
+}

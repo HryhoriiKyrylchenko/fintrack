@@ -27,6 +27,9 @@ public static class BudgetErrorCodes
     /// <summary>A bucket with this ID exists with a different definition (repeated create, invariant 13). No parameters.</summary>
     public const string BucketIdReused = "bucket.id_reused";
 
+    /// <summary>An investment bucket cannot name home accounts (plan 2 C24; phase 3 decides it with <c>Location</c>). No parameters.</summary>
+    public const string BucketHomeAccountsNotAllowed = "bucket.home_accounts_not_allowed";
+
     /// <summary>The bucket is a system bucket (<c>Unallocated</c>) and cannot be renamed or archived. No parameters.</summary>
     public const string BucketSystemBucket = "bucket.system_bucket";
 
@@ -180,4 +183,16 @@ public static class BudgetErrorCodes
 
     /// <summary>The month of a monthly report is after the current month in the owner's time zone (plan 2 C7, step 8). Never clamped. No parameters.</summary>
     public const string ReportMonthInFuture = "report.month_in_future";
+
+    /// <summary>
+    /// The same stable string as Accounts' <c>AccountNotFound</c> (Budget may not reference Accounts' Domain, rule 3): a home account the owner does
+    /// not have (plan 2 C24). No parameters.
+    /// </summary>
+    public const string AccountNotFound = "account.not_found";
+
+    /// <summary>The same stable string as Accounts' <c>AccountArchived</c>: a home account must be active (plan 2 C24). No parameters.</summary>
+    public const string AccountArchived = "account.archived";
+
+    /// <summary>The same stable string as Accounts' <c>AccountCurrencyMismatch</c>: a home account is in the bucket's currency (plan 2 C24). No parameters.</summary>
+    public const string AccountCurrencyMismatch = "account.currency_mismatch";
 }
