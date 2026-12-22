@@ -37,7 +37,10 @@ internal static class BucketContractMapping
             Model.BucketStatus.Archived => BucketStatus.Archived,
             _ => throw new ArgumentOutOfRangeException(nameof(bucket), bucket.Status, "Unknown bucket status."),
         },
-        ToContract(bucket.SystemRole));
+        ToContract(bucket.SystemRole))
+    {
+        HomeAccountIds = bucket.HomeAccountIds,
+    };
 
     public static BucketKind ToContract(Model.BucketKind kind) => kind switch
     {

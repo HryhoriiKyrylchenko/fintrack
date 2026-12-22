@@ -48,7 +48,7 @@ public class StateKeepsChangingTests
     public static TheoryData<string> Handlers =>
     [
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
-        "CreateBucket", "RenameBucket", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
+        "CreateBucket", "RenameBucket", "SetBucketHomeAccounts", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "PausePlans", "ChangePlanPauses", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
         "GetReconciliation", "GetMonthlyReport",
     ];
@@ -83,6 +83,7 @@ public class StateKeepsChangingTests
             "CreateBucket" => await new CreateBucketHandler(loader, ledger, owner).Handle(
                 new CreateBucket(Guid.CreateVersion7(), "Cushion", Currency.Pln, BucketKind.Savings, null), Cancellation),
             "RenameBucket" => await new RenameBucketHandler(loader, ledger).Handle(new RenameBucket(Guid.CreateVersion7(), "Safety net"), Cancellation),
+            "SetBucketHomeAccounts" => await new SetBucketHomeAccountsHandler(loader, ledger, new AccountsSide()).Handle(new SetBucketHomeAccounts(Guid.CreateVersion7(), []), Cancellation),
             "ArchiveBucket" => await new ArchiveBucketHandler(loader, ledger, clock).Handle(new ArchiveBucket(Guid.CreateVersion7()), Cancellation),
             "UnarchiveBucket" => await new UnarchiveBucketHandler(loader, ledger).Handle(new UnarchiveBucket(Guid.CreateVersion7()), Cancellation),
             "SaveOwnerSettings" => await new SaveOwnerSettingsHandler(loader, ledger, owner, clock).Handle(

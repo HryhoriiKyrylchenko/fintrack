@@ -135,7 +135,7 @@ public sealed class AccountsJournalStorageTests(AccountsFixture fixture)
     public async Task Journal_HasNoWayToChangeAnEntry_OnlyToAppend()
     {
         var owner = AccountsFixture.NewOwner();
-        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
         var observed = Observation(owner, account, 5m);
         await AppendAsync(owner, observed);
 
@@ -153,7 +153,7 @@ public sealed class AccountsJournalStorageTests(AccountsFixture fixture)
     public async Task TheAccountsLedger_HasItsOwnVersion_ApartFromBudgets()
     {
         var owner = AccountsFixture.NewOwner();
-        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
         await AppendAsync(owner, Observation(owner, account, 5m));
         await AppendAsync(owner, Observation(owner, account, 6m));
 

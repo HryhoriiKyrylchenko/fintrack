@@ -9,6 +9,7 @@ using FinTrack.Tests.Common;
 using FluentResults;
 using DomainAccount = FinTrack.Accounts.Domain.Accounts.Account;
 using DomainKind = FinTrack.Accounts.Domain.Accounts.AccountKind;
+using DomainPurpose = FinTrack.Accounts.Domain.Accounts.AccountPurpose;
 using DomainStatus = FinTrack.Accounts.Domain.Accounts.AccountStatus;
 
 namespace FinTrack.Accounts.Application.Tests.Accounts;
@@ -175,6 +176,102 @@ public class AccountHandlerTests
         await Send(new ArchiveAccount(id));
 
         (await Send(new RenameAccount(id, "Purse"))).ShouldFailWith(AccountsErrorCodes.AccountArchived, ErrorKind.BusinessRule);
+    }
+
+    [Fact]
+    public async Task Create_IsForSavings_UnlessItIsToldOtherwise()
+    {
+        await Send(new CreateAccount(Guid.CreateVersion7(), "Main bank", Currency.Pln, AccountKind.Bank));
+        await Send(new CreateAccount(Guid.CreateVersion7(), "Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Spending));
+
+        accounts.Accounts.Select(account => account.Purpose).ShouldBe([DomainPurpose.Savings, DomainPurpose.Spending]);
+    }
+
+    [Fact]
+    public async Task Create_RepeatedWithAnotherPurpose_IsIdReused_AndWithTheSameOne_WritesNothing()
+    {
+        var id = Guid.CreateVersion7();
+        await Send(new CreateAccount(id, "Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Spending));
+        var version = accounts.Version;
+
+        (await Send(new CreateAccount(id, "Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Spending))).IsSuccess.ShouldBeTrue();
+        (await Send(new CreateAccount(id, "Wallet", Currency.Pln, AccountKind.Cash))).ShouldFailWith(AccountsErrorCodes.AccountIdReused, ErrorKind.Conflict);
+        accounts.Version.ShouldBe(version);
+
+        var savings = Guid.CreateVersion7();
+        await Send(new CreateAccount(savings, "Main bank", Currency.Pln, AccountKind.Bank));
+        (await Send(new CreateAccount(savings, "Main bank", Currency.Pln, AccountKind.Bank, AccountPurpose.Spending))).ShouldFailWith(AccountsErrorCodes.AccountIdReused, ErrorKind.Conflict);
+    }
+
+    [Fact]
+    public async Task SetPurpose_CommitsTheChange_AndKeepsEverythingElse()
+    {
+        var id = Guid.CreateVersion7();
+        await Send(new CreateAccount(id, "Wallet", Currency.Pln, AccountKind.Cash));
+
+        (await Send(new SetAccountPurpose(id, AccountPurpose.Spending))).IsSuccess.ShouldBeTrue();
+
+        var account = accounts.Accounts.ShouldHaveSingleItem();
+        (account.Purpose, account.Name, account.Currency, account.Kind, account.Status, account.Version)
+            .ShouldBe((DomainPurpose.Spending, "Wallet", Currency.Pln, DomainKind.Cash, DomainStatus.Active, 2L));
+
+        (await Send(new SetAccountPurpose(id, AccountPurpose.Savings))).IsSuccess.ShouldBeTrue();
+        accounts.Accounts.ShouldHaveSingleItem().Purpose.ShouldBe(DomainPurpose.Savings);
+    }
+
+    [Fact]
+    public async Task SetPurpose_ToTheCurrentOne_WritesNothing()
+    {
+        var id = Guid.CreateVersion7();
+        await Send(new CreateAccount(id, "Wallet", Currency.Pln, AccountKind.Cash));
+        var version = accounts.Version;
+
+        (await Send(new SetAccountPurpose(id, AccountPurpose.Savings))).IsSuccess.ShouldBeTrue();
+
+        accounts.Version.ShouldBe(version);
+    }
+
+    [Fact]
+    public async Task SetPurpose_OfAnUnknownAccount_IsNotFound_AndOfAnArchivedOne_IsArchived()
+    {
+        Settings();
+        var id = Guid.CreateVersion7();
+        await Send(new CreateAccount(id, "Wallet", Currency.Pln, AccountKind.Cash));
+        await Send(new ArchiveAccount(id));
+        var version = accounts.Version;
+
+        (await Send(new SetAccountPurpose(Guid.CreateVersion7(), AccountPurpose.Spending))).ShouldFailWith(AccountsErrorCodes.AccountNotFound, ErrorKind.NotFound);
+        (await Send(new SetAccountPurpose(id, AccountPurpose.Spending))).ShouldFailWith(AccountsErrorCodes.AccountArchived, ErrorKind.BusinessRule);
+        (await Send(new SetAccountPurpose(id, AccountPurpose.Savings))).ShouldFailWith(AccountsErrorCodes.AccountArchived, ErrorKind.BusinessRule);
+        accounts.Version.ShouldBe(version);
+    }
+
+    [Fact]
+    public async Task SetPurpose_ReadsTheStateThenCommitsUnderTheVersionRead()
+    {
+        ledger.Version = 7;
+        store.Accounts.Add(StoredAccounts.Of(Guid.CreateVersion7(), "Wallet", Currency.Pln));
+
+        var result = await new SetAccountPurposeHandler(new AccountsStateLoader(ledger, store), ledger)
+            .Handle(new SetAccountPurpose(store.Accounts[0].Id, AccountPurpose.Spending), Cancellation);
+
+        result.IsSuccess.ShouldBeTrue();
+        log.Calls.ShouldBe(["version", "accounts", "journal", "version", "commit"]);
+        var commit = ledger.Commits.ShouldHaveSingleItem();
+        commit.ExpectedVersion.ShouldBe(7);
+        commit.Saves.ShouldHaveSingleItem().ShouldBeOfType<DomainAccount>().Purpose.ShouldBe(DomainPurpose.Spending);
+    }
+
+    [Fact]
+    public async Task GetAccounts_ShowsThePurpose()
+    {
+        var spending = Guid.CreateVersion7(FakeClock.DefaultStart);
+        var savings = Guid.CreateVersion7(FakeClock.DefaultStart.AddMilliseconds(1));
+        await Send(new CreateAccount(spending, "Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Spending));
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(new CreateAccount(savings, "Main bank", Currency.Pln, AccountKind.Bank));
+
+        (await List(includeArchived: false))!.Select(account => account.Purpose).ShouldBe([AccountPurpose.Spending, AccountPurpose.Savings]);
     }
 
     [Fact]
@@ -402,6 +499,7 @@ public class AccountHandlerTests
         {
             CreateAccount create => await new CreateAccountHandler(loader, accounts, owner).Handle(create, Cancellation),
             RenameAccount rename => await new RenameAccountHandler(loader, accounts).Handle(rename, Cancellation),
+            SetAccountPurpose purpose => await new SetAccountPurposeHandler(loader, accounts).Handle(purpose, Cancellation),
             ArchiveAccount archive => await new ArchiveAccountHandler(loader, accounts, settings, clock).Handle(archive, Cancellation),
             UnarchiveAccount unarchive => await new UnarchiveAccountHandler(loader, accounts).Handle(unarchive, Cancellation),
             RecordAccountBalances balances => await new RecordAccountBalancesHandler(writer).Handle(balances, Cancellation),

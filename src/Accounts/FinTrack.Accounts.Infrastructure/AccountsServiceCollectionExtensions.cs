@@ -41,6 +41,7 @@ public static class AccountsServiceCollectionExtensions
 
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateAccount>, CreateAccountValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RenameAccount>, RenameAccountValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SetAccountPurpose>, SetAccountPurposeValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RecordAccountBalances>, RecordAccountBalancesValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<ReverseBalanceObservation>, ReverseBalanceObservationValidator>());
 

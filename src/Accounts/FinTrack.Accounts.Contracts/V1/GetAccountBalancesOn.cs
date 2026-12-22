@@ -21,6 +21,7 @@ public sealed record GetAccountBalancesOn(DateOnly AsOf) : IQuery<Result<IReadOn
 /// <param name="Status">Active or archived, today (not on the day asked).</param>
 /// <param name="Balance">The balance on the day, zero or above, in <paramref name="Currency"/>; <c>null</c> when none was recorded on or before it.</param>
 /// <param name="ObservedOn">The day that balance was read (<c>yyyy-MM-dd</c>), on or before the day asked; <c>null</c> exactly when <paramref name="Balance"/> is.</param>
+/// <param name="Purpose">Savings or spending, today (not on the day asked; plan 2 C24).</param>
 public sealed record AccountBalanceOnDto(
     Guid AccountId,
     string Name,
@@ -28,4 +29,5 @@ public sealed record AccountBalanceOnDto(
     AccountKind Kind,
     AccountStatus Status,
     Money? Balance,
-    DateOnly? ObservedOn);
+    DateOnly? ObservedOn,
+    AccountPurpose Purpose = AccountPurpose.Savings);

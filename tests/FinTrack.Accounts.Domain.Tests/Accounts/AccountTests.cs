@@ -20,7 +20,7 @@ public class AccountTests
     {
         var id = NewId();
 
-        var account = Account.Create(id, Owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+        var account = Account.Create(id, Owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
 
         account.Id.ShouldBe(id.Value);
         account.AccountId.ShouldBe(id);
@@ -41,7 +41,7 @@ public class AccountTests
     {
         var existing = Create("Main bank");
 
-        Account.Create(NewId(), Owner, name, Currency.Eur, AccountKind.Cash, [existing])
+        Account.Create(NewId(), Owner, name, Currency.Eur, AccountKind.Cash, [existing], AccountPurpose.Savings)
             .ShouldFailWith(AccountsErrorCodes.AccountNameTaken, ErrorKind.BusinessRule);
     }
 
@@ -51,7 +51,7 @@ public class AccountTests
         // "Lodz cafe" with Polish letters and an accented e, then in lower case with the accent as a combining character.
         var existing = Create("\u0141\u00F3d\u017A caf\u00E9");
 
-        Account.Create(NewId(), Owner, "\u0142\u00F3d\u017A cafe\u0301", Currency.Pln, AccountKind.Bank, [existing])
+        Account.Create(NewId(), Owner, "\u0142\u00F3d\u017A cafe\u0301", Currency.Pln, AccountKind.Bank, [existing], AccountPurpose.Savings)
             .ShouldFailWith(AccountsErrorCodes.AccountNameTaken, ErrorKind.BusinessRule);
     }
 
@@ -60,7 +60,7 @@ public class AccountTests
     {
         var archived = StoredAccounts.Restore(NewId(), Owner, "Main bank", Currency.Pln, AccountKind.Bank, AccountStatus.Archived);
 
-        Account.Create(NewId(), Owner, "Main bank", Currency.Pln, AccountKind.Bank, [archived]).IsSuccess.ShouldBeTrue();
+        Account.Create(NewId(), Owner, "Main bank", Currency.Pln, AccountKind.Bank, [archived], AccountPurpose.Savings).IsSuccess.ShouldBeTrue();
     }
 
     [Theory]
@@ -70,13 +70,13 @@ public class AccountTests
     [InlineData("Main\tbank")]
     [InlineData("Main\nbank")]
     public void Create_WithAnInvalidName_IsABug(string name) =>
-        Should.Throw<ArgumentException>(() => Account.Create(NewId(), Owner, name, Currency.Pln, AccountKind.Bank, []));
+        Should.Throw<ArgumentException>(() => Account.Create(NewId(), Owner, name, Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings));
 
     [Fact]
     public void Create_WithANameOfSixtyCharacters_IsAllowed_AndSixtyOneIsABug()
     {
-        Account.Create(NewId(), Owner, new string('a', 60), Currency.Pln, AccountKind.Other, []).IsSuccess.ShouldBeTrue();
-        Should.Throw<ArgumentException>(() => Account.Create(NewId(), Owner, new string('a', 61), Currency.Pln, AccountKind.Other, []));
+        Account.Create(NewId(), Owner, new string('a', 60), Currency.Pln, AccountKind.Other, [], AccountPurpose.Savings).IsSuccess.ShouldBeTrue();
+        Should.Throw<ArgumentException>(() => Account.Create(NewId(), Owner, new string('a', 61), Currency.Pln, AccountKind.Other, [], AccountPurpose.Savings));
     }
 
     [Fact]
@@ -200,9 +200,68 @@ public class AccountTests
     [InlineData("Main bank", "EUR", AccountKind.Bank, false)]
     [InlineData("Main bank", "PLN", AccountKind.Cash, false)]
     public void HasDefinition_ComparesTheNameExactly_AndCurrencyAndKind(string name, string currency, AccountKind kind, bool expected) =>
-        Create("Main bank").HasDefinition(name, Currency.FromCode(currency).Value, kind).ShouldBe(expected);
+        Create("Main bank").HasDefinition(name, Currency.FromCode(currency).Value, kind, AccountPurpose.Savings).ShouldBe(expected);
 
-    private static Account Create(string name) => Account.Create(NewId(), Owner, name, Currency.Pln, AccountKind.Bank, []).Value;
+    [Fact]
+    public void Create_IsForSavings_UnlessItIsToldOtherwise()
+    {
+        Create("Main bank").Purpose.ShouldBe(AccountPurpose.Savings);
+        Account.Create(NewId(), Owner, "Wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value.Purpose.ShouldBe(AccountPurpose.Spending);
+    }
+
+    [Fact]
+    public void SetPurpose_KeepsEverythingElse_AndLeavesTheOriginalAlone()
+    {
+        var account = StoredAccounts.Restore(NewId(), Owner, "Main bank", Currency.Pln, AccountKind.Bank, AccountStatus.Active, version: 4);
+
+        var changed = account.SetPurpose(AccountPurpose.Spending).Value;
+
+        (changed.Purpose, changed.Id, changed.Version, changed.Name, changed.Currency, changed.Kind, changed.Status)
+            .ShouldBe((AccountPurpose.Spending, account.Id, 4L, "Main bank", Currency.Pln, AccountKind.Bank, AccountStatus.Active));
+        account.Purpose.ShouldBe(AccountPurpose.Savings);
+    }
+
+    [Fact]
+    public void SetPurpose_ToTheCurrentOne_ReturnsTheAccountItself()
+    {
+        var account = Create("Main bank");
+
+        account.SetPurpose(AccountPurpose.Savings).Value.ShouldBeSameAs(account);
+    }
+
+    [Theory]
+    [InlineData(AccountPurpose.Savings)]
+    [InlineData(AccountPurpose.Spending)]
+    public void SetPurpose_OfAnArchivedAccount_IsArchived(AccountPurpose purpose)
+    {
+        var account = StoredAccounts.Restore(NewId(), Owner, "Main bank", Currency.Pln, AccountKind.Bank, AccountStatus.Archived);
+
+        account.SetPurpose(purpose).ShouldFailWith(AccountsErrorCodes.AccountArchived, ErrorKind.BusinessRule);
+    }
+
+    [Fact]
+    public void RenameArchiveAndUnarchive_KeepThePurpose()
+    {
+        var account = Account.Create(NewId(), Owner, "Wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value;
+
+        var renamed = account.Rename("Purse", [account]).Value;
+        var archived = renamed.Archive(null).Value;
+        var active = archived.Unarchive([archived]).Value;
+
+        new[] { renamed, archived, active }.ShouldAllBe(changed => changed.Purpose == AccountPurpose.Spending);
+    }
+
+    [Fact]
+    public void HasDefinition_ComparesThePurpose()
+    {
+        var spending = Account.Create(NewId(), Owner, "Wallet", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Spending).Value;
+
+        spending.HasDefinition("Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Spending).ShouldBeTrue();
+        spending.HasDefinition("Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Savings).ShouldBeFalse();
+        Create("Main bank").HasDefinition("Main bank", Currency.Pln, AccountKind.Bank, AccountPurpose.Spending).ShouldBeFalse();
+    }
+
+    private static Account Create(string name) => Account.Create(NewId(), Owner, name, Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
 
     private static AccountId NewId() => AccountId.From(Guid.CreateVersion7());
 }

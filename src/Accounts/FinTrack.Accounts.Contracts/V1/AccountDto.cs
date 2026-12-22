@@ -18,6 +18,7 @@ namespace FinTrack.Accounts.Contracts.V1;
 /// before the owner's settings exist (there is no "today" without them).
 /// </param>
 /// <param name="LatestBalanceOn">The day <paramref name="LatestBalance"/> was read (<c>yyyy-MM-dd</c>); <c>null</c> exactly when it is <c>null</c>.</param>
+/// <param name="Purpose">Savings or spending (plan 2 C24); added in step 20, so an account created before it is <c>Savings</c>.</param>
 public sealed record AccountDto(
     Guid Id,
     string Name,
@@ -25,4 +26,5 @@ public sealed record AccountDto(
     AccountKind Kind,
     AccountStatus Status,
     Money? LatestBalance,
-    DateOnly? LatestBalanceOn);
+    DateOnly? LatestBalanceOn,
+    AccountPurpose Purpose = AccountPurpose.Savings);

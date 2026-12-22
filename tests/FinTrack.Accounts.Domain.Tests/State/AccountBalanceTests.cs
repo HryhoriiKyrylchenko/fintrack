@@ -19,8 +19,8 @@ public class AccountBalanceTests
     private static readonly OwnerId Owner = OwnerId.From(Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"));
     private static readonly DateOnly Today = new(2026, 1, 15);
 
-    private static readonly Account Bank = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b1")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
-    private static readonly Account Cash = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b2")), Owner, "Cash box", Currency.Eur, AccountKind.Cash, []).Value;
+    private static readonly Account Bank = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b1")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
+    private static readonly Account Cash = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b2")), Owner, "Cash box", Currency.Eur, AccountKind.Cash, [], AccountPurpose.Savings).Value;
 
     // One generated observation: which account, the balance in minor units (zero included), the day counted back from today, a few
     // recorded instants (so equal dates and equal instants both occur), and whether a reversal cancels it.

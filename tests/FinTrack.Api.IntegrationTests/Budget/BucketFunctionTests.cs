@@ -1,4 +1,5 @@
 using System.Text;
+using FinTrack.Api.Accounts;
 using FinTrack.Api.Budget;
 using FinTrack.Api.Http;
 using FinTrack.Budget.Contracts.V1.Buckets;
@@ -176,6 +177,158 @@ public sealed class BucketFunctionTests(ApiFixture fixture)
 
         parameters["field"].ShouldBe("id");
         parameters["rule"].ShouldBe(RequestValues.RouteFormatRule);
+    }
+
+    [Fact]
+    public async Task HomeAccounts_Are204_AndListedWithTheBucket_AndAnEmptyListClearsThem()
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+        var first = await CreateAccountAsync("Bank", "PLN");
+        var second = await CreateAccountAsync("Cash", "PLN");
+
+        (await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{second}}","{{first}}"]}""")).ShouldBeOfType<NoContentResult>();
+        (await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{first}}","{{second}}"]}""")).ShouldBeOfType<NoContentResult>();
+
+        Buckets(await ListAsync()).ShouldHaveSingleItem().HomeAccountIds.ShouldBe([.. new[] { first, second }.Order()]);
+
+        (await HomeAccountsAsync(bucket.ToString(), """{"accountIds":[]}""")).ShouldBeOfType<NoContentResult>();
+
+        Buckets(await ListAsync()).ShouldHaveSingleItem().HomeAccountIds.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task HomeAccounts_OfAnUnknownBucket_Is404() =>
+        Code(await HomeAccountsAsync(Guid.CreateVersion7().ToString(), """{"accountIds":[]}"""), 404).ShouldBe("bucket.not_found");
+
+    [Fact]
+    public async Task HomeAccounts_OfAnArchivedBucket_Is422()
+    {
+        await SaveSettingsAsync();
+        var bucket = await CreateBucketAsync("Holiday");
+        (await ArchiveAsync(bucket.ToString())).ShouldBeOfType<NoContentResult>();
+
+        Code(await HomeAccountsAsync(bucket.ToString(), """{"accountIds":[]}"""), 422).ShouldBe("bucket.archived");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_OfAnInvestmentBucket_Is422NotAllowed()
+    {
+        var id = Guid.CreateVersion7();
+        await CreateAsync($$"""{"id":"{{id}}","name":"Crypto","currency":"USD","kind":"Investment","profile":"Crypto"}""");
+
+        Code(await HomeAccountsAsync(id.ToString(), """{"accountIds":[]}"""), 422).ShouldBe("bucket.home_accounts_not_allowed");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_NamedTwice_OrMoreThanTen_Is400ValidationFailed()
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+        var account = Guid.CreateVersion7();
+        var eleven = string.Join(",", Enumerable.Range(0, 11).Select(_ => $"\"{Guid.CreateVersion7()}\""));
+
+        var twice = Parameters(await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{account}}","{{account}}"]}"""), 400);
+        var many = Parameters(await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":[{{eleven}}]}"""), 400);
+
+        twice["field"].ShouldBe("accountIds");
+        twice["rule"].ShouldBe("DistinctAccounts");
+        many["rule"].ShouldBe("MaxAccounts");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_OfAnAccountTheOwnerDoesNotHave_Is404()
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+
+        Code(await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{Guid.CreateVersion7()}}"]}"""), 404).ShouldBe("account.not_found");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_OfAnArchivedAccount_Is422()
+    {
+        await SaveSettingsAsync();
+        var bucket = await CreateBucketAsync("Cushion");
+        var account = await CreateAccountAsync("Old bank", "PLN");
+        await using (var scope = await ScopeAsync())
+        {
+            (await ActivatorUtilities.CreateInstance<ArchiveAccountFunction>(scope.ServiceProvider)
+                .Run(new DefaultHttpContext().Request, account.ToString(), Cancellation)).ShouldBeOfType<NoContentResult>();
+        }
+
+        Code(await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{account}}"]}"""), 422).ShouldBe("account.archived");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_OfAnotherCurrency_Is422()
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+        var account = await CreateAccountAsync("Euro bank", "EUR");
+
+        Code(await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{account}}"]}"""), 422).ShouldBe("account.currency_mismatch");
+    }
+
+    [Fact]
+    public async Task HomeAccounts_AnotherOwnersAccount_IsNotFound()
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+        var strangers = new BucketFunctionTests(fixture);
+        var account = await strangers.CreateAccountAsync("Bank", "PLN");
+
+        Code(await HomeAccountsAsync(bucket.ToString(), $$"""{"accountIds":["{{account}}"]}"""), 404).ShouldBe("account.not_found");
+    }
+
+    [Theory]
+    [InlineData("not-a-guid")]
+    [InlineData("")]
+    public async Task HomeAccounts_WithAMalformedId_Is400RouteFormat(string id)
+    {
+        var parameters = Parameters(await HomeAccountsAsync(id, """{"accountIds":[]}"""), 400);
+
+        parameters["field"].ShouldBe("id");
+        parameters["rule"].ShouldBe(RequestValues.RouteFormatRule);
+    }
+
+    [Theory]
+    [InlineData("""{"accountIds":["not-a-guid"]}""")]
+    [InlineData("""{}""")]
+    public async Task HomeAccounts_WithAnUnreadableBody_Is400JsonFormat(string json)
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+
+        var parameters = Parameters(await HomeAccountsAsync(bucket.ToString(), json), 400);
+
+        parameters["rule"].ShouldBe(RequestBody.UnreadableRule);
+    }
+
+    [Fact]
+    public async Task HomeAccounts_WithANullList_Is400ValidationFailed_AtTheField()
+    {
+        var bucket = await CreateBucketAsync("Cushion");
+
+        var parameters = Parameters(await HomeAccountsAsync(bucket.ToString(), """{"accountIds":null}"""), 400);
+
+        parameters["field"].ShouldBe("accountIds");
+    }
+
+    private async Task<Guid> CreateBucketAsync(string name)
+    {
+        var id = Guid.CreateVersion7();
+        (await CreateAsync(Body(id, name))).ShouldBeOfType<NoContentResult>();
+        return id;
+    }
+
+    private async Task<Guid> CreateAccountAsync(string name, string currency)
+    {
+        var id = Guid.CreateVersion7();
+        var json = $$"""{"id":"{{id}}","name":"{{name}}","currency":"{{currency}}","kind":"Bank"}""";
+        await using var scope = await ScopeAsync();
+        (await ActivatorUtilities.CreateInstance<CreateAccountFunction>(scope.ServiceProvider).Run(JsonRequest(json), Cancellation)).ShouldBeOfType<NoContentResult>();
+        return id;
+    }
+
+    private async Task<IActionResult> HomeAccountsAsync(string id, string json)
+    {
+        await using var scope = await ScopeAsync();
+        return await ActivatorUtilities.CreateInstance<SetBucketHomeAccountsFunction>(scope.ServiceProvider).Run(JsonRequest(json), id, Cancellation);
     }
 
     private static string Body(Guid id, string name) =>

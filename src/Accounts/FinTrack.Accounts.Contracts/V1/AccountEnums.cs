@@ -22,3 +22,13 @@ public enum AccountStatus
     /// <summary>Put away: takes no new balance.</summary>
     Archived,
 }
+
+/// <summary>What an account is for. JSON: the member's name. <c>Spending</c> holds day-to-day money; anything else is <c>Savings</c>.</summary>
+public enum AccountPurpose
+{
+    /// <summary>Money kept for the owner's buckets. The default.</summary>
+    Savings,
+
+    /// <summary>Day-to-day money.</summary>
+    Spending,
+}

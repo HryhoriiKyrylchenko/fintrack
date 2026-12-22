@@ -16,7 +16,7 @@ namespace FinTrack.Accounts.Application.Tests.Histories;
 
 /// <summary>
 /// The model test of the Accounts context (plan 2 step 16, decided point 5), built like <c>BudgetModelTests</c>: random histories of every
-/// Accounts command (<c>CreateAccount</c>, <c>RenameAccount</c>, <c>ArchiveAccount</c>, <c>UnarchiveAccount</c>,
+/// Accounts command (<c>CreateAccount</c>, <c>RenameAccount</c>, <c>SetAccountPurpose</c>, <c>ArchiveAccount</c>, <c>UnarchiveAccount</c>,
 /// <c>RecordAccountBalances</c>, <c>ReverseBalanceObservation</c>, and repeats of earlier commands) for two owners, run through the real
 /// handlers against an in-memory store per owner; now and then an owner has no settings, and now and then a command names the other
 /// owner's account or entry. After every command: an account's balance on any day equals a walk of the effective observations that does not
@@ -39,6 +39,7 @@ public class AccountsModelTests
     {
         CreateAccount,
         RenameAccount,
+        SetAccountPurpose,
         ArchiveAccount,
         UnarchiveAccount,
         RecordAccountBalances,
@@ -141,7 +142,9 @@ public class AccountsModelTests
                 // Invariant 13: a repeated command never writes. It succeeds, except an account's creation repeated after the account was
                 // renamed (its values differ now: account.id_reused), and a command that needs settings while there are none.
                 owner.Store.Version.ShouldBe(version, "a repeat wrote something");
-                if (command is CreateAccount create && accounts.Single(account => account.Id == create.Id).Name != create.Name)
+                if (command is CreateAccount create
+                    && accounts.Single(account => account.Id == create.Id) is var stored
+                    && (stored.Name != create.Name || stored.Purpose.ToString() != create.Purpose.ToString()))
                 {
                     result.Errors.ShouldHaveSingleItem().Message.ShouldBe(AccountsErrorCodes.AccountIdReused);
                 }
@@ -164,6 +167,18 @@ public class AccountsModelTests
             else
             {
                 owner.Succeeded.Add(command);
+
+                // A rename to the current name and a purpose set to the current one succeed and write nothing; any other change writes once.
+                var changed = command switch
+                {
+                    RenameAccount rename => accounts.Single(account => account.Id == rename.Id).Name != rename.Name,
+                    SetAccountPurpose purpose => accounts.Single(account => account.Id == purpose.Id).Purpose.ToString() != purpose.Purpose.ToString(),
+                    _ => (bool?)null,
+                };
+                if (changed is { } wrote)
+                {
+                    owner.Store.Version.ShouldBe(wrote ? version + 1 : version, $"{command.GetType().Name} {(wrote ? "did not write" : "wrote without a change")}");
+                }
             }
 
             // The other owner's documents are untouched, whatever the command named.
@@ -225,7 +240,8 @@ public class AccountsModelTests
             foreach (var (dto, account) in listed.Zip(created))
             {
                 var expected = Walk(account, Today);
-                (dto.Name, dto.Currency, dto.Status.ToString(), dto.Kind.ToString()).ShouldBe((account.Name, account.Currency, account.Status.ToString(), account.Kind.ToString()));
+                (dto.Name, dto.Currency, dto.Status.ToString(), dto.Kind.ToString(), dto.Purpose.ToString())
+                    .ShouldBe((account.Name, account.Currency, account.Status.ToString(), account.Kind.ToString(), account.Purpose.ToString()));
                 dto.LatestBalance.ShouldBe(expected?.Balance);
                 dto.LatestBalanceOn.ShouldBe(expected?.OccurredOn);
             }
@@ -242,7 +258,7 @@ public class AccountsModelTests
                 {
                     var expected = Walk(account, day);
                     (dto.Balance, dto.ObservedOn).ShouldBe((expected?.Balance, expected?.OccurredOn), $"account {account.Id} on {day}");
-                    (dto.Name, dto.Currency, dto.Status.ToString()).ShouldBe((account.Name, account.Currency, account.Status.ToString()));
+                    (dto.Name, dto.Currency, dto.Status.ToString(), dto.Purpose.ToString()).ShouldBe((account.Name, account.Currency, account.Status.ToString(), account.Purpose.ToString()));
                 }
             }
 
@@ -301,11 +317,15 @@ public class AccountsModelTests
                         1 => Contract.AccountKind.Cash,
                         _ => Contract.AccountKind.Other,
                     };
-                    return new CreateAccount(id, $"Account {operation.B % 4}", Currencies[operation.A % 3], kind);
+                    return new CreateAccount(id, $"Account {operation.B % 4}", Currencies[operation.A % 3], kind, PurposeOf(operation.Units));
 
                 case Kind.RenameAccount:
                     // Any account, archived ones included (refused); the name may be taken.
                     return new RenameAccount(AnyAccount(accounts), $"Account {operation.B % 4}");
+
+                case Kind.SetAccountPurpose:
+                    // Any account (archived and unknown ones refused, the current purpose a no-op).
+                    return new SetAccountPurpose(AnyAccount(accounts), PurposeOf(operation.Units));
 
                 case Kind.ArchiveAccount:
                     // When picked, an active account whose latest balance is zero or none, so archiving succeeds often enough to matter;
@@ -340,6 +360,8 @@ public class AccountsModelTests
                         : repeatable[operation.A % repeatable.Count];
             }
         }
+
+        private static Contract.AccountPurpose PurposeOf(long units) => units % 2 == 0 ? Contract.AccountPurpose.Spending : Contract.AccountPurpose.Savings;
 
         // Recorded balances: one to three different accounts, usually (Fee 0 to 2) active ones in their currencies; Fee 3 takes any
         // account (archived ones too, refused), adds an unknown one (B even) or one of the other owner's (B odd), and names another
@@ -416,6 +438,7 @@ public class AccountsModelTests
             {
                 CreateAccount create => new CreateAccountHandler(loader, Store, owner).Handle(create, cancellation),
                 RenameAccount rename => new RenameAccountHandler(loader, Store).Handle(rename, cancellation),
+                SetAccountPurpose purpose => new SetAccountPurposeHandler(loader, Store).Handle(purpose, cancellation),
                 ArchiveAccount archive => new ArchiveAccountHandler(loader, Store, Settings, clock).Handle(archive, cancellation),
                 UnarchiveAccount unarchive => new UnarchiveAccountHandler(loader, Store).Handle(unarchive, cancellation),
                 RecordAccountBalances balances => new RecordAccountBalancesHandler(writer).Handle(balances, cancellation),

@@ -17,7 +17,7 @@ public class ReversalTests
 {
     private static readonly OwnerId Owner = OwnerId.From(Guid.Parse("aaaaaaaa-0000-4000-8000-000000000001"));
     private static readonly DateOnly Today = new(2026, 1, 15);
-    private static readonly Account Bank = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b1")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+    private static readonly Account Bank = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-0000000000b1")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
 
     [Fact]
     public void Create_ReferencesTheReversedEntry_AndHoldsItsInfo()

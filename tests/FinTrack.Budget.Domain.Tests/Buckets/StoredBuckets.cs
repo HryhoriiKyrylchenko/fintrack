@@ -18,13 +18,14 @@ internal static class StoredBuckets
         InvestmentProfile? profile,
         BucketStatus status,
         BucketSystemRole systemRole,
-        long version = 1)
+        long version = 1,
+        IReadOnlyList<Guid>? homeAccountIds = null)
     {
         var constructor = typeof(Bucket).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Bucket)constructor.Invoke(
         [
             id.Value, ownerId, Bucket.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart,
-            name, currency, kind, profile, status, systemRole,
+            name, currency, kind, profile, status, systemRole, homeAccountIds,
         ]);
     }
 }

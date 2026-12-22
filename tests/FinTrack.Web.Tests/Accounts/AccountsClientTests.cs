@@ -54,7 +54,15 @@ public class AccountsClientTests
         await Client().CreateAsync(new CreateAccountRequest(Id, "Main", Currency.Pln, AccountKind.Bank), Cancellation);
 
         sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Post, Base + "v1/accounts",
-            "{\"id\":\"" + IdText + "\",\"name\":\"Main\",\"currency\":\"PLN\",\"kind\":\"Bank\"}"));
+            "{\"id\":\"" + IdText + "\",\"name\":\"Main\",\"currency\":\"PLN\",\"kind\":\"Bank\",\"purpose\":\"Savings\"}"));
+    }
+
+    [Fact]
+    public async Task Create_WithASpendingPurpose_PostsIt()
+    {
+        await Client().CreateAsync(new CreateAccountRequest(Id, "Wallet", Currency.Pln, AccountKind.Cash, AccountPurpose.Spending), Cancellation);
+
+        sent.ShouldHaveSingleItem().Body.ShouldNotBeNull().ShouldEndWith("\"kind\":\"Cash\",\"purpose\":\"Spending\"}");
     }
 
     [Fact]

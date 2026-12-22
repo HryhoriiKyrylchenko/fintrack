@@ -35,3 +35,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Hand mutations, each caught by `FinTrack.Web.Tests`: `CanReverse` without the active-account condition; `IsReversed` always false; a wrong reversal route; the reversal title's account and balance swapped; `BalanceObserved` back among the entries that move no money. Afterwards `dotnet build --no-incremental`.
   - LF endings, `git diff --check main` clean, no new characters above U+007F.
 - **Not verified:** a refusal's text inside the confirmation dialog in the browser (the screenshot script cannot act between two tabs; the Api codes and their texts are tested); widths between 360 and 1280 px.
+- *Merged as PR #109 (`c276270`); CI green on the pull request and on `main` (4270 tests, 3 explicit skipped).*

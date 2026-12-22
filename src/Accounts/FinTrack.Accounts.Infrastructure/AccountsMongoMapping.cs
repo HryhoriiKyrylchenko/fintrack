@@ -71,7 +71,7 @@ public static class AccountsMongoMapping
         }
     }
 
-    // The owner's accounts: every element is required (an account always has a name).
+    // The owner's accounts: every element is required (an account always has a name), except the purpose.
     private static void MapAccount(BsonClassMap<Account> map)
     {
         map.MapIdMember(account => account.Id);
@@ -84,6 +84,10 @@ public static class AccountsMongoMapping
         Map(map, account => account.Currency, "currency");
         Map(map, account => account.Kind, "kind");
         Map(map, account => account.Status, "status");
+
+        // Optional by design (plan 2 C24): written only when Spending, and a missing element (an earlier or migrated account) reads as Savings.
+        map.MapMember(account => account.Purpose).SetElementName("purpose").SetIsRequired(false)
+            .SetDefaultValue(AccountPurpose.Savings).SetIgnoreIfDefault(true);
         map.SetIgnoreExtraElements(false);
         MapPrivateConstructor(map);
     }

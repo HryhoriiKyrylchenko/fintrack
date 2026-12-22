@@ -11,4 +11,5 @@ namespace FinTrack.Accounts.Contracts.V1;
 /// <param name="Name">1 to 60 characters, no surrounding white space, no control characters; unique among the owner's active accounts without regard to case (<c>account.name_taken</c>, 422).</param>
 /// <param name="Currency">A registered currency code.</param>
 /// <param name="Kind">A bank account, cash or another place.</param>
-public sealed record CreateAccountRequest(Guid Id, string Name, Currency Currency, AccountKind Kind);
+/// <param name="Purpose">Savings (the default when left out) or spending (plan 2 C24). A repeat with another purpose is <c>account.id_reused</c>.</param>
+public sealed record CreateAccountRequest(Guid Id, string Name, Currency Currency, AccountKind Kind, AccountPurpose Purpose = AccountPurpose.Savings);

@@ -20,7 +20,7 @@ public class BalanceObservedTests
     private static readonly JournalEntryId EntryId = JournalEntryId.From(Guid.Parse("01900000-0000-7000-8000-0000000000aa"));
     private static readonly DateOnly Today = new(2026, 1, 15);
     private static readonly EntryInfo Info = new("Statement", ["bank"], EntrySource.Manual);
-    private static readonly Account Bank = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-000000000001")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, []).Value;
+    private static readonly Account Bank = Account.Create(AccountId.From(Guid.Parse("01900000-0000-7000-8000-000000000001")), Owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
 
     [Fact]
     public void AnObservation_HoldsTheValues()
@@ -89,7 +89,7 @@ public class BalanceObservedTests
         observed.HasSameContent(Create(Pln(10m), Today.AddDays(-1), Info).Value).ShouldBeFalse();
         observed.HasSameContent(Create(Pln(10m), Today, EntryInfo.None).Value).ShouldBeFalse();
 
-        var other = Account.Create(AccountId.From(Guid.CreateVersion7()), Owner, "Cash box", Currency.Pln, AccountKind.Cash, []).Value;
+        var other = Account.Create(AccountId.From(Guid.CreateVersion7()), Owner, "Cash box", Currency.Pln, AccountKind.Cash, [], AccountPurpose.Savings).Value;
         observed.HasSameContent(BalanceObserved.Create(EntryId, Owner, other, Pln(10m), Today, Today, Info, FakeClock.DefaultStart).Value).ShouldBeFalse();
     }
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Shared.Kernel.Json;
@@ -77,5 +78,15 @@ public class ReadContractJsonTests
         const string Json = """{"entries":[],"nextCursor":null,"extra":1}""";
 
         Should.Throw<JsonException>(() => JsonSerializer.Deserialize<JournalPageDto>(Json, FinTrackJson.Options));
+    }
+
+    [Fact]
+    public void Bucket_IsRead_WithAndWithoutItsHomeAccounts()
+    {
+        const string Old = """{"id":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","name":"Cushion","currency":"PLN","kind":"Savings","profile":null,"status":"Active","systemRole":"None"}""";
+        const string New = """{"id":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","name":"Cushion","currency":"PLN","kind":"Savings","profile":null,"status":"Active","systemRole":"None","homeAccountIds":["0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c"]}""";
+
+        JsonSerializer.Deserialize<BucketDto>(Old, FinTrackJson.Options)!.HomeAccountIds.ShouldBeEmpty();
+        JsonSerializer.Deserialize<BucketDto>(New, FinTrackJson.Options)!.HomeAccountIds.ShouldBe([Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c")]);
     }
 }

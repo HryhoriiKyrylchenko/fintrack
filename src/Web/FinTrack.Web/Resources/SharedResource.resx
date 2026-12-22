@@ -211,6 +211,9 @@
   <data name="Error.bucket.insufficient_funds" xml:space="preserve">
     <value>This would make the bucket's balance negative. Check the amount and the date, or add the money first.</value>
   </data>
+  <data name="Error.bucket.home_accounts_not_allowed" xml:space="preserve">
+    <value>An investment bucket cannot have home accounts. Only savings buckets can.</value>
+  </data>
   <data name="Error.bucket.spend_not_allowed" xml:space="preserve">
     <value>Money cannot be spent from an investment bucket. Transfer it to a savings bucket first.</value>
   </data>

@@ -125,14 +125,14 @@ public sealed class JsonResponseTests : IDisposable
         IReadOnlyList<BucketDto> buckets =
         [
             new(id, "Crypto", Currency.Usd, BucketKind.Investment, InvestmentProfile.Crypto, BucketStatus.Active, BucketSystemRole.None),
-            new(id, null, Currency.Pln, BucketKind.Savings, null, BucketStatus.Active, BucketSystemRole.Unallocated),
+            new(id, null, Currency.Pln, BucketKind.Savings, null, BucketStatus.Active, BucketSystemRole.Unallocated) { HomeAccountIds = [Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c")] },
         ];
 
         var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(buckets)));
 
         response.Body.ShouldBe(
-            "[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":\"Crypto\",\"currency\":\"USD\",\"kind\":\"Investment\",\"profile\":\"Crypto\",\"status\":\"Active\",\"systemRole\":\"None\"},"
-            + "{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":null,\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"status\":\"Active\",\"systemRole\":\"Unallocated\"}]");
+            "[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":\"Crypto\",\"currency\":\"USD\",\"kind\":\"Investment\",\"profile\":\"Crypto\",\"status\":\"Active\",\"systemRole\":\"None\",\"homeAccountIds\":[]},"
+            + "{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":null,\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"status\":\"Active\",\"systemRole\":\"Unallocated\",\"homeAccountIds\":[\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c\"]}]");
     }
 
     [Fact]

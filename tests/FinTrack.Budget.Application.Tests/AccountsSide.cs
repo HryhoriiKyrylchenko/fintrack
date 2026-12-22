@@ -24,7 +24,7 @@ namespace FinTrack.Budget.Application.Tests;
 /// matches, and the journal is read in replay order (as <c>InMemoryAccounts</c> in the Accounts tests does).
 /// </summary>
 /// <remarks>
-/// It is also the mediator for the two questions that cross the contexts, answered by the real handlers:
+/// It is also the mediator for the questions that cross the contexts, answered by the real handlers (<see cref="GetAccounts"/>, Budget's home accounts, step 20, is logged as <c>accounts</c>):
 /// <see cref="GetAccountBalancesOn"/> (Budget's reconciliation) by Accounts' handler on this store, logged as <c>balances</c> with the day
 /// asked; and <see cref="GetOwnerSettings"/> (Accounts' "today") by Budget's handler on the loader given, when one is. Any other message is a
 /// bug in the test and throws. <see cref="Failure"/> makes <see cref="GetAccountBalancesOn"/> fail instead (for example a conflict of
@@ -120,6 +120,10 @@ internal sealed class AccountsSide(CallLog? log = null, Func<BudgetStateLoader>?
                     ? Result.Fail<IReadOnlyList<AccountBalanceOnDto>>(failure)
                     : await new GetAccountBalancesOnHandler(new AccountsStateLoader(this, this)).Handle(balances, cancellationToken).ConfigureAwait(false);
                 break;
+            case GetAccounts accountsQuery:
+                log?.Calls.Add("accounts");
+                answer = await new GetAccountsHandler(new AccountsStateLoader(this, this), this, new FakeClock()).Handle(accountsQuery, cancellationToken).ConfigureAwait(false);
+                break;
             case GetOwnerSettings settings when budget is not null:
                 answer = await new GetOwnerSettingsHandler(budget()).Handle(settings, cancellationToken).ConfigureAwait(false);
                 break;
@@ -145,7 +149,7 @@ internal sealed class AccountsSide(CallLog? log = null, Func<BudgetStateLoader>?
     public IAsyncEnumerable<object?> CreateStream(object message, CancellationToken cancellationToken = default) => throw Unexpected(message);
 
     private static InvalidOperationException Unexpected(object? message) =>
-        new($"The Accounts side answers GetAccountBalancesOn and GetOwnerSettings only, not {message?.GetType().Name}.");
+        new($"The Accounts side answers GetAccountBalancesOn, GetAccounts and GetOwnerSettings only, not {message?.GetType().Name}.");
 
     // The real store writes version + 1 and the read returns it; the domain objects themselves never change, so the copy is made through
     // the private constructor, as the database mapping does.
@@ -171,10 +175,11 @@ internal static class StoredAccounts
         Currency currency,
         FinTrack.Accounts.Domain.Accounts.AccountKind kind = FinTrack.Accounts.Domain.Accounts.AccountKind.Bank,
         FinTrack.Accounts.Domain.Accounts.AccountStatus status = FinTrack.Accounts.Domain.Accounts.AccountStatus.Active,
-        long version = 1)
+        long version = 1,
+        FinTrack.Accounts.Domain.Accounts.AccountPurpose purpose = FinTrack.Accounts.Domain.Accounts.AccountPurpose.Savings)
     {
         var constructor = typeof(Account).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Account)constructor.Invoke(
-            [id, FakeOwnerContext.Owner, Account.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, name, currency, kind, status]);
+            [id, FakeOwnerContext.Owner, Account.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, name, currency, kind, status, purpose]);
     }
 }

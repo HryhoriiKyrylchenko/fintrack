@@ -28,6 +28,15 @@ public class AccountValidatorTests
     }
 
     [Fact]
+    public void APurpose_MustBeKnown_WhenCreating_AndWhenSetting()
+    {
+        Failures(new CreateAccount(Guid.CreateVersion7(), "Bank", Currency.Pln, AccountKind.Bank, AccountPurpose.Spending)).ShouldBeEmpty();
+        Failures(new CreateAccount(Guid.CreateVersion7(), "Bank", Currency.Pln, AccountKind.Bank, (AccountPurpose)7)).ShouldBe([("Purpose", "EnumValidator")]);
+        Pairs(new SetAccountPurposeValidator().Validate(new SetAccountPurpose(Guid.CreateVersion7(), AccountPurpose.Spending))).ShouldBeEmpty();
+        Pairs(new SetAccountPurposeValidator().Validate(new SetAccountPurpose(Guid.CreateVersion7(), (AccountPurpose)7))).ShouldBe([("Purpose", "EnumValidator")]);
+    }
+
+    [Fact]
     public void ARename_NeedsAValidName()
     {
         Pairs(new RenameAccountValidator().Validate(new RenameAccount(Guid.CreateVersion7(), "Wallet"))).ShouldBeEmpty();

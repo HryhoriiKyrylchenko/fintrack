@@ -12,6 +12,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
     - the rest as today;
     - a caption: "Past days use today's home accounts".
   - *Plain classes:* `HomeAccountsForm` and `ReconciliationView`'s groups.
+  - *Error texts (from step 20's review):* `SetBucketHomeAccounts` returns `account.archived` and `account.currency_mismatch`, whose texts in `SharedResource.resx` were written for balances ("The balance must be in the account's currency.", "This account is archived and cannot be changed."). Reword both to fit both uses, keeping `ErrorTextTests` green.
   - DESIGN lines as step 15 wrote them; MudBlazor only, theme tokens only.
 - **Scenario variant (rows 19 to 21 run right after row 11):** rows 12 to 18 need stage 2b, so their figures do not apply yet (row 17's 1 000,00 arrives only in step 28). After row 11: Cushion available 10 780,00, Car 2 800,00, Holiday 500,00 EUR, Unallocated (EUR) 5,00; Main 12 580,00 and Cash 1 000,00 (row 8), Euro 505,00, Spare archived.
   - Row 19, without recording balances again: first PLN difference 0,00. Then (Cash *Spending*; Cushion and Car home account Main) group {Cushion, Car / Main}: buckets 13 580,00, accounts 12 580,00, difference -1 000,00, no bucket preselected (two buckets, no Unallocated (PLN)); Cash unbudgeted 1 000,00; row difference -1 000,00, unbudgeted 1 000,00.

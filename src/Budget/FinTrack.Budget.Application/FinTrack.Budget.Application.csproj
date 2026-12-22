@@ -8,7 +8,7 @@
     <ProjectReference Include="../../Shared/FinTrack.Shared.Kernel/FinTrack.Shared.Kernel.csproj" />
     <ProjectReference Include="../FinTrack.Budget.Contracts/FinTrack.Budget.Contracts.csproj" />
     <ProjectReference Include="../FinTrack.Budget.Domain/FinTrack.Budget.Domain.csproj" />
-    <!-- Account balances are Accounts': read only through its Contracts (GetAccountBalancesOn, reconciliation, plan 2 C22, rule 3). -->
+    <!-- Account balances are Accounts': read only through its Contracts (GetAccountBalancesOn for reconciliation, GetAccounts for home accounts; plan 2 C22, C24, rule 3). -->
     <ProjectReference Include="../../Accounts/FinTrack.Accounts.Contracts/FinTrack.Accounts.Contracts.csproj" />
   </ItemGroup>
 </Project>
