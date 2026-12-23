@@ -14,7 +14,7 @@ public class AccountRowTests
     {
         var row = new AccountRow(Account("Main"));
 
-        row.CanRename.ShouldBeTrue();
+        row.CanEdit.ShouldBeTrue();
         row.CanArchive.ShouldBeTrue();
         row.CanUnarchive.ShouldBeFalse();
         row.IsArchived.ShouldBeFalse();
@@ -25,7 +25,7 @@ public class AccountRowTests
     {
         var row = new AccountRow(Account("Old", status: AccountStatus.Archived));
 
-        row.CanRename.ShouldBeFalse();
+        row.CanEdit.ShouldBeFalse();
         row.CanArchive.ShouldBeFalse();
         row.CanUnarchive.ShouldBeTrue();
     }

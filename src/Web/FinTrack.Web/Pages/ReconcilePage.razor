@@ -1,13 +1,16 @@
 @page "/reconcile"
+@using FinTrack.Web.Buckets
 @using FinTrack.Web.Formatting
 @inject ReconciliationClient Reconciliation
 @inject AccountsClient Accounts
+@inject BucketsClient Buckets
 @inject OwnerSettingsState Settings
 @inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* Reconcile (plan 2 step 5): per currency, what the savings buckets hold against what the accounts hold on one day. Every figure
-   is the Api's (GetReconciliation); ReconciliationRow only totals the listed balances, words the notes and decides what is shown.
+   is the Api's (GetReconciliation); ReconciliationRow only totals the listed balances, names the parts, words the notes and decides
+   what is shown. With home accounts (C24), each group and the rest are blocks under the currency's totals, each with its own actions.
    The day is in the address, so a link always shows the day it names. Nothing is written here: "Resolve with an adjustment" opens
    the adjustment form, which asks the Api again. *@
 
@@ -20,7 +23,8 @@
     <MudDatePicker Label="@L["Reconcile.Day"]" HelperText="@L["Reconcile.Day.Help"]" Date="DateValue" DateChanged="DayChanged"
                    MaxDate="today.ToDateTime(TimeOnly.MinValue)" Variant="Variant.Outlined" Culture="CultureInfo.CurrentCulture" />
 </div>
-<MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mb-4">@L["Reconcile.InvestmentCaption"]</MudText>
+<MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reconcile.InvestmentCaption"]</MudText>
+<MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mb-4">@L["Reconcile.HomeAccountsCaption"]</MudText>
 
 @if (loadError is not null)
 {
@@ -97,11 +101,94 @@ else
                                 <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
                             }
                         </dd>
+                        @if (row.HasUnbudgeted)
+                        {
+                            <dt>@L["Reconcile.Unbudgeted"]</dt>
+                            <dd>
+                                <Amount Value="row.Unbudgeted" Class="fintrack-card-figure" />
+                                @if (row.UnbudgetedIsPartial)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Reconcile.Unbudgeted.Partial"]</MudText>
+                                }
+                            </dd>
+                        }
                     </dl>
 
                     @foreach (var note in row.Notes(L, CultureInfo.CurrentCulture))
                     {
                         <MudAlert Severity="note.Severity" Variant="Variant.Outlined" Dense="true" Class="mt-3" role="status">@note.Text</MudAlert>
+                    }
+
+                    @foreach (var part in row.Parts(L, CultureInfo.CurrentCulture))
+                    {
+                        <MudDivider Class="my-4" />
+                        @if (part.IsRest)
+                        {
+                            <MudText Typo="Typo.subtitle1" HtmlTag="h3">@L["Reconcile.Rest.Title"]</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@part.Name</MudText>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-2">@part.Name</MudText>
+                        }
+                        <dl class="fintrack-summary">
+                            <dt>@L["Reconcile.InBuckets"]</dt>
+                            <dd><Amount Value="part.BucketsAvailable" /></dd>
+                            <dt>@L["Reconcile.InAccounts"]</dt>
+                            <dd>
+                                @if (part.AccountsTotal is { } partTotal)
+                                {
+                                    <Amount Value="partTotal" />
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
+                                }
+                            </dd>
+                            <dt>@L["Reconcile.Difference"]</dt>
+                            <dd>
+                                @if (part.Difference is { } partDifference)
+                                {
+                                    <Amount Value="partDifference" Sign="MoneySign.Always" />
+                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-1">
+                                        <MudIcon Icon="@ComparisonIcon(part.Comparison)" Color="@ComparisonColor(part.Comparison)" Size="Size.Small" aria-hidden="true" />
+                                        <MudText Typo="Typo.body2" Color="@ComparisonColor(part.Comparison)" HtmlTag="span">@L[part.ComparisonKey!]</MudText>
+                                    </MudStack>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
+                                }
+                            </dd>
+                            @if (part.HasUnbudgeted)
+                            {
+                                <dt>@L["Reconcile.Unbudgeted"]</dt>
+                                <dd><Amount Value="part.Unbudgeted" /></dd>
+                            }
+                        </dl>
+                        @if (part.ReasonText is { } reason)
+                        {
+                            <MudAlert Severity="@(part.CanRecordBalances ? Severity.Warning : Severity.Info)" Variant="Variant.Outlined" Dense="true" Class="mt-2" role="status">@reason</MudAlert>
+                        }
+                        @if (part.CanRecordBalances || part.ResolveHref is not null)
+                        {
+                            <div class="fintrack-part-actions">
+                                @if (part.CanRecordBalances)
+                                {
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf)" StartIcon="@Icons.Material.Outlined.EditNote"
+                                               aria-label="@L["Reconcile.RecordBalancesNamed", part.Name]" Class="fintrack-touch-target">
+                                        @L["Reconcile.RecordBalances"]
+                                    </MudButton>
+                                }
+                                @if (part.ResolveHref is { } href)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@href" StartIcon="@Icons.Material.Outlined.Tune"
+                                               aria-label="@L["Reconcile.ResolveNamed", part.Name]" Class="fintrack-touch-target">
+                                        @L["Reconcile.Resolve"]
+                                    </MudButton>
+                                }
+                            </div>
+                        }
                     }
                 </MudCardContent>
                 @if (row.CanRecordBalances || row.CanResolve)
@@ -133,6 +220,7 @@ else
     private DateOnly today;
     private DateOnly asOf;
     private bool started;
+    private int loads;
 
     /// <summary>The day to compare on, from <c>?asOf=yyyy-MM-dd</c>; today when absent, unreadable or later than today.</summary>
     [SupplyParameterFromQuery(Name = "asOf")]
@@ -166,11 +254,18 @@ else
 
     private async Task LoadAsync()
     {
+        // Another day or a retry starts a newer load: an older answer that arrives later changes nothing.
+        var load = ++loads;
         rows = null;
         loadError = null;
         var answerTask = Reconciliation.GetAsync(asOf, CancellationToken.None);
         var accountsTask = Accounts.ListAsync(includeArchived: true, CancellationToken.None);
-        await Task.WhenAll(answerTask, accountsTask);
+        var bucketsTask = Buckets.ListAsync(includeArchived: true, CancellationToken.None);
+        await Task.WhenAll(answerTask, accountsTask, bucketsTask);
+        if (load != loads)
+        {
+            return;
+        }
 
         var answer = await answerTask;
         var accounts = await accountsTask;
@@ -186,7 +281,14 @@ else
             return;
         }
 
-        rows = ReconciliationView.Rows(reconciled, listed, asOf);
+        var buckets = await bucketsTask;
+        if (buckets.Value is not { } bucketList)
+        {
+            loadError = ErrorInfo.From(buckets);
+            return;
+        }
+
+        rows = ReconciliationView.Rows(reconciled, listed, bucketList, asOf);
     }
 
     private void DayChanged(DateTime? date)

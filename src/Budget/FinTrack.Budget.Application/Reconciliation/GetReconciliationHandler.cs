@@ -129,8 +129,12 @@ public sealed class GetReconciliationHandler(BudgetStateLoader loader, IClock cl
         {
             Unbudgeted = split.Unbudgeted,
             Groups = [.. split.Groups.Select(group => Group(currency, group, snapshot, trial))],
+            Rest = Rest(split.Rest),
         };
     }
+
+    private static ReconciliationRestDto Rest(ReconciliationPart rest) =>
+        new([.. rest.Buckets.Select(bucket => bucket.Id)], AccountRows(rest.Accounts), rest.BucketsAvailable, rest.Difference, rest.Reason);
 
     private static ReconciliationGroupDto Group(Currency currency, ReconciliationPart group, BudgetSnapshot snapshot, Trial trial)
     {

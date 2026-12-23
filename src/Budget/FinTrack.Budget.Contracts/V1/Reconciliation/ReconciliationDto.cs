@@ -22,7 +22,7 @@ namespace FinTrack.Budget.Contracts.V1.Reconciliation;
 /// and accounts (<see cref="Groups"/>); the rest, which is the buckets without a counted home account and the savings accounts no counted
 /// bucket names; and the spending accounts no counted bucket names, which are wholly unbudgeted. The figures of this row are the totals
 /// over everything counted. A past day uses today's home accounts and today's purposes of the accounts: no history of either is kept.
-/// Without home accounts and spending accounts the rest is everything.
+/// Without home accounts and spending accounts the rest is everything. The rest's own sides are <see cref="Rest"/>.
 /// </para>
 /// </remarks>
 /// <param name="Currency">The currency of this row; JSON: its code. One row per currency of the buckets and accounts that count, ordered by code.</param>
@@ -55,7 +55,7 @@ namespace FinTrack.Budget.Contracts.V1.Reconciliation;
 /// still given; the flag only tells that the figures are not from one moment.
 /// </param>
 /// <param name="ProposedAdjustment">
-/// The adjustment that would settle the difference of the rest (the groups carry their own, <see cref="ReconciliationGroupDto.ProposedAdjustment"/>).
+/// The adjustment that would settle the difference of the rest, <see cref="Rest"/> (the groups carry their own, <see cref="ReconciliationGroupDto.ProposedAdjustment"/>).
 /// <c>null</c> when the rest has no difference or none can be computed (a balance of the rest is missing, or
 /// <c>reconciliation.no_accounts</c> applies to it). It can be given while <paramref name="Difference"/> is
 /// <c>null</c> because of another part, or zero because the parts cancel out.
@@ -80,6 +80,12 @@ public sealed record ReconciliationDto(
     /// The groups of linked buckets and accounts, ordered by their oldest bucket; empty when no counted bucket has a counted home account.
     /// </summary>
     public IReadOnlyList<ReconciliationGroupDto> Groups { get; init; } = [];
+
+    /// <summary>
+    /// The rest (plan 2 C24): what counts and is in no group, without the unlinked spending accounts. Always given; it may have neither a
+    /// bucket nor an account, and its difference is then zero. Its proposal is the row's <see cref="ProposedAdjustment"/>.
+    /// </summary>
+    public required ReconciliationRestDto Rest { get; init; }
 }
 
 /// <summary>
@@ -112,6 +118,35 @@ public sealed record ReconciliationGroupDto(
     Money Unbudgeted,
     string? Reason,
     ProposedAdjustmentDto? ProposedAdjustment);
+
+/// <summary>
+/// The rest of a currency's reconciliation (plan 2 C24): the counted buckets without a counted home account, and the counted savings accounts
+/// no counted bucket names, compared on their own. Either side may be empty. The unlinked spending accounts are in neither a group nor the
+/// rest: they are listed only in <see cref="ReconciliationDto.Accounts"/>. Without home accounts and spending accounts every member equals
+/// the row's (<see cref="BucketIds"/> then names every bucket that counts). The rest has no proposal of its own: the row's
+/// <see cref="ReconciliationDto.ProposedAdjustment"/> is the rest's. All amounts are in the row's currency.
+/// </summary>
+/// <param name="BucketIds">The rest's buckets, in creation order (by ID); archived ones that count included.</param>
+/// <param name="Accounts">The rest's accounts, all savings accounts, in the order of <see cref="ReconciliationDto.Accounts"/>, each with its balance on the day.</param>
+/// <param name="BucketsAvailable">The sum of the buckets' <c>Available</c> on the day; zero without a bucket.</param>
+/// <param name="Difference">
+/// The accounts' balances minus <paramref name="BucketsAvailable"/> (a surplus is a difference here, never unbudgeted money). <c>null</c>
+/// exactly when <paramref name="Reason"/> is set. Zero also when the rest has no account and all its buckets are empty, while the currency
+/// has an account that counts: there is nothing to compare.
+/// </param>
+/// <param name="Reason">
+/// Why <paramref name="Difference"/> is missing, as an error code, or <c>null</c> when it is given:
+/// <c>reconciliation.no_accounts</c> (the rest has buckets but no account, and one of them holds money or the currency has no account that
+/// counts at all) or <c>reconciliation.balance_missing</c> (an active account of the rest has no balance on or before the day). Only the
+/// rest's own buckets and accounts decide, so it can differ from <see cref="ReconciliationDto.Reason"/>: a missing balance in a group or of
+/// an unlinked spending account leaves the rest's difference in place.
+/// </param>
+public sealed record ReconciliationRestDto(
+    IReadOnlyList<Guid> BucketIds,
+    IReadOnlyList<ReconciliationAccountDto> Accounts,
+    Money BucketsAvailable,
+    Money? Difference,
+    string? Reason);
 
 /// <summary>One account of a currency's reconciliation, with the balance it had on the day.</summary>
 /// <param name="AccountId">The account's ID (a GUID string in JSON).</param>

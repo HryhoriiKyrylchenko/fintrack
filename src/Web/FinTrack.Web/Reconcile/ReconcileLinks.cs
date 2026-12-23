@@ -23,12 +23,14 @@ public static class ReconcileLinks
 
     /// <summary>
     /// The adjustment form that settles the difference of <paramref name="currency"/> on <paramref name="asOf"/>. Only the day and the
-    /// currency are in the address; the form asks the Api for the amount and the direction again.
+    /// currency are in the address; the form asks the Api for the amount and the direction again. A group's form also names the group by
+    /// <paramref name="groupBucketId"/>, its first bucket (plan 2 C24); without it the form is the rest's.
     /// </summary>
-    public static string Resolve(DateOnly asOf, Currency currency)
+    public static string Resolve(DateOnly asOf, Currency currency, Guid? groupBucketId = null)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        return $"entries/new?kind=adjust&reconcile={Day(asOf)}&currency={Uri.EscapeDataString(currency.Code)}";
+        var href = $"entries/new?kind=adjust&reconcile={Day(asOf)}&currency={Uri.EscapeDataString(currency.Code)}";
+        return groupBucketId is { } id ? href + "&group=" + id.ToString("D") : href;
     }
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

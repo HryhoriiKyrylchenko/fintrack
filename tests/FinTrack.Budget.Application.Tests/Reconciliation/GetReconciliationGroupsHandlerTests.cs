@@ -272,6 +272,82 @@ public class GetReconciliationGroupsHandlerTests
         row.Groups.ShouldHaveSingleItem().ProposedAdjustment.ShouldBe(new ProposedAdjustmentDto(null, Pln(30m), AdjustmentDirection.Decrease, linked.Id));
     }
 
+    [Fact]
+    public async Task WithoutLinks_TheRestIsEverything_AndEqualsTheRow()
+    {
+        var s = AfterRow11();
+
+        var row = await Row(Currency.Pln);
+
+        row.Groups.ShouldBeEmpty();
+        row.Rest.BucketIds.ShouldBe(new[] { s.Cushion.Id, s.Car.Id }.Order());
+        row.Rest.Accounts.ShouldBe(row.Accounts);
+        row.Rest.BucketsAvailable.ShouldBe(row.BucketsAvailable);
+        row.Rest.Difference.ShouldBe(row.Difference);
+        row.Rest.Reason.ShouldBe(row.Reason);
+    }
+
+    [Fact]
+    public async Task TheRest_BesideAGroup_HasItsOwnSidesAndDifference()
+    {
+        var linked = scenario.Savings("Linked");
+        var other = scenario.Savings("Other");
+        var bank = scenario.Account("Bank");
+        var cash = scenario.Account("Cash");
+        scenario.Opening(linked, 100m, daysAgo: 20);
+        scenario.Opening(other, 100m, daysAgo: 20);
+        scenario.Observe(bank, 70m);
+        scenario.Observe(cash, 130m);
+        scenario.Home(linked, bank);
+
+        var row = await Row(Currency.Pln);
+
+        row.Rest.BucketIds.ShouldBe([other.Id]);
+        row.Rest.Accounts.ShouldHaveSingleItem().ShouldBe(new ReconciliationAccountDto(cash.Id, Pln(130m), Today));
+        row.Rest.BucketsAvailable.ShouldBe(Pln(100m));
+        row.Rest.Difference.ShouldBe(Pln(30m));
+        row.Rest.Reason.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TheRest_WithAFilledUnallocatedAndNoAccount_HasNoDifference()
+    {
+        var holiday = scenario.Savings("Holiday", Currency.Eur);
+        var euro = scenario.Account("Euro", Currency.Eur);
+        var spare = scenario.Unallocated(Currency.Eur);
+        scenario.Opening(holiday, 500m, daysAgo: 20);
+        scenario.Adjust(spare, 5m, DomainAdjustmentDirection.Increase, daysAgo: 1);
+        scenario.Observe(euro, 505m);
+        scenario.Home(holiday, euro);
+
+        var rest = (await Row(Currency.Eur)).Rest;
+
+        rest.BucketIds.ShouldBe([spare.Id]);
+        rest.Accounts.ShouldBeEmpty();
+        rest.BucketsAvailable.ShouldBe(Eur(5m));
+        rest.Difference.ShouldBeNull();
+        rest.Reason.ShouldBe(BudgetErrorCodes.ReconciliationNoAccounts);
+    }
+
+    [Fact]
+    public async Task AnUnlinkedSpendingAccount_IsNotInTheRest()
+    {
+        var main = scenario.Savings("Main");
+        var bank = scenario.Account("Bank");
+        var cash = scenario.Account("Cash");
+        scenario.Opening(main, 100m, daysAgo: 20);
+        scenario.Observe(bank, 100m);
+        scenario.Observe(cash, 40m);
+        await SetSpendingAsync(cash);
+
+        var row = await Row(Currency.Pln);
+
+        row.Accounts.Count.ShouldBe(2);
+        row.Rest.Accounts.ShouldHaveSingleItem().AccountId.ShouldBe(bank.Id);
+        row.Rest.Difference.ShouldBe(Pln(0m));
+        row.Unbudgeted.ShouldBe(Pln(40m));
+    }
+
     // Where scenario row 11 leaves the owner, in the variant of step 22: rows 2 to 10 as entries, rows 8 to 10's balances recorded today.
     private Scenario AfterRow11()
     {

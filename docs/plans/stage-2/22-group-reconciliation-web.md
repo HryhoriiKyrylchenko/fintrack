@@ -1,6 +1,6 @@
 # Step 22. Web: home accounts, purpose and group reconciliation (C)
 
-Phase 2, Accounts context (before stage 2b). Status: todo. Branch: `stage-2/22-group-reconciliation-web`.
+Phase 2, Accounts context (before stage 2b). Status: done. Branch: `stage-2/22-group-reconciliation-web`.
 Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C24](decisions.md#c24), [C4](decisions.md#c4).
 - **Goal:** the owner sets where each bucket's money is and which accounts are for spending, and the Reconcile page compares group by group (C24).
 - **What we do (tests first, `FinTrack.Web.Tests`):**
@@ -32,3 +32,37 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Step 33's full run keeps scenario.md's figures.
 - **Done when:** scenario rows 19 to 21 pass through the UI on `fintrack_e2e_2_step22` in the variant above; 360 and 1280 px, light and dark.
 - **Depends on:** 19 (the Accounts tab as rebuilt there), 21. **Agent:** `frontend-implementer`.
+
+## Decided before the step (orchestrator; refines the decided block)
+
+1. **The contract gets an additive `Rest`** on `ReconciliationDto` (the step's recommended option): `required ReconciliationRestDto Rest { get; init; }` with `BucketIds`, `Accounts`, `BucketsAvailable`, `Difference?` and `Reason?`. It has no proposal: the row's `ProposedAdjustment` stays the rest's, and the DTO docs say so. The Web app computes no figure of a part, other than the total of the accounts it lists.
+2. **What the page shows.** A currency's card keeps the totals. With groups, each group is a block, then the rest is a block with its own sides, difference or reason and *Resolve*, unless it has no account and nothing in its buckets. Without groups there is no rest block and the card is as before, its *Resolve* included. Unlinked spending accounts are named as unbudgeted.
+3. **The address of the form** gains an optional `group=<ID of the group's first bucket>`. The form asks the Api again and takes the group that holds that bucket; if there is none, or it has no proposal, it shows today's "gone" text. Amounts are never in the address.
+4. **The bucket choice** is always limited to the part: a group's buckets, or for the rest its own buckets and `Unallocated` when that is in no group. Archived buckets are left out. With an empty choice the form shows a text with what to do, and no form to submit.
+5. **The hint** "holds at least" is for a decrease only; an increase without a preselected bucket has its own neutral hint.
+6. **Home accounts archived later** are listed in the dialog as archived and can only be removed, since `SetBucketHomeAccounts` refuses them; the owner is told before saving that they go.
+
+## Result (23 Dec 2026)
+
+- **Built:**
+  - Contract: `ReconciliationDto.Rest` (`ReconciliationRestDto`, additive), mapped in `GetReconciliationHandler` with no calculation changed. ARCHITECTURE 4.8, C24 and DECISIONS are updated.
+  - Buckets page: `HomeAccountsForm`, `HomeAccountsDialog`. Accounts tab: the purpose in `AccountFormModel` and `AccountDialog`, and a chip.
+  - Reconcile page: `ReconciliationView`'s parts, one block per group and one for the rest, "Unbudgeted". Adjustment form: `ReconcileAdjustment` takes one part, limits the bucket choice to it and names it.
+  - Reworded error texts (`account.archived`, `account.currency_mismatch`); GETTING-STARTED and DESIGN.
+- **Decided during the step** (each confirmed by the review):
+  - Home accounts are check boxes in a dialog behind an action button (the Buckets page has no menu), saved without a summary step.
+  - Accounts' *Rename* is now *Edit* (name and purpose). In both dialogs a value whose call failed can be sent again even when changed back, since the answer may be lost after the write; *Cancel* then reloads the list.
+  - The purpose chip shows for both purposes.
+  - A partial `unbudgeted` is shown and marked as possibly incomplete, only when the missing balance can change it. A known figure of zero shows no line.
+  - A balance missing in a group is noted on the card and in the part; the card's `no_accounts` note gives way to the rest block's.
+  - Without groups the card offers the rest's *Resolve* also when an unlinked spending account without a balance hides the total.
+  - The empty bucket choice has three texts: every bucket linked, archived buckets with an increase, archived buckets with a decrease.
+  - The part is named on the form, not on the review summary. The "gone" text (point 3 above) is reworded, since another part may still have a proposal. A `group` that is not an ID opens the ordinary form, as any broken address does.
+- **Verified:**
+  - Full Release suite: total 4482, failed 0, skipped 3 (step 21: 4403).
+  - Rows 19 to 21 in the variant through the UI on `fintrack_e2e_2_step22` (by `test-writer`, dropped afterwards), with edge cases: adjustments saved from groups with and without a preselected bucket, archived buckets on a past day, an empty bucket without a home account, a home account archived later, every bucket linked, lost answers, a late answer for an earlier day. 360 and 1280 px, light and dark.
+  - Eight hand mutations, each caught.
+  - Review: approved twice, no CRITICAL or MAJOR finding; its five MINOR findings and the nits are fixed.
+  - Found by the run and fixed: after a dialog, the old rows of the Buckets page and the Accounts tab stayed usable while the list reloaded, so a quick second save could overwrite the first. Both now redraw at once (after the second review; checked in the browser).
+- **Not verified:** the page wiring (the reloads after *Cancel*, the Reconcile page's load counter, the redraw) has no unit test, only the browser run; the dialog's limit of 10 accounts in the browser; keyboard-only use; the last redraw check in the dark theme.
+- **Follow-up:** on phones the closed "More" sheet covers the lower half of the bottom navigation labels. It is older than this step and gets its own branch.

@@ -20,6 +20,10 @@ public sealed class AccountsClient(ApiClient api)
     public Task<ApiResult> RenameAsync(Guid id, RenameAccountRequest request, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{id:D}/rename", request, cancellationToken);
 
+    /// <summary>Sets the purpose of the account <paramref name="id"/>; setting the current one changes nothing.</summary>
+    public Task<ApiResult> SetPurposeAsync(Guid id, SetAccountPurposeRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/{id:D}/purpose", request, cancellationToken);
+
     /// <summary>Archives the account <paramref name="id"/>; only an account whose latest balance is zero or missing can be archived (<c>account.not_empty</c>).</summary>
     public Task<ApiResult> ArchiveAsync(Guid id, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{id:D}/archive", cancellationToken);

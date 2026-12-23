@@ -1,7 +1,8 @@
 @* The Accounts tab of the Buckets screen (plan 2 step 5): where the owner's money actually is. Oldest first, each with its
-   latest recorded balance and the day of it. A table on wide screens, cards below the md breakpoint (DESIGN 8). Create and rename
+   latest recorded balance and the day of it. A table on wide screens, cards below the md breakpoint (DESIGN 8). Create and edit
    are one dialog; archive and unarchive ask first and name the account and its latest balance (DESIGN 9). Each account opens its balance history
    in a dialog, where a recorded balance can be reversed (plan 2 step 19). *@
+@using FinTrack.Accounts.Contracts.V1
 @using FinTrack.Web.Formatting
 @inject AccountsClient Accounts
 @inject OwnerSettingsState Settings
@@ -63,6 +64,7 @@ else
                         <td>
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                                 <span>@name</span>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@PurposeIcon(row)">@L[row.PurposeKey]</MudChip>
                                 @if (row.IsArchived)
                                 {
                                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Archive">@L["Accounts.ArchivedLabel"]</MudChip>
@@ -86,10 +88,10 @@ else
                             <MudTooltip Text="@L["Accounts.History"]">
                                 <MudIconButton Icon="@Icons.Material.Outlined.History" aria-label="@L["Accounts.HistoryNamed", name]" OnClick="() => ShowHistoryAsync(row)" />
                             </MudTooltip>
-                            @if (row.CanRename)
+                            @if (row.CanEdit)
                             {
-                                <MudTooltip Text="@L["Accounts.Rename"]">
-                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Accounts.RenameNamed", name]" OnClick="() => RenameAsync(row)" />
+                                <MudTooltip Text="@L["Accounts.Edit"]">
+                                    <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Accounts.EditNamed", name]" OnClick="() => EditAsync(row)" />
                                 </MudTooltip>
                             }
                             @if (row.CanArchive)
@@ -120,6 +122,7 @@ else
                     <MudCardContent>
                         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">
                             <MudText Typo="Typo.subtitle1" HtmlTag="h2">@name</MudText>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@PurposeIcon(row)">@L[row.PurposeKey]</MudChip>
                             @if (row.IsArchived)
                             {
                                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Archive">@L["Accounts.ArchivedLabel"]</MudChip>
@@ -133,11 +136,11 @@ else
                             @L["Accounts.History"]
                         </MudButton>
                     </MudCardActions>
-                    @if (row.CanRename || row.CanArchive)
+                    @if (row.CanEdit || row.CanArchive)
                     {
                         <MudCardActions>
-                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Accounts.RenameNamed", name]" OnClick="() => RenameAsync(row)">
-                                @L["Accounts.Rename"]
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Accounts.EditNamed", name]" OnClick="() => EditAsync(row)">
+                                @L["Accounts.Edit"]
                             </MudButton>
                             <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Accounts.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row, unarchive: false)">
                                 @L["Accounts.Archive"]
@@ -165,12 +168,17 @@ else
     private ErrorInfo? loadError;
     private bool showArchived;
 
+    private static string PurposeIcon(AccountRow row) =>
+        row.Account.Purpose == AccountPurpose.Spending ? Icons.Material.Outlined.ShoppingCart : Icons.Material.Outlined.Savings;
+
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private async Task LoadAsync()
     {
         rows = null;
         loadError = null;
+        // After a dialog the handler does not render again before it ends: without this the old rows stay usable while the new ones load.
+        StateHasChanged();
         var result = await Accounts.ListAsync(showArchived, CancellationToken.None);
         if (result.Value is not { } accounts)
         {
@@ -196,17 +204,28 @@ else
         if (await reference.Result is { Canceled: false, Data: string name })
         {
             Snackbar.Add(L["Accounts.Created", name], Severity.Success);
+        }
+
+        // Also after Cancel: a create whose answer was lost may have been written.
+        if (model.SentAnything)
+        {
             await LoadAsync();
         }
     }
 
-    private async Task RenameAsync(AccountRow row)
+    private async Task EditAsync(AccountRow row)
     {
-        var parameters = new DialogParameters<AccountDialog> { { dialog => dialog.Model, AccountFormModel.ForRename(row.Account) } };
-        var reference = await Dialogs.ShowAsync<AccountDialog>(L["Accounts.RenameTitle", row.Account.Name], parameters, Options);
+        var model = AccountFormModel.ForEdit(row.Account);
+        var parameters = new DialogParameters<AccountDialog> { { dialog => dialog.Model, model } };
+        var reference = await Dialogs.ShowAsync<AccountDialog>(L["Accounts.EditTitle", row.Account.Name], parameters, Options);
         if (await reference.Result is { Canceled: false, Data: string name })
         {
-            Snackbar.Add(L["Accounts.Renamed", name], Severity.Success);
+            Snackbar.Add(L["Accounts.Saved", name], Severity.Success);
+        }
+
+        // Also after Cancel: a save may have written the name and then failed at the purpose.
+        if (model.SentAnything)
+        {
             await LoadAsync();
         }
     }

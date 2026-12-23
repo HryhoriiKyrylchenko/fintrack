@@ -308,13 +308,13 @@
     <value>Another account already has this name. Choose a different name.</value>
   </data>
   <data name="Error.account.archived" xml:space="preserve">
-    <value>This account is archived and cannot be changed.</value>
+    <value>This account is archived, so it cannot be changed or be a home account. Unarchive it first, or leave it out.</value>
   </data>
   <data name="Error.account.not_empty" xml:space="preserve">
     <value>Only an account whose latest balance is zero can be archived. Record a balance of zero first.</value>
   </data>
   <data name="Error.account.currency_mismatch" xml:space="preserve">
-    <value>The balance must be in the account's currency.</value>
+    <value>The currencies differ. A balance must be in its account's currency, and a home account in its bucket's currency.</value>
   </data>
   <data name="Error.reconciliation.balance_missing" xml:space="preserve">
     <value>An account has no balance recorded on or before this day.</value>
@@ -2191,14 +2191,14 @@
   <data name="Accounts.CreateTitle" xml:space="preserve">
     <value>New account</value>
   </data>
-  <data name="Accounts.RenameTitle" xml:space="preserve">
-    <value>Rename {0}</value>
+  <data name="Accounts.EditTitle" xml:space="preserve">
+    <value>Edit {0}</value>
   </data>
-  <data name="Accounts.Rename" xml:space="preserve">
-    <value>Rename</value>
+  <data name="Accounts.Edit" xml:space="preserve">
+    <value>Edit</value>
   </data>
-  <data name="Accounts.RenameNamed" xml:space="preserve">
-    <value>Rename {0}</value>
+  <data name="Accounts.EditNamed" xml:space="preserve">
+    <value>Edit {0}</value>
   </data>
   <data name="Accounts.Archive" xml:space="preserve">
     <value>Archive</value>
@@ -2232,9 +2232,6 @@
   </data>
   <data name="Accounts.Created" xml:space="preserve">
     <value>Account {0} created</value>
-  </data>
-  <data name="Accounts.Renamed" xml:space="preserve">
-    <value>Account renamed to {0}</value>
   </data>
   <data name="Accounts.ArchivedDone" xml:space="preserve">
     <value>{0} archived</value>
@@ -2416,14 +2413,17 @@
   <data name="Reconcile.AdjustmentSaved" xml:space="preserve">
     <value>Adjustment saved</value>
   </data>
+  <data name="Reconcile.Adjust.Part" xml:space="preserve">
+    <value>Difference of</value>
+  </data>
   <data name="Reconcile.Adjust.Fixed" xml:space="preserve">
     <value>The amount, direction and date come from the reconciliation and cannot be changed here. Use Add entry for any other adjustment.</value>
   </data>
   <data name="Reconcile.Adjust.Gone.Title" xml:space="preserve">
-    <value>Nothing to settle</value>
+    <value>Nothing to settle here</value>
   </data>
   <data name="Reconcile.Adjust.Gone.Text" xml:space="preserve">
-    <value>There is no adjustment to propose for {0} on {1} any more. Open the reconciliation to see where it stands.</value>
+    <value>The {0} difference of {1} that you opened has no adjustment to propose any more. Open the reconciliation to see where it stands.</value>
   </data>
   <data name="Reconcile.Adjust.Back" xml:space="preserve">
     <value>Back to the reconciliation</value>
@@ -2886,5 +2886,101 @@
   </data>
   <data name="Accounts.History.ReversedDone" xml:space="preserve">
     <value>Balance reversed.</value>
+  </data>
+  <data name="Accounts.PurposeLabel" xml:space="preserve">
+    <value>Purpose</value>
+  </data>
+  <data name="Accounts.Purpose.Savings" xml:space="preserve">
+    <value>Savings</value>
+  </data>
+  <data name="Accounts.Purpose.Spending" xml:space="preserve">
+    <value>Spending</value>
+  </data>
+  <data name="Accounts.Purpose.Help" xml:space="preserve">
+    <value>Savings holds the money of your buckets. Spending is for day-to-day money.</value>
+  </data>
+  <data name="Accounts.PurposeNotSaved" xml:space="preserve">
+    <value>The name was saved as {0}, but the change of purpose could not be confirmed.</value>
+  </data>
+  <data name="Accounts.Saved" xml:space="preserve">
+    <value>{0} saved</value>
+  </data>
+  <data name="Buckets.HomeAccounts" xml:space="preserve">
+    <value>Home accounts</value>
+  </data>
+  <data name="Buckets.HomeAccountsNamed" xml:space="preserve">
+    <value>Home accounts of {0}</value>
+  </data>
+  <data name="Buckets.HomeAccountsTitle" xml:space="preserve">
+    <value>Home accounts of {0}</value>
+  </data>
+  <data name="Buckets.HomeAccountsDone" xml:space="preserve">
+    <value>Home accounts of {0} saved</value>
+  </data>
+  <data name="Buckets.HomeAccounts.Intro" xml:space="preserve">
+    <value>Choose the accounts where this bucket's money is. Choose none to clear them.</value>
+  </data>
+  <data name="Buckets.HomeAccounts.Group" xml:space="preserve">
+    <value>Home accounts</value>
+  </data>
+  <data name="Buckets.HomeAccounts.NoAccounts" xml:space="preserve">
+    <value>There is no active account in {0}. Add one on the Accounts tab.</value>
+  </data>
+  <data name="Buckets.HomeAccounts.Full" xml:space="preserve">
+    <value>A bucket can have at most {0} home accounts.</value>
+  </data>
+  <data name="Buckets.HomeAccounts.ArchivedRemoved" xml:space="preserve">
+    <value>These home accounts are archived. Saving removes them from the bucket.</value>
+  </data>
+  <data name="Buckets.HomeAccounts.ArchivedItem" xml:space="preserve">
+    <value>{0} (archived)</value>
+  </data>
+  <data name="Buckets.HomeAccounts.Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Reconcile.HomeAccountsCaption" xml:space="preserve">
+    <value>Past days use today's home accounts</value>
+  </data>
+  <data name="Reconcile.Unbudgeted" xml:space="preserve">
+    <value>Unbudgeted</value>
+  </data>
+  <data name="Reconcile.Unbudgeted.Partial" xml:space="preserve">
+    <value>Counts only the balances recorded, so it may not be complete.</value>
+  </data>
+  <data name="Reconcile.Note.Unlinked" xml:space="preserve">
+    <value>{0} is a spending account that is no bucket's home account, so everything on it is unbudgeted money.</value>
+  </data>
+  <data name="Reconcile.Note.NoHomeAccounts" xml:space="preserve">
+    <value>Some buckets with money in {0} have no account to compare with on this day. Check their home accounts on the Buckets page.</value>
+  </data>
+  <data name="Reconcile.Part.Name" xml:space="preserve">
+    <value>{0} / {1}</value>
+  </data>
+  <data name="Reconcile.Part.NoBucket" xml:space="preserve">
+    <value>no bucket</value>
+  </data>
+  <data name="Reconcile.Part.NoAccount" xml:space="preserve">
+    <value>no account</value>
+  </data>
+  <data name="Reconcile.Part.UnknownBucket" xml:space="preserve">
+    <value>Unknown bucket</value>
+  </data>
+  <data name="Reconcile.Rest.Title" xml:space="preserve">
+    <value>Not linked</value>
+  </data>
+  <data name="Reconcile.RecordBalancesNamed" xml:space="preserve">
+    <value>Record balances ({0})</value>
+  </data>
+  <data name="Reconcile.ChooseBucket.Increase" xml:space="preserve">
+    <value>Choose the bucket that takes the money.</value>
+  </data>
+  <data name="Reconcile.Adjust.NoBucket.Linked" xml:space="preserve">
+    <value>Every {0} bucket already has a home account, so no bucket can take this difference. Add the account that holds it to the home accounts of a bucket, then open the reconciliation again.</value>
+  </data>
+  <data name="Reconcile.Adjust.NoBucket.Archived" xml:space="preserve">
+    <value>The buckets this difference belongs to are archived, and an archived bucket takes no entries. Unarchive one on the Buckets page, then resolve again.</value>
+  </data>
+  <data name="Reconcile.Adjust.NoBucket.ArchivedDecrease" xml:space="preserve">
+    <value>The buckets this difference belongs to are archived and empty now, so money cannot be taken from them on an earlier day. Check the balances recorded for that day, or reconcile a later day.</value>
   </data>
 </root>

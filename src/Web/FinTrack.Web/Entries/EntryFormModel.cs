@@ -251,7 +251,7 @@ public sealed class EntryFormModel
         {
             if (Reconciliation is { } reconciliation)
             {
-                return [.. TransferTargets.Where(target => target.Currency == reconciliation.Currency && target.Kind == BucketKind.Savings)];
+                return [.. TransferTargets.Where(target => reconciliation.Offers(target.Key))];
             }
 
             return Kind == EntryKind.Spend ? [.. TransferTargets.Where(target => target.Kind != BucketKind.Investment)] : TransferTargets;
@@ -343,7 +343,7 @@ public sealed class EntryFormModel
     /// <summary>
     /// The adjustment the Api proposed to settle a reconciliation (plan 2 step 5), or <c>null</c> for the ordinary form. While it is set the
     /// kind is an adjustment, and its amount, direction and date are the proposal's whatever is assigned to them; the buckets offered are
-    /// the savings buckets of its currency and its <c>Unallocated</c>.
+    /// those of the part it settles (<see cref="ReconcileAdjustment.Offers"/>).
     /// </summary>
     public ReconcileAdjustment? Reconciliation { get; private set; }
 
@@ -453,15 +453,15 @@ public sealed class EntryFormModel
     }
 
     /// <summary>
-    /// Starts the form as the adjustment that settles a reconciliation: <c>Unallocated</c> of the proposal's currency is chosen when the Api
-    /// named it, none otherwise (the owner must choose a bucket that can bear it), and the note starts as <paramref name="note"/>.
+    /// Starts the form as the adjustment that settles a reconciliation: the bucket the Api named (<c>Unallocated</c> or a group's only
+    /// bucket) is chosen, none otherwise (the owner must choose), and the note starts as <paramref name="note"/>.
     /// </summary>
     public void ApplyReconciliation(ReconcileAdjustment adjustment, string note)
     {
         ArgumentNullException.ThrowIfNull(adjustment);
 
         Reconciliation = adjustment;
-        TargetKey = adjustment.Unallocated is { } currency ? EntryTarget.UnallocatedOf(currency).Key : null;
+        TargetKey = adjustment.PreselectedKey;
         Note = note;
     }
 

@@ -28,10 +28,14 @@ public class ReconcileAdjustmentTests
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
 
     private static ReconciliationDto Row(ProposedAdjustmentDto? proposal, Currency? currency = null) =>
-        new(currency ?? Currency.Pln, Pln(900m), [], proposal is null ? null : Pln(100m), null, false, proposal) { Unbudgeted = Money.Zero(currency ?? Currency.Pln) };
+        new(currency ?? Currency.Pln, Pln(900m), [], proposal is null ? null : Pln(100m), null, false, proposal)
+        {
+            Unbudgeted = Money.Zero(currency ?? Currency.Pln),
+            Rest = new([Cushion.Id, Car.Id, Old.Id, UnallocatedPln.Id], [], Pln(900m), proposal is null ? null : Pln(100m), null),
+        };
 
     private static ReconcileAdjustment Proposal(decimal amount = 120.50m, AdjustmentDirection direction = AdjustmentDirection.Increase, Currency? unallocated = null) =>
-        ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Pln), [Row(new ProposedAdjustmentDto(unallocated, Pln(amount), direction))])!;
+        ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Pln), [Row(new ProposedAdjustmentDto(unallocated, Pln(amount), direction))], Buckets)!;
 
     private static EntryFormModel Form(ReconcileAdjustment adjustment, CultureInfo? culture = null)
     {
@@ -43,11 +47,11 @@ public class ReconcileAdjustmentTests
     [Fact]
     public void TheAddress_IsReadOnlyForAnAdjustmentWithAValidDayAndCurrency()
     {
-        var request = ReconcileRequest.FromQuery("adjust", "2026-11-20", "PLN", Today)!;
+        var request = ReconcileRequest.FromQuery("adjust", "2026-11-20", "PLN", Today, null)!;
 
         request.AsOf.ShouldBe(Day);
         request.Currency.ShouldBe(Currency.Pln);
-        ReconcileRequest.FromQuery("Adjust", "2026-11-29", "EUR", Today).ShouldNotBeNull();
+        ReconcileRequest.FromQuery("Adjust", "2026-11-29", "EUR", Today, null).ShouldNotBeNull();
     }
 
     [Theory]
@@ -60,7 +64,7 @@ public class ReconcileAdjustmentTests
     [InlineData("adjust", "2026-11-20", "XXX")]
     [InlineData("adjust", "2026-11-20", "")]
     public void AnAddressThatIsNotAReconciliation_GivesTheOrdinaryForm(string? kind, string? reconcile, string? currency) =>
-        ReconcileRequest.FromQuery(kind, reconcile, currency, Today).ShouldBeNull();
+        ReconcileRequest.FromQuery(kind, reconcile, currency, Today, null).ShouldBeNull();
 
     [Fact]
     public void TheProposal_IsTheApisRowOfTheCurrency()
@@ -68,11 +72,11 @@ public class ReconcileAdjustmentTests
         var eur = new ProposedAdjustmentDto(null, Money.From(7m, Currency.Eur), AdjustmentDirection.Decrease);
         var rows = new[] { Row(new ProposedAdjustmentDto(Currency.Pln, Pln(120.50m), AdjustmentDirection.Increase)), Row(eur, Currency.Eur) };
 
-        var pln = ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Pln), rows)!;
-        var euros = ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Eur), rows)!;
+        var pln = ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Pln), rows, Buckets)!;
+        var euros = ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Eur), rows, Buckets)!;
 
         (pln.Amount, pln.Direction, pln.Currency, pln.AsOf).ShouldBe((Pln(120.50m), AdjustmentDirection.Increase, Currency.Pln, Day));
-        (euros.Amount, euros.Direction, euros.Unallocated).ShouldBe((Money.From(7m, Currency.Eur), AdjustmentDirection.Decrease, null));
+        (euros.Amount, euros.Direction, euros.PreselectedKey).ShouldBe((Money.From(7m, Currency.Eur), AdjustmentDirection.Decrease, null));
     }
 
     [Fact]
@@ -80,9 +84,9 @@ public class ReconcileAdjustmentTests
     {
         var request = new ReconcileRequest(Day, Currency.Pln);
 
-        ReconcileAdjustment.From(request, [Row(null)]).ShouldBeNull();
-        ReconcileAdjustment.From(request, []).ShouldBeNull();
-        ReconcileAdjustment.From(request, [Row(new ProposedAdjustmentDto(null, Money.From(7m, Currency.Eur), AdjustmentDirection.Decrease), Currency.Eur)]).ShouldBeNull();
+        ReconcileAdjustment.From(request, [Row(null)], Buckets).ShouldBeNull();
+        ReconcileAdjustment.From(request, [], Buckets).ShouldBeNull();
+        ReconcileAdjustment.From(request, [Row(new ProposedAdjustmentDto(null, Money.From(7m, Currency.Eur), AdjustmentDirection.Decrease), Currency.Eur)], Buckets).ShouldBeNull();
         Proposal().BackHref.ShouldBe("reconcile?asOf=2026-11-20");
     }
 
@@ -146,7 +150,7 @@ public class ReconcileAdjustmentTests
         var form = Form(adjustment);
 
         form.TargetKey.ShouldBe("unallocated:PLN");
-        adjustment.ChooseBucketHint.ShouldBeFalse();
+        adjustment.HintKey.ShouldBeNull();
         var request = form.ToDraft()!.ToRequest();
         request.Path.ShouldBe("v1/journal/adjustments");
         var body = request.Body.ShouldBeOfType<AddAdjustmentRequest>();
@@ -165,7 +169,7 @@ public class ReconcileAdjustmentTests
         var form = Form(adjustment);
 
         form.TargetKey.ShouldBeNull();
-        adjustment.ChooseBucketHint.ShouldBeTrue();
+        adjustment.HintKey.ShouldBe("Reconcile.ChooseBucket");
         form.ToDraft().ShouldBeNull();
         form.Validate()[EntryField.Target].Code.ShouldBe("input.target_required");
 

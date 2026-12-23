@@ -241,7 +241,7 @@ public class ReconciliationPropertyTests
             var rows = Reconcile(asOf);
             foreach (var row in rows)
             {
-                CheckRow(row, seen);
+                CheckRow(row, asOf, seen);
             }
 
             // One preselected proposal at a time: each is written and the next one is read from the new answer.
@@ -252,7 +252,12 @@ public class ReconciliationPropertyTests
                 written.IsSuccess.ShouldBeTrue($"the proposal {next.Proposal} was refused: {string.Join(", ", written.Errors.Select(error => error.Message))}");
 
                 var after = Reconcile(asOf);
-                Json(after).ShouldBe(Json([.. rows.Select(row => row.Currency == next.Currency ? Settled(row, next) : row)]));
+
+                // An increase on a missing Unallocated creates it, in the rest.
+                var created = next.Group is null && next.Proposal.Unallocated is { } currency
+                    ? budget.Buckets.Single(bucket => bucket.Currency == currency && bucket.SystemRole == Domain.Buckets.BucketSystemRole.Unallocated).Id
+                    : (Guid?)null;
+                Json(after).ShouldBe(Json([.. rows.Select(row => row.Currency == next.Currency ? Settled(row, next, created) : row)]));
                 rows = after;
             }
 
@@ -265,8 +270,10 @@ public class ReconciliationPropertyTests
         }
 
         // What every row says, before anything is written.
-        private void CheckRow(ReconciliationDto row, HashSet<string> seen)
+        private void CheckRow(ReconciliationDto row, DateOnly asOf, HashSet<string> seen)
         {
+            CheckParts(row, asOf);
+
             (row.Difference is null).ShouldBe(row.Reason is not null);
             if (row.Reason is not null)
             {
@@ -429,6 +436,32 @@ public class ReconciliationPropertyTests
             proposal.Direction.ShouldBe(difference.Amount > 0m ? AdjustmentDirection.Increase : AdjustmentDirection.Decrease);
         }
 
+        // Every counted bucket is in exactly one of the groups and the rest, every counted account in exactly one of the groups, the rest and
+        // the unlinked spending accounts (which no part lists), and the row's difference is the sum of the parts'.
+        private void CheckParts(ReconciliationDto row, DateOnly asOf)
+        {
+            var snapshot = new BudgetStateLoader(budget, budget).LoadAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult().Value;
+            var state = snapshot.StateOn(asOf);
+            var counted = snapshot.Buckets.Where(bucket => bucket.Currency == row.Currency && bucket.Kind == Domain.Buckets.BucketKind.Savings
+                && (bucket.Status == Domain.Buckets.BucketStatus.Active || state.BalanceOf(bucket.BucketId).Available.Amount != 0m));
+            row.Groups.SelectMany(group => group.BucketIds).Concat(row.Rest.BucketIds).ShouldBe(counted.Select(bucket => bucket.Id), ignoreOrder: true);
+            row.Groups.Aggregate(row.Rest.BucketsAvailable, (sum, group) => sum + group.BucketsAvailable).ShouldBe(row.BucketsAvailable);
+
+            var held = row.Groups.SelectMany(group => group.Accounts).Concat(row.Rest.Accounts).ToList();
+            var ids = held.Select(account => account.AccountId).ToList();
+            ids.ShouldBeUnique();
+            ids.ShouldBeSubsetOf(row.Accounts.Select(account => account.AccountId).ToList());
+            row.Accounts.Where(account => !ids.Contains(account.AccountId))
+                .ShouldAllBe(account => account.Purpose == ReconciliationAccountPurpose.Spending);
+            row.Rest.Accounts.ShouldAllBe(account => account.Purpose == ReconciliationAccountPurpose.Savings);
+
+            (row.Rest.Difference is null).ShouldBe(row.Rest.Reason is not null);
+            if (row.Difference is { } total)
+            {
+                row.Groups.Aggregate(row.Rest.Difference.ShouldNotBeNull(), (sum, group) => sum + group.Difference.ShouldNotBeNull()).ShouldBe(total);
+            }
+        }
+
         // Every proposal of the answer; Group is the group's position in its row, null for the rest.
         private static IEnumerable<Part> Parts(IReadOnlyList<ReconciliationDto> rows)
         {
@@ -450,7 +483,7 @@ public class ReconciliationPropertyTests
         }
 
         // The row as it must read once the part's proposal is written: that part has no difference, everything else is as it was.
-        private static ReconciliationDto Settled(ReconciliationDto row, Part part)
+        private static ReconciliationDto Settled(ReconciliationDto row, Part part, Guid? restUnallocated)
         {
             var signed = part.Proposal.Direction == AdjustmentDirection.Increase ? part.Proposal.Amount : -part.Proposal.Amount;
             var settled = row with
@@ -460,7 +493,16 @@ public class ReconciliationPropertyTests
             };
 
             return part.Group is not { } index
-                ? settled with { ProposedAdjustment = null }
+                ? settled with
+                {
+                    ProposedAdjustment = null,
+                    Rest = row.Rest with
+                    {
+                        BucketIds = restUnallocated is { } id ? [.. row.Rest.BucketIds.Append(id).Distinct().Order()] : row.Rest.BucketIds,
+                        BucketsAvailable = row.Rest.BucketsAvailable + signed,
+                        Difference = Money.Zero(row.Currency),
+                    },
+                }
                 : settled with
                 {
                     Groups =

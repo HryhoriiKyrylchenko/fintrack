@@ -29,6 +29,9 @@ public sealed record BucketRow(BucketDto Bucket, BucketSummaryDto? Summary = nul
     /// <summary>Whether a limit can be set, changed or removed: the owner's own active bucket whose figures the overview gave (the dialog needs the limit in force).</summary>
     public bool CanSetLimit => !IsSystem && !IsArchived && Summary is not null;
 
+    /// <summary>Whether home accounts can be set: an active savings bucket, <c>Unallocated</c> included.</summary>
+    public bool CanSetHomeAccounts => !IsArchived && Bucket.Kind == BucketKind.Savings;
+
     /// <summary>The limit in force today, or <c>null</c> for none (or when it is not known).</summary>
     public Money? Limit => Summary?.Limit;
 

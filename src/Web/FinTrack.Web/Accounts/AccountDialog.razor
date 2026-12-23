@@ -1,4 +1,4 @@
-@* Creates or renames an account (DESIGN 8: one column, label above, message under the field, primary action at the bottom
+@* Creates or edits an account (DESIGN 8: one column, label above, message under the field, primary action at the bottom
    right). The name rules are in AccountFormModel; a refusal from the Api stays visible in the dialog (DESIGN 9).
    Closes with the account's name when the Api accepted it. *@
 @using FinTrack.Accounts.Contracts.V1
@@ -14,7 +14,7 @@
                           Immediate="true" Validation="@(new Func<string, string?>(ValidateName))" Counter="AccountFormModel.MaxNameLength"
                           Variant="Variant.Outlined" Disabled="busy" AutoFocus="true" />
 
-            @if (!Model.IsRename)
+            @if (!Model.IsEdit)
             {
                 <MudSelect T="Currency" Label="@L["Accounts.Currency"]" HelperText="@L["Accounts.Currency.Help"]" @bind-Value="Model.Currency"
                            ToStringFunc="CurrencyLabel" Variant="Variant.Outlined" Disabled="busy">
@@ -32,6 +32,19 @@
                 </MudSelect>
             }
 
+            <MudSelect T="AccountPurpose" Label="@L["Accounts.PurposeLabel"]" HelperText="@L["Accounts.Purpose.Help"]" @bind-Value="Model.Purpose"
+                       ToStringFunc="PurposeLabel" Variant="Variant.Outlined" Disabled="busy">
+                @foreach (var purpose in Enum.GetValues<AccountPurpose>())
+                {
+                    <MudSelectItem T="AccountPurpose" Value="purpose">@PurposeLabel(purpose)</MudSelectItem>
+                }
+            </MudSelect>
+
+            @if (Model.NameSavedWithoutPurpose)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L["Accounts.PurposeNotSaved", Model.SavedName!]</MudAlert>
+            }
+
             @if (error is not null)
             {
                 <ErrorAlert Error="error" />
@@ -41,7 +54,7 @@
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="busy">@L["Common.Cancel"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || !Model.CanSubmit)" OnClick="SubmitAsync">
-            @(Model.IsRename ? L["Accounts.Save"] : L["Accounts.Create"])
+            @(Model.IsEdit ? L["Accounts.Save"] : L["Accounts.Create"])
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -63,6 +76,8 @@
 
     private string KindLabel(AccountKind kind) => L["Accounts.Kind." + kind];
 
+    private string PurposeLabel(AccountPurpose purpose) => L["Accounts.Purpose." + purpose];
+
     private void Cancel() => Dialog.Cancel();
 
     private async Task SubmitAsync()
@@ -75,9 +90,7 @@
         // Set before the first await: a second click finds the button disabled, and it would send the same ID anyway.
         busy = true;
         error = null;
-        var result = Model.IsRename
-            ? await Accounts.RenameAsync(Model.Id, Model.ToRenameRequest(), CancellationToken.None)
-            : await Accounts.CreateAsync(Model.ToCreateRequest(), CancellationToken.None);
+        var result = await Model.SaveAsync(Accounts, CancellationToken.None);
 
         if (result.IsSuccess)
         {
