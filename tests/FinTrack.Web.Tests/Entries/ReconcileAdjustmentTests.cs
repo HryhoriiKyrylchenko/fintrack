@@ -28,7 +28,7 @@ public class ReconcileAdjustmentTests
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
 
     private static ReconciliationDto Row(ProposedAdjustmentDto? proposal, Currency? currency = null) =>
-        new(currency ?? Currency.Pln, Pln(900m), [], proposal is null ? null : Pln(100m), null, false, proposal);
+        new(currency ?? Currency.Pln, Pln(900m), [], proposal is null ? null : Pln(100m), null, false, proposal) { Unbudgeted = Money.Zero(currency ?? Currency.Pln) };
 
     private static ReconcileAdjustment Proposal(decimal amount = 120.50m, AdjustmentDirection direction = AdjustmentDirection.Increase, Currency? unallocated = null) =>
         ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Pln), [Row(new ProposedAdjustmentDto(unallocated, Pln(amount), direction))])!;

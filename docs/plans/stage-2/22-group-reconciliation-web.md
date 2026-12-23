@@ -12,6 +12,17 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
     - the rest as today;
     - a caption: "Past days use today's home accounts".
   - *Plain classes:* `HomeAccountsForm` and `ReconciliationView`'s groups.
+  - *From step 21 (the page as built in step 5 assumes one part per currency):*
+    - the row's `proposedAdjustment` is the rest's. It can be there while the row's difference is null or zero, so its *Resolve* belongs to the rest, not to the totals;
+    - accounts minus buckets is now the difference plus `unbudgeted`, so the totals add up only with the "Unbudgeted" line. With `balance_missing`, `unbudgeted` may be partial;
+    - a proposal names a group's only bucket in `bucketId`; `ReconcileAdjustment` reads only the row's proposal and `unallocated` today;
+    - when `Unallocated` is in a group, the rest's proposal names no bucket, also for an increase. Offer the buckets that are in no group. That list can be empty (every bucket linked, an unlinked savings account holding money): show a text instead, such as linking the account to a bucket;
+    - a group's `bucketIds` can hold archived buckets (a past day), which `AddAdjustment` refuses: leave them out of the choice, which may then be empty;
+    - with home accounts, `reconciliation.no_accounts` can stand beside accounts (row 21: Unallocated (EUR) 5,00 unlinked, Euro linked to Holiday), where "There is no account in EUR to compare with" is wrong. Word this case (some buckets with money have no account to compare with; set their home accounts) and keep today's text for a currency without accounts;
+    - an empty bucket without a home account no longer hides the total (step 21, point 5): check it in the end-to-end run;
+    - `ReconcileAdjustment.ChooseBucketHint` ("holds at least") shows whenever nothing is preselected; for an increase it is wrong;
+    - decide before the step: the DTO gives no sides, difference or reason for the rest, only its proposal. Either add an additive `rest` to the contract (recommended: the Web does not compute figures) or derive it in the view.
+  - *Docs:* the Reconcile section of `docs/GETTING-STARTED.md`.
   - *Error texts (from step 20's review):* `SetBucketHomeAccounts` returns `account.archived` and `account.currency_mismatch`, whose texts in `SharedResource.resx` were written for balances ("The balance must be in the account's currency.", "This account is archived and cannot be changed."). Reword both to fit both uses, keeping `ErrorTextTests` green.
   - DESIGN lines as step 15 wrote them; MudBlazor only, theme tokens only.
 - **Scenario variant (rows 19 to 21 run right after row 11):** rows 12 to 18 need stage 2b, so their figures do not apply yet (row 17's 1 000,00 arrives only in step 28). After row 11: Cushion available 10 780,00, Car 2 800,00, Holiday 500,00 EUR, Unallocated (EUR) 5,00; Main 12 580,00 and Cash 1 000,00 (row 8), Euro 505,00, Spare archived.

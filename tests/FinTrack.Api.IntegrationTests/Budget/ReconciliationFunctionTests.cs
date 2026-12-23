@@ -41,9 +41,36 @@ public sealed class ReconciliationFunctionTests(ApiFixture fixture)
 
         JsonSerializer.Serialize(rows, FinTrackJson.Options).ShouldBe(
             "[{\"currency\":\"PLN\",\"bucketsAvailable\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"accounts\":[{\"accountId\":\"" + bank
-            + "\",\"balance\":{\"amount\":\"130.00\",\"currency\":\"PLN\"},\"observedOn\":\"" + Day(-1) + "\"}],"
+            + "\",\"balance\":{\"amount\":\"130.00\",\"currency\":\"PLN\"},\"observedOn\":\"" + Day(-1) + "\",\"purpose\":\"Savings\"}],"
             + "\"difference\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"reason\":null,\"mixedDates\":false,"
-            + "\"proposedAdjustment\":{\"unallocated\":\"PLN\",\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Increase\"}}]");
+            + "\"proposedAdjustment\":{\"unallocated\":\"PLN\",\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Increase\",\"bucketId\":null},"
+            + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"groups\":[]}]");
+    }
+
+    [Fact]
+    public async Task AGroup_IsJson_WithItsBucketsAccountsAndProposal()
+    {
+        await SaveSettingsAsync(owner);
+        var holiday = Guid.CreateVersion7();
+        await CreateBucketAsync(owner, holiday);
+        await OpeningBalanceAsync(owner, "bucketId", holiday.ToString(), "100", -3);
+        var bank = await CreateAccountAsync(owner, "Main bank", "PLN");
+        var cash = await CreateAccountAsync(owner, "Wallet", "PLN", "Spending");
+        await RecordAsync(owner, bank, "70", Day(0));
+        await RecordAsync(owner, cash, "25", Day(0));
+        await SetHomeAccountsAsync(owner, holiday, bank);
+
+        var row = Rows(await ReconcileAsync(owner)).ShouldHaveSingleItem();
+
+        var home = "{\"accountId\":\"" + bank + "\",\"balance\":{\"amount\":\"70.00\",\"currency\":\"PLN\"},\"observedOn\":\"" + Day(0) + "\",\"purpose\":\"Savings\"}";
+        var spending = "{\"accountId\":\"" + cash + "\",\"balance\":{\"amount\":\"25.00\",\"currency\":\"PLN\"},\"observedOn\":\"" + Day(0) + "\",\"purpose\":\"Spending\"}";
+        JsonSerializer.Serialize(row, FinTrackJson.Options).ShouldBe(
+            "{\"currency\":\"PLN\",\"bucketsAvailable\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"accounts\":[" + home + "," + spending + "],"
+            + "\"difference\":{\"amount\":\"-30.00\",\"currency\":\"PLN\"},\"reason\":null,\"mixedDates\":false,\"proposedAdjustment\":null,"
+            + "\"unbudgeted\":{\"amount\":\"25.00\",\"currency\":\"PLN\"},\"groups\":[{\"bucketIds\":[\"" + holiday + "\"],\"accounts\":[" + home + "],"
+            + "\"bucketsAvailable\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"difference\":{\"amount\":\"-30.00\",\"currency\":\"PLN\"},"
+            + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"reason\":null,"
+            + "\"proposedAdjustment\":{\"unallocated\":null,\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Decrease\",\"bucketId\":\"" + holiday + "\"}}]}");
     }
 
     [Fact]
@@ -59,7 +86,7 @@ public sealed class ReconciliationFunctionTests(ApiFixture fixture)
         var row = Rows(await ReconcileAsync(owner)).ShouldHaveSingleItem();
 
         JsonSerializer.Serialize(row.ProposedAdjustment, FinTrackJson.Options).ShouldBe(
-            "{\"unallocated\":null,\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Decrease\"}");
+            "{\"unallocated\":null,\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Decrease\",\"bucketId\":null}");
     }
 
     [Fact]
@@ -76,7 +103,7 @@ public sealed class ReconciliationFunctionTests(ApiFixture fixture)
         before.Reason.ShouldBe("reconciliation.balance_missing");
         before.Difference.ShouldBeNull();
         before.ProposedAdjustment.ShouldBeNull();
-        JsonSerializer.Serialize(before.Accounts, FinTrackJson.Options).ShouldBe("[{\"accountId\":\"" + bank + "\",\"balance\":null,\"observedOn\":null}]");
+        JsonSerializer.Serialize(before.Accounts, FinTrackJson.Options).ShouldBe("[{\"accountId\":\"" + bank + "\",\"balance\":null,\"observedOn\":null,\"purpose\":\"Savings\"}]");
         after.Difference!.Amount.ShouldBe(0m);
         after.ProposedAdjustment.ShouldBeNull();
     }
@@ -152,11 +179,18 @@ public sealed class ReconciliationFunctionTests(ApiFixture fixture)
         (await ActivatorUtilities.CreateInstance<AddOpeningBalanceFunction>(scope.ServiceProvider).Run(JsonRequest(json), Cancellation)).ShouldBeOfType<NoContentResult>();
     }
 
-    private async Task<Guid> CreateAccountAsync(OwnerId who, string name, string currency)
+    private async Task SetHomeAccountsAsync(OwnerId who, Guid bucket, Guid account)
+    {
+        await using var scope = await ScopeAsync(who);
+        var request = JsonRequest($$"""{"accountIds":["{{account}}"]}""");
+        (await ActivatorUtilities.CreateInstance<SetBucketHomeAccountsFunction>(scope.ServiceProvider).Run(request, bucket.ToString(), Cancellation)).ShouldBeOfType<NoContentResult>();
+    }
+
+    private async Task<Guid> CreateAccountAsync(OwnerId who, string name, string currency, string purpose = "Savings")
     {
         var id = Guid.CreateVersion7();
         await using var scope = await ScopeAsync(who);
-        var request = JsonRequest($$"""{"id":"{{id}}","name":"{{name}}","currency":"{{currency}}","kind":"Bank"}""");
+        var request = JsonRequest($$"""{"id":"{{id}}","name":"{{name}}","currency":"{{currency}}","kind":"Bank","purpose":"{{purpose}}"}""");
         (await ActivatorUtilities.CreateInstance<CreateAccountFunction>(scope.ServiceProvider).Run(request, Cancellation)).ShouldBeOfType<NoContentResult>();
         return id;
     }
