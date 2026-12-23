@@ -115,6 +115,12 @@
                                             <MudIconButton Icon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Buckets.UnarchiveNamed", name]" OnClick="() => UnarchiveAsync(row)" />
                                         </MudTooltip>
                                     }
+                                    @if (row.CanSetHomeAccounts)
+                                    {
+                                        <MudTooltip Text="@L["Buckets.HomeAccounts"]">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.AccountBalance" aria-label="@L["Buckets.HomeAccountsNamed", name]" OnClick="() => SetHomeAccountsAsync(row)" />
+                                        </MudTooltip>
+                                    }
                                 </td>
                             </tr>
                         }
@@ -143,19 +149,31 @@
                                     <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-1">@L["Buckets.SystemHint"]</MudText>
                                 }
                             </MudCardContent>
-                            @if (row.CanRename || row.CanArchive)
+                            @if (row.CanRename || row.CanArchive || row.CanSetHomeAccounts)
                             {
-                                <MudCardActions>
-                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)">
-                                        @L["Buckets.Rename"]
-                                    </MudButton>
-                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)">
-                                        @L["Buckets.Archive"]
-                                    </MudButton>
+                                <MudCardActions Class="flex-wrap">
+                                    @if (row.CanRename)
+                                    {
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)">
+                                            @L["Buckets.Rename"]
+                                        </MudButton>
+                                    }
+                                    @if (row.CanArchive)
+                                    {
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)">
+                                            @L["Buckets.Archive"]
+                                        </MudButton>
+                                    }
                                     @if (row.CanSetLimit)
                                     {
                                         <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Flag" aria-label="@L["Buckets.SetLimitNamed", name]" OnClick="() => SetLimitAsync(row)">
                                             @L["Buckets.SetLimit"]
+                                        </MudButton>
+                                    }
+                                    @if (row.CanSetHomeAccounts)
+                                    {
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.AccountBalance" aria-label="@L["Buckets.HomeAccountsNamed", name]" OnClick="() => SetHomeAccountsAsync(row)">
+                                            @L["Buckets.HomeAccounts"]
                                         </MudButton>
                                     }
                                 </MudCardActions>
@@ -215,6 +233,8 @@
         rows = null;
         loadError = null;
         limitsError = null;
+        // After a dialog the handler does not render again before it ends: without this the old rows stay usable while the new ones load.
+        StateHasChanged();
         var bucketsTask = Buckets.ListAsync(showArchived, CancellationToken.None);
         var overviewTask = Overview.GetAsync(CancellationToken.None);
         await Task.WhenAll(bucketsTask, overviewTask);
@@ -240,6 +260,28 @@
         if (await reference.Result is { Canceled: false })
         {
             Snackbar.Add(L["Buckets.LimitDone", row.DisplayName(L)], Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task SetHomeAccountsAsync(BucketRow row)
+    {
+        var name = row.DisplayName(L);
+        HomeAccountsForm? form = null;
+        var parameters = new DialogParameters<HomeAccountsDialog>
+        {
+            { dialog => dialog.Bucket, row.Bucket },
+            { dialog => dialog.FormLoaded, loaded => form = loaded },
+        };
+        var reference = await Dialogs.ShowAsync<HomeAccountsDialog>(L["Buckets.HomeAccountsTitle", name], parameters, Options);
+        if (await reference.Result is { Canceled: false })
+        {
+            Snackbar.Add(L["Buckets.HomeAccountsDone", name], Severity.Success);
+        }
+
+        // Also after Cancel: a save whose answer was lost may have been written.
+        if (form is { SentAnything: true })
+        {
             await LoadAsync();
         }
     }

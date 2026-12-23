@@ -1,0 +1,133 @@
+@* Sets the home accounts of a bucket (plan 2 C24): a tick box per active account in the bucket's currency. It moves no money, so
+   there is no summary step (as for a rename). The selection rules are HomeAccountsForm's; a refusal from the Api stays visible in the
+   dialog (DESIGN 9). Closes with true when the Api accepted the write. *@
+@using FinTrack.Accounts.Contracts.V1
+@using FinTrack.Budget.Contracts.V1.Buckets
+@inject AccountsClient Accounts
+@inject BucketsClient Buckets
+@inject IStringLocalizer<SharedResource> L
+
+<MudDialog>
+    <DialogContent>
+        @if (loadError is not null)
+        {
+            <ErrorAlert Error="loadError" Class="mb-4" />
+            <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+        }
+        else if (form is null)
+        {
+            <TableSkeleton Rows="3" />
+        }
+        else
+        {
+            <MudStack Spacing="4">
+                <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Buckets.HomeAccounts.Intro"]</MudText>
+
+                @if (form.Choices.Count == 0)
+                {
+                    <MudText Typo="Typo.body1" HtmlTag="p">@L["Buckets.HomeAccounts.NoAccounts", form.Bucket.Currency.Code]</MudText>
+                }
+                else
+                {
+                    <MudStack Spacing="1" role="group" aria-label="@L["Buckets.HomeAccounts.Group"]">
+                        @foreach (var account in form.Choices)
+                        {
+                            <MudCheckBox T="bool" Value="form.IsSelected(account.Id)" ValueChanged="value => Select(account.Id, value)"
+                                         Color="Color.Primary" Label="@account.Name" Disabled="@(busy || !form.CanSelect(account.Id))" />
+                        }
+                    </MudStack>
+                    @if (form.IsFull)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Buckets.HomeAccounts.Full", HomeAccountsForm.MaxAccounts]</MudText>
+                    }
+                }
+
+                @if (form.ArchivedHomes.Count > 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">
+                        <MudText Typo="Typo.body2" HtmlTag="p">@L["Buckets.HomeAccounts.ArchivedRemoved"]</MudText>
+                        <ul>
+                            @foreach (var account in form.ArchivedHomes)
+                            {
+                                <li>@L["Buckets.HomeAccounts.ArchivedItem", account.Name]</li>
+                            }
+                        </ul>
+                    </MudAlert>
+                }
+
+                @if (error is not null)
+                {
+                    <ErrorAlert Error="error" />
+                }
+            </MudStack>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="busy">@L["Common.Cancel"]</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || form is not { CanSubmit: true })" OnClick="SubmitAsync">
+            @L["Buckets.HomeAccounts.Save"]
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private HomeAccountsForm? form;
+    private bool busy;
+    private ErrorInfo? loadError;
+    private ErrorInfo? error;
+
+    [CascadingParameter]
+    private IMudDialogInstance Dialog { get; set; } = default!;
+
+    /// <summary>The bucket, with its home accounts as the list gave them.</summary>
+    [Parameter, EditorRequired]
+    public BucketDto Bucket { get; set; } = default!;
+
+    /// <summary>Gives the caller the form, which tells after Cancel too whether a save was sent.</summary>
+    [Parameter]
+    public Action<HomeAccountsForm>? FormLoaded { get; set; }
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loadError = null;
+        var result = await Accounts.ListAsync(includeArchived: true, CancellationToken.None);
+        if (result.Value is not { } accounts)
+        {
+            loadError = ErrorInfo.From(result);
+            return;
+        }
+
+        form = new HomeAccountsForm(Bucket, accounts);
+        FormLoaded?.Invoke(form);
+    }
+
+    private void Select(Guid accountId, bool value)
+    {
+        form!.Select(accountId, value);
+        error = null;
+    }
+
+    private void Cancel() => Dialog.Cancel();
+
+    private async Task SubmitAsync()
+    {
+        if (busy || form is not { CanSubmit: true })
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        var result = await form.SendAsync(Buckets, CancellationToken.None);
+        if (result.IsSuccess)
+        {
+            Dialog.Close(DialogResult.Ok(true));
+            return;
+        }
+
+        error = ErrorInfo.From(result);
+        busy = false;
+    }
+}

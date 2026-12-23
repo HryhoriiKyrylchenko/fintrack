@@ -117,8 +117,18 @@ h1:focus {
     gap: 8px;
 }
 
+/* A reconciliation part's own actions (plan 2 step 22), inside its card. */
+.fintrack-part-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+
 @media (max-width: 599.98px) {
-    .fintrack-review-actions {
+    .fintrack-review-actions,
+    .fintrack-part-actions {
         flex-direction: column-reverse;
         align-items: stretch;
     }

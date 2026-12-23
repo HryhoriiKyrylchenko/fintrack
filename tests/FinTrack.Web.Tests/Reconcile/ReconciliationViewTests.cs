@@ -1,4 +1,5 @@
 using FinTrack.Accounts.Contracts.V1;
+using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Shared.Kernel.Monetary;
@@ -32,9 +33,13 @@ public class ReconciliationViewTests
         bool mixedDates = false,
         ProposedAdjustmentDto? proposal = null,
         ReconciliationAccountDto[]? accounts = null) =>
-        new(Currency.Pln, Pln(buckets), accounts ?? [], difference is { } value ? Pln(value) : null, reason, mixedDates, proposal) { Unbudgeted = Pln(0m) };
+        new(Currency.Pln, Pln(buckets), accounts ?? [], difference is { } value ? Pln(value) : null, reason, mixedDates, proposal)
+        {
+            Unbudgeted = Pln(0m),
+            Rest = new([], accounts ?? [], Pln(buckets), difference is { } rest ? Pln(rest) : null, reason),
+        };
 
-    private static ReconciliationRow Row(ReconciliationDto dto) => new(dto, Accounts.ToDictionary(account => account.Id), Today);
+    private static ReconciliationRow Row(ReconciliationDto dto) => new(dto, Accounts.ToDictionary(account => account.Id), new Dictionary<Guid, BucketDto>(), Today);
 
     [Fact]
     public void ARowWithNoAccountAndNothingInItsBuckets_IsNotShown_AndAnyOtherRowIs()
@@ -48,7 +53,7 @@ public class ReconciliationViewTests
         Row(withMoney).IsVisible.ShouldBeTrue();
         Row(missingWithNoMoney).IsVisible.ShouldBeTrue();
         Row(settledAtZero).IsVisible.ShouldBeTrue();
-        ReconciliationView.Rows([hidden, withMoney, settledAtZero], Accounts, Today).Count.ShouldBe(2);
+        ReconciliationView.Rows([hidden, withMoney, settledAtZero], Accounts, [], Today).Count.ShouldBe(2);
     }
 
     [Fact]
@@ -56,16 +61,20 @@ public class ReconciliationViewTests
     {
         var hidden = Dto(buckets: 0m, difference: null, reason: "reconciliation.no_accounts");
 
-        ReconciliationView.Rows([hidden, hidden], Accounts, Today).ShouldBeEmpty();
-        ReconciliationView.Rows([], Accounts, Today).ShouldBeEmpty();
+        ReconciliationView.Rows([hidden, hidden], Accounts, [], Today).ShouldBeEmpty();
+        ReconciliationView.Rows([], Accounts, [], Today).ShouldBeEmpty();
     }
 
     [Fact]
     public void TheRowsKeepTheApisOrder()
     {
-        var eur = new ReconciliationDto(Currency.Eur, Money.From(5m, Currency.Eur), [], null, "reconciliation.no_accounts", false, null) { Unbudgeted = Money.Zero(Currency.Eur) };
+        var eur = new ReconciliationDto(Currency.Eur, Money.From(5m, Currency.Eur), [], null, "reconciliation.no_accounts", false, null)
+        {
+            Unbudgeted = Money.Zero(Currency.Eur),
+            Rest = new([], [], Money.From(5m, Currency.Eur), null, "reconciliation.no_accounts"),
+        };
 
-        ReconciliationView.Rows([eur, Dto()], Accounts, Today).Select(row => row.Currency.Code).ShouldBe(["EUR", "PLN"]);
+        ReconciliationView.Rows([eur, Dto()], Accounts, [], Today).Select(row => row.Currency.Code).ShouldBe(["EUR", "PLN"]);
     }
 
     [Theory]
@@ -212,12 +221,16 @@ public class ReconciliationViewTests
         "Reconcile.PageTitle", "Reconcile.Title", "Reconcile.Description", "Reconcile.Day", "Reconcile.Day.Help", "Reconcile.InvestmentCaption", "Reconcile.InBuckets",
         "Reconcile.InAccounts", "Reconcile.Difference", "Reconcile.Difference.Unavailable", "Reconcile.NoBalance", "Reconcile.OnDate", "Reconcile.RecordBalances",
         "Reconcile.Resolve", "Reconcile.ResolveNamed", "Reconcile.Empty.Title", "Reconcile.Empty.Text", "Reconcile.Empty.Action", "Reconcile.AdjustNote",
-        "Reconcile.AdjustmentSaved", "Reconcile.Adjust.Title", "Reconcile.Adjust.Description", "Reconcile.Adjust.Fixed", "Reconcile.Adjust.Gone.Title",
-        "Reconcile.Adjust.Gone.Text", "Reconcile.Adjust.Back", "Reconcile.ChooseBucket", "Overview.Reconcile", "Buckets.Tab", "Accounts.Tab", "Accounts.Description",
+        "Reconcile.AdjustmentSaved", "Reconcile.Adjust.Title", "Reconcile.Adjust.Description", "Reconcile.Adjust.Fixed", "Reconcile.Adjust.Part", "Reconcile.Adjust.Gone.Title",
+        "Reconcile.Adjust.Gone.Text", "Reconcile.Adjust.Back", "Reconcile.ChooseBucket", "Reconcile.ChooseBucket.Increase",
+        "Reconcile.HomeAccountsCaption", "Reconcile.Unbudgeted", "Reconcile.Unbudgeted.Partial", "Reconcile.Note.Unlinked", "Reconcile.Note.NoHomeAccounts",
+        "Reconcile.Part.Name", "Reconcile.Part.NoBucket", "Reconcile.Part.NoAccount", "Reconcile.Part.UnknownBucket", "Reconcile.Rest.Title",
+        "Reconcile.RecordBalancesNamed", "Reconcile.Adjust.NoBucket.Linked", "Reconcile.Adjust.NoBucket.Archived", "Reconcile.Adjust.NoBucket.ArchivedDecrease",
+        "Overview.Reconcile", "Buckets.Tab", "Accounts.Tab", "Accounts.Description",
         "Accounts.New", "Accounts.RecordBalances", "Accounts.Reconcile", "Accounts.ShowArchived", "Accounts.Empty.Title", "Accounts.Empty.Text", "Accounts.Empty.Action",
         "Accounts.Column.Name", "Accounts.Column.Currency", "Accounts.Column.Kind", "Accounts.Column.Balance", "Accounts.Column.Actions", "Accounts.Kind.Bank",
         "Accounts.Kind.Cash", "Accounts.Kind.Other", "Accounts.Name.Required", "Accounts.Name.TooLong", "Accounts.Name.Spaces", "Accounts.Name.ControlCharacters",
-        "Accounts.ArchiveText", "Accounts.UnarchiveText", "Accounts.ArchiveTitle", "Accounts.UnarchiveTitle", "Accounts.Created", "Accounts.Renamed",
+        "Accounts.ArchiveText", "Accounts.UnarchiveText", "Accounts.ArchiveTitle", "Accounts.UnarchiveTitle", "Accounts.Created", "Accounts.Saved",
         "Accounts.ArchivedDone", "Accounts.UnarchivedDone", "Accounts.CardLine", "Accounts.ArchivedLabel", "Balances.PageTitle", "Balances.Description",
         "Balances.Date", "Balances.Date.Help", "Balances.LineLabel", "Balances.LastHint", "Balances.NoneYet", "Accounts.ArchiveText.NoBalance", "Accounts.UnarchiveText.NoBalance", "Balances.Note", "Balances.Note.Help", "Balances.Review", "Balances.Back",
         "Balances.Confirm", "Balances.SummaryTitle", "Balances.Summary.Day", "Balances.Summary.Balances", "Balances.Summary.Line", "Balances.Summary.Note",

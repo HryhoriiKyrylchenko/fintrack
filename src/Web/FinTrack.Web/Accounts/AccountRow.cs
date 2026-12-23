@@ -17,8 +17,8 @@ public sealed record AccountRow(AccountDto Account)
     /// <summary>Whether the account is archived.</summary>
     public bool IsArchived => Account.Status == AccountStatus.Archived;
 
-    /// <summary>Whether the account can be renamed: not archived.</summary>
-    public bool CanRename => !IsArchived;
+    /// <summary>Whether the account can be edited (name, purpose): not archived.</summary>
+    public bool CanEdit => !IsArchived;
 
     /// <summary>Whether archiving can be offered; the server still decides (<c>account.not_empty</c>).</summary>
     public bool CanArchive => !IsArchived;
@@ -37,6 +37,9 @@ public sealed record AccountRow(AccountDto Account)
 
     /// <summary>The resource key of the account's kind.</summary>
     public string KindKey => "Accounts.Kind." + Account.Kind;
+
+    /// <summary>The resource key of the account's purpose.</summary>
+    public string PurposeKey => "Accounts.Purpose." + Account.Purpose;
 
     /// <summary>The rows for <paramref name="accounts"/>, in their order.</summary>
     public static IReadOnlyList<AccountRow> From(IReadOnlyList<AccountDto> accounts)

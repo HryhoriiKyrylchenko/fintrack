@@ -50,7 +50,7 @@ public class AccountFormModelTests
         request.Name.ShouldBe("Savings at the bank");
         request.Currency.ShouldBe(Currency.Usd);
         request.Kind.ShouldBe(AccountKind.Other);
-        form.IsRename.ShouldBeFalse();
+        form.IsEdit.ShouldBeFalse();
         AccountFormModel.ForCreate(Currency.Eur).Kind.ShouldBe(AccountKind.Bank);
         AccountFormModel.ForCreate(Currency.Eur).Currency.ShouldBe(Currency.Eur);
     }
@@ -69,9 +69,9 @@ public class AccountFormModelTests
     public void ARename_StartsOnTheCurrentName_AndCanBeSentOnlyWhenItChanges()
     {
         var account = Account("Main");
-        var form = AccountFormModel.ForRename(account);
+        var form = AccountFormModel.ForEdit(account);
 
-        form.IsRename.ShouldBeTrue();
+        form.IsEdit.ShouldBeTrue();
         form.Id.ShouldBe(account.Id);
         form.CanSubmit.ShouldBeFalse();
 

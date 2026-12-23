@@ -368,6 +368,7 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
     - `bucketsAvailable` and `accounts` cover everything counted;
     - `difference` is the sum of the parts' differences. It is null, with that part's reason, when any part has none: a missing balance, or `reconciliation.no_accounts` when the rest holds buckets but no account (refined in step 21: not when all of them are empty and the currency has an account; the rest's difference is then zero). This is all or nothing, as in C4;
     - new: `unbudgeted` (zero when there is none) and `groups`. Each group has `bucketIds`, `accountIds` (as built in step 21: `accounts`, the rows with their balances), both sides, `difference?`, `unbudgeted`, `reason?` and `proposedAdjustment?`;
+    - added in step 22: `rest` (always present) with the rest's `bucketIds`, `accounts`, `bucketsAvailable`, `difference?` and `reason?`; its proposal stays the row's `proposedAdjustment`;
     - `proposedAdjustment` is the proposal for the rest.
   - *Backward compatibility:* with no home accounts and no spending accounts, every existing field keeps its step-4 value. A property test checks this against the step-4 handler.
   - *A group's proposal* targets the group's `Unallocated` when that bucket is in the group, otherwise the group's only bucket, otherwise nothing (the owner picks one of the group's buckets).

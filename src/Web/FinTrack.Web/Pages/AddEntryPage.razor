@@ -23,14 +23,14 @@
 @* "Add entry" (plan 1a step 16; borrow, repay and adjust from plan 1b step 7): one form for every kind of entry, then a
    summary to confirm before anything is written (DESIGN 1.6). The rules live in EntryFormModel; a refusal from the Api
    is explained from its code in the summary (DESIGN 9). One ID per form, so a double click writes once. With
-   ?kind=adjust&reconcile=<day>&currency=<code> (plan 2 step 5, "Resolve with an adjustment") the form asks the Api for the
-   proposal again and fixes the amount, direction and date; only the bucket and the note change. *@
+   ?kind=adjust&reconcile=<day>&currency=<code>[&group=<bucket>] (plan 2 step 5 and C24, "Resolve with an adjustment") the form
+   asks the Api for the proposal again and fixes the amount, direction and date; only the bucket and the note change. *@
 
 <PageTitle>@(Settling ? L["Reconcile.Adjust.Title"] : L["Entries.PageTitle"])</PageTitle>
 
 <div class="fintrack-narrow">
     <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing ? L["Entries.SummaryTitle"] : Settling ? L["Reconcile.Adjust.Title"] : L["Entries.Title"])</MudText>
-    @if (!reviewing && reconcileGone is null)
+    @if (!reviewing && reconcileGone is null && model?.Reconciliation?.NoBucketKey is null)
     {
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
             @(model?.Reconciliation is { } settling ? L["Reconcile.Adjust.Description", settling.Currency.Code, settling.AsOf.ToString("d", CultureInfo.CurrentCulture)] : L["Entries.Description"])
@@ -56,6 +56,15 @@
     {
         <TableSkeleton Rows="6" />
     }
+    else if (model.Reconciliation is { NoBucketKey: { } noBucketKey } blocked)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4" role="status">
+            @L[noBucketKey, blocked.Currency.Code]
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@blocked.BackHref" StartIcon="@Icons.Material.Outlined.Balance">
+            @L["Reconcile.Adjust.Back"]
+        </MudButton>
+    }
     else if (!reviewing)
     {
         @if (plansUnavailable)
@@ -69,6 +78,11 @@
                     {
                         <MudText Typo="Typo.body2" Color="Color.Secondary">@L["Reconcile.Adjust.Fixed"]</MudText>
                         <dl class="fintrack-summary">
+                            @if (reconciliation.PartName(L) is { } partName)
+                            {
+                                <dt>@L["Reconcile.Adjust.Part"]</dt>
+                                <dd>@partName</dd>
+                            }
                             <dt>@L["Entries.Summary.Direction"]</dt>
                             <dd>@L["Entries.Direction." + reconciliation.Direction]</dd>
                             <dt>@L["Entries.Summary.Amount"]</dt>
@@ -77,7 +91,7 @@
                             <dd>@reconciliation.AsOf.ToString("d", CultureInfo.CurrentCulture)</dd>
                         </dl>
                         <TargetSelect Label="@L["Entries.Target"]" Targets="model.Targets" @bind-Key="model.TargetKey" Error="@FieldError(EntryField.Target)"
-                                      HelperText="@(reconciliation.ChooseBucketHint ? L["Reconcile.ChooseBucket", Money(reconciliation.Amount)].Value : null)" />
+                                      HelperText="@(reconciliation.HintKey is { } hintKey ? L[hintKey, Money(reconciliation.Amount)].Value : null)" />
                     }
                     else
                     {
@@ -418,6 +432,10 @@
     [SupplyParameterFromQuery(Name = "currency")]
     public string? CurrencyQuery { get; set; }
 
+    /// <summary>A bucket of the group whose difference to settle, from <c>?group=</c>; without it the form settles the rest.</summary>
+    [SupplyParameterFromQuery(Name = "group")]
+    public string? GroupQuery { get; set; }
+
     private DateTime? DateValue => model?.OccurredOn.ToDateTime(TimeOnly.MinValue);
 
     private IReadOnlyList<PlanRow> PlanRows => [.. model!.OfferedPlans.Select(PlanRowOf)];
@@ -465,7 +483,7 @@
 
         // "Resolve with an adjustment": the proposal is the Api's answer now, never what the address says.
         reconcileGone = null;
-        if (ReconcileRequest.FromQuery(KindQuery, ReconcileQuery, CurrencyQuery, today) is { } request)
+        if (ReconcileRequest.FromQuery(KindQuery, ReconcileQuery, CurrencyQuery, today, GroupQuery) is { } request)
         {
             var answer = await Reconciliation.GetAsync(request.AsOf, CancellationToken.None);
             if (answer.Value is not { } rows)
@@ -474,7 +492,7 @@
                 return;
             }
 
-            if (ReconcileAdjustment.From(request, rows) is not { } adjustment)
+            if (ReconcileAdjustment.From(request, rows, bucketList) is not { } adjustment)
             {
                 reconcileGone = request;
                 return;

@@ -38,13 +38,17 @@ public sealed class ReconciliationFunctionTests(ApiFixture fixture)
         await RecordAsync(owner, bank, "130", Day(-1));
 
         var rows = Rows(await ReconcileAsync(owner));
+        var unallocated = rows.ShouldHaveSingleItem().Rest.BucketIds.ShouldHaveSingleItem();
 
         JsonSerializer.Serialize(rows, FinTrackJson.Options).ShouldBe(
             "[{\"currency\":\"PLN\",\"bucketsAvailable\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"accounts\":[{\"accountId\":\"" + bank
             + "\",\"balance\":{\"amount\":\"130.00\",\"currency\":\"PLN\"},\"observedOn\":\"" + Day(-1) + "\",\"purpose\":\"Savings\"}],"
             + "\"difference\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"reason\":null,\"mixedDates\":false,"
             + "\"proposedAdjustment\":{\"unallocated\":\"PLN\",\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Increase\",\"bucketId\":null},"
-            + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"groups\":[]}]");
+            + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"groups\":[],"
+            + "\"rest\":{\"bucketIds\":[\"" + unallocated + "\"],\"accounts\":[{\"accountId\":\"" + bank
+            + "\",\"balance\":{\"amount\":\"130.00\",\"currency\":\"PLN\"},\"observedOn\":\"" + Day(-1) + "\",\"purpose\":\"Savings\"}],"
+            + "\"bucketsAvailable\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"difference\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"reason\":null}}]");
     }
 
     [Fact]
@@ -70,7 +74,9 @@ public sealed class ReconciliationFunctionTests(ApiFixture fixture)
             + "\"unbudgeted\":{\"amount\":\"25.00\",\"currency\":\"PLN\"},\"groups\":[{\"bucketIds\":[\"" + holiday + "\"],\"accounts\":[" + home + "],"
             + "\"bucketsAvailable\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"difference\":{\"amount\":\"-30.00\",\"currency\":\"PLN\"},"
             + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"reason\":null,"
-            + "\"proposedAdjustment\":{\"unallocated\":null,\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Decrease\",\"bucketId\":\"" + holiday + "\"}}]}");
+            + "\"proposedAdjustment\":{\"unallocated\":null,\"amount\":{\"amount\":\"30.00\",\"currency\":\"PLN\"},\"direction\":\"Decrease\",\"bucketId\":\"" + holiday + "\"}}],"
+            + "\"rest\":{\"bucketIds\":[],\"accounts\":[],\"bucketsAvailable\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},"
+            + "\"difference\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"reason\":null}}");
     }
 
     [Fact]

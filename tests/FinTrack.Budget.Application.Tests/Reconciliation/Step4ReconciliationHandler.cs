@@ -18,7 +18,7 @@ namespace FinTrack.Budget.Application.Tests.Reconciliation;
 /// <summary>
 /// Step 4's <c>GetReconciliation</c> handler, as it was before home accounts and purposes (plan 2 step 21): the oracle of property 1 in
 /// <see cref="ReconciliationPropertyTests"/>, which holds today's handler to it when there are neither. Do not change its rules. The only
-/// edits to the original are its name, its visibility and the zero <c>Unbudgeted</c> the contract now requires.
+/// edits to the original are its name, its visibility, the zero <c>Unbudgeted</c> and the <c>Rest</c> (everything) the contract now requires.
 /// </summary>
 internal sealed class Step4ReconciliationHandler(BudgetStateLoader loader, IClock clock, ISender sender)
     : IQueryHandler<GetReconciliation, Result<IReadOnlyList<ReconciliationDto>>>
@@ -102,14 +102,24 @@ internal sealed class Step4ReconciliationHandler(BudgetStateLoader loader, ICloc
             : accounts.Any(account => account.Balance is null && account.Status == AccountStatus.Active)
                 ? BudgetErrorCodes.ReconciliationBalanceMissing
                 : null;
+        // Without home accounts and spending accounts the rest (plan 2 step 22) is everything.
+        IReadOnlyList<Guid> bucketIds = [.. buckets.Select(bucket => bucket.Id).Order()];
         if (reason is not null)
         {
-            return new ReconciliationDto(currency, bucketsAvailable, rows, Difference: null, reason, mixedDates, ProposedAdjustment: null) { Unbudgeted = Money.Zero(currency) };
+            return new ReconciliationDto(currency, bucketsAvailable, rows, Difference: null, reason, mixedDates, ProposedAdjustment: null)
+            {
+                Unbudgeted = Money.Zero(currency),
+                Rest = new(bucketIds, rows, bucketsAvailable, Difference: null, reason),
+            };
         }
 
         // Every account that counts has a balance here: an active one without it gave the reason, an archived one counts only with one.
         var difference = accounts.Aggregate(Money.Zero(currency), (sum, account) => sum + account.Balance!) - bucketsAvailable;
-        return new ReconciliationDto(currency, bucketsAvailable, rows, difference, Reason: null, mixedDates, Propose(currency, difference, snapshot, trial)) { Unbudgeted = Money.Zero(currency) };
+        return new ReconciliationDto(currency, bucketsAvailable, rows, difference, Reason: null, mixedDates, Propose(currency, difference, snapshot, trial))
+        {
+            Unbudgeted = Money.Zero(currency),
+            Rest = new(bucketIds, rows, bucketsAvailable, difference, Reason: null),
+        };
     }
 
     private static ProposedAdjustmentDto? Propose(Currency currency, Money difference, BudgetSnapshot snapshot, Trial trial)

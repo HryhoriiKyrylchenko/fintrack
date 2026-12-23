@@ -28,7 +28,9 @@ public class ReconciliationClientTests
             + "\"accounts\":[{\"accountId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"balance\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"observedOn\":\"2026-11-20\"}],"
             + "\"difference\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"reason\":null,\"mixedDates\":false,"
             + "\"proposedAdjustment\":{\"unallocated\":\"PLN\",\"amount\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"direction\":\"Increase\"},"
-            + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"groups\":[]}]";
+            + "\"unbudgeted\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"groups\":[],"
+            + "\"rest\":{\"bucketIds\":[],\"accounts\":[],\"bucketsAvailable\":{\"amount\":\"900.00\",\"currency\":\"PLN\"},"
+            + "\"difference\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"reason\":null}}]";
         var client = new ReconciliationClient(RecordingApi(sent, Answer));
 
         var row = (await client.GetAsync(new DateOnly(2026, 11, 29), Cancellation)).Value!.ShouldHaveSingleItem();

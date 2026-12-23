@@ -29,6 +29,8 @@ On a wide screen the pages are listed on the left: Overview, Buckets, Plans, Loa
 
 On **Buckets**, create one bucket for each purpose you set money aside for (a cushion, a car, a holiday). Each bucket has one currency, which cannot change later. Choose **Investment** for money put into a portfolio: it records what you put in (no market value yet), and spending from it is not possible.
 
+*Home accounts* on **Buckets** says where a savings bucket's money is: tick one or more (at most 10) of your active accounts in the bucket's currency, also for Unallocated; ticking none clears them. It moves no money. An account you archive later stays listed until you next save the bucket's home accounts, which removes it. Investment buckets have no home accounts.
+
 A bucket you no longer need can be archived on **Buckets** once it is empty, has lent no money that is still owed and has no active plan (end the plan and pay or waive what it still asks first): it disappears from the lists and accepts no entries, but keeps its history. Nothing is archived automatically; a bucket you have emptied stays active. **Show archived** lists archived buckets, and **Unarchive** makes one active again with all its entries (if another bucket has taken its name meanwhile, rename one of them first).
 
 You never create **Unallocated** yourself: there is one per currency for money that has arrived but is not distributed yet, created the first time an entry names it. It cannot be renamed or archived.
@@ -101,7 +103,7 @@ The **Journal** also lists the changes that move no money (plans, pauses, waiver
 
 ## Accounts and bank balances
 
-Buckets say what your money is for; **accounts** say where it actually is (a bank account, cash). On **Buckets**, the **Accounts** tab lists them with their latest balance. *New account* asks for a name, a currency and a kind (*Bank account*, *Cash* or *Other*); the currency and kind cannot change later, the name can (*Rename*).
+Buckets say what your money is for; **accounts** say where it actually is (a bank account, cash). On **Buckets**, the **Accounts** tab lists them with their latest balance. *New account* asks for a name, a currency, a kind (*Bank account*, *Cash* or *Other*) and a purpose: *Savings* (the default) for money that belongs to your buckets, or *Spending* for day-to-day money. The currency and kind cannot change later; the name and the purpose can (*Edit*).
 
 *Record balances* (on the Accounts tab) has one line per active account and a day, today by default (any past day, never after today). Type what each account holds on that day, as your bank shows it. A blank line records nothing for that account; type 0 for an account that is really empty. The summary lists what will be saved and which accounts get no balance. A recorded balance moves no money: it only says what the account held that day.
 
@@ -114,11 +116,19 @@ An account you have closed can be archived when it has no balance or its latest 
 Each currency shows the buckets' total, the accounts' total, each account's balance and its day, and the **difference**: *Accounts hold more*, *Accounts hold less*, or *Settled*. There is no difference to show when:
 
 - an account has no balance recorded on or before that day: record its balance, or archive the account if it is closed;
-- there is no account in that currency yet.
+- there is no account in that currency yet, or some buckets with money have no account to compare with on that day (check their home accounts).
 
 "The balances are from different days" is only a reminder. A currency with no account and nothing in its buckets is not shown.
 
+**Groups.** Once buckets have home accounts, the currency's totals are followed by one block per group: the buckets and accounts that are linked to each other, compared on their own. Buckets without a home account, and savings accounts that no bucket names, are compared together in the *Not linked* block.
+
+**Unbudgeted** is money on spending accounts beyond what their buckets hold. It is not an error, and it is not part of the difference. A spending account that no bucket names is unbudgeted in full. A group with a spending account shows a difference only when money is missing. If a balance is missing that could add to it (of a spending account that no bucket names, or in a group with a spending account), the unbudgeted figure may not be complete.
+
+**Past days** use today's home accounts and today's account purposes: earlier settings are not kept.
+
 *Resolve with an adjustment* settles a difference with one adjustment dated the day of the reconciliation. The amount and the direction come from the difference and cannot be changed there. Money the accounts hold beyond your buckets goes to Unallocated by default; for money missing, Unallocated is proposed only when it can bear the decrease (on that day and every day after), otherwise you choose the bucket that lost it. The reason is prefilled ("Reconciliation on <day>") and can be changed. Use **Add entry** instead when the difference has a known cause, such as a forgotten spend or deposit.
+
+With groups, each block has its own *Resolve with an adjustment*; the form names the buckets of the block it settles (or *Not linked*), and you can choose only the buckets of that block (the *Not linked* block also offers Unallocated while it is in no group). A group's only bucket is chosen for you when it can bear the adjustment. If no bucket can take the difference, the form says what to do: for example, add the unlinked account to a bucket's home accounts, or unarchive a bucket.
 
 ## Monthly report
 
