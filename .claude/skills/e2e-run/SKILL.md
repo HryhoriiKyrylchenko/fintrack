@@ -30,12 +30,18 @@ The real database `fintrack` holds the developer's data. **Never** read from it,
   - The scenario rows are in `docs/plans/stage-<phase>/scenario.md`.
   - PowerShell quirks: an `application/problem+json` body comes back from `Invoke-WebRequest` as bytes; its code is in `code` and its parameters in `params`.
 - A failing check may be the script's own fault. Read every failure, and the passes too, before trusting them. Report them as "N checks, all passing", or name each one that failed.
-- UI checks at 360 and 1280 px, in light and dark:
+- UI: **check figures and behaviour as text, and use screenshots for layout only.**
+  - *As text* (figures, labels, which buttons exist, what a flow leads to): read the page with `--eval` after `--wait` and `--click`, and compare the printed value with the expected one in the check script. Text is exact; a figure read from an image can be misread. One width and theme is enough.
+    - Formatted amounts may hold no-break spaces, so collapse white space first: `--eval "document.querySelector('.mud-main-content').innerText.replace(/\s+/g, ' ')"`. Narrow the selector to the part being checked, to keep the output short; an open dialog is outside it (`.mud-dialog`). A wrong selector prints `undefined`, not an error, so treat `undefined` as a failed check.
+    - The script still needs `--out` and writes a file; do not open it for a text check.
+  - *As screenshots* (overflow, alignment, overlap, contrast, theme): a few key states of each changed page, at 360 and 1280 px, in light and dark. Text does not show these faults.
+  - A UI step needs both: passing text checks do not replace the screenshots.
+- The command:
   ```
   node .claude/skills/e2e-run/scripts/screenshot.mjs --url http://localhost:5180/<route> --out <scratchpad>/<name>.png --width 360 --theme dark --wait "<text>" [--click "a >> b"]
   ```
   - The options are at the top of the script (`scripts/screenshot.mjs` in this skill's folder). `--click` chains clicks to drive a flow through dialogs.
-  - Look at every screenshot.
+  - Look at every screenshot taken for layout.
   - Screenshots stay in the scratchpad, never in the repository.
 - Read what was stored. Use the Api (journal, state), and mongosh against the throwaway database only, for the groups and entry types actually written.
 
