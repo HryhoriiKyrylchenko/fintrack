@@ -105,3 +105,19 @@ Lesson: compared with step 17 (C, two slices), the slices read half as much (15.
 | **total** | | 201 | | | 18.0M | 106.4k |
 
 Lesson: half the cost of step 11, the baseline Web M step (18.0M against 36.6M; main 10.1M against 25.6M, peak 164k against 313k), but the orchestrator was 56 % of it (10.1M), more than every subagent together: with Sonnet doing the work, the main session's reading and checking is now the cost to cut. The review was cheap (0.6M) for a Web-only diff.
+
+### Step 20 (back end, M, both ledgers), session `7ce6dcdf`
+
+Two slices split by context (Accounts, then Budget), each a fresh `ledger` call on Sonnet; the review's fixes in a third.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 71 | 86.7k | 128.2k | 7.0M | 32.9k |
+| ledger (slice 2: Budget home accounts) | Sonnet | 59 | - | 179.7k | 6.7M | 48.7k |
+| ledger (slice 1: Accounts purpose) | Sonnet | 40 | - | 175.5k | 4.7M | 41.9k |
+| ledger (review fixes) | Sonnet | 11 | - | 51.2k | 0.4M | 6.3k |
+| code-reviewer (review) | Opus | 26 | - | 109.8k | 2.0M | 18.4k |
+| test-writer (verification run) | Sonnet | 46 | - | 84.8k | 2.5M | 25.1k |
+| **total** | | 253 | | | 23.3M | 173.3k |
+
+Lesson: two write paths in two contexts cost 23.3M, more than the Web M step 19 (18.0M) and about half of step 17 (C, 45.3M). The main session took 7.0M (30 %; step 19: 10.1M, 56 %) with a lower peak (128k against 164k), and a fresh call for the review fixes was cheap (0.4M).

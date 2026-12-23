@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CsCheck;
 using FinTrack.Accounts.Application;
 using FinTrack.Accounts.Application.Accounts;
@@ -13,6 +14,7 @@ using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Loans;
 using FinTrack.Budget.Domain.State;
+using FinTrack.Shared.Kernel.Json;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Tests.Common;
 using FluentResults;
@@ -21,11 +23,13 @@ using AdjustmentDirection = FinTrack.Budget.Contracts.V1.Journal.AdjustmentDirec
 namespace FinTrack.Budget.Application.Tests.Reconciliation;
 
 /// <summary>
-/// The property of plan 2 step 4: after random histories in two currencies (buckets, accounts, opening balances, deposits, spends,
-/// adjustments, transfers, borrows into a bucket and to the outside, repayments, recorded balances and reversals) run through the real
-/// handlers (the accounts and their balances through the real Accounts handlers on the Accounts side, plan 2 step 17), and for a random day: a proposal that names <c>Unallocated</c> is accepted by the real <c>AddAdjustment</c> dated that day and
-/// leaves the difference at zero; a decrease that does not name it is refused with <c>bucket.insufficient_funds</c>; no difference means no
-/// proposal; a reason means neither a difference nor a proposal.
+/// The properties of <c>GetReconciliation</c> (plan 2 steps 4 and 21): after random histories in two currencies (buckets, accounts, opening
+/// balances, deposits, spends, adjustments, transfers, borrows into a bucket and to the outside, repayments, recorded balances, reversals,
+/// home accounts and account purposes) run through the real handlers of both contexts (plan 2 step 17), and for a random day:
+/// without home accounts and spending accounts the answer is step 4's (<see cref="Step4ReconciliationHandler"/>); a preselected proposal, of
+/// a group or of the rest, is accepted by the real <c>AddAdjustment</c> dated that day, leaves that part without a difference and changes no
+/// other part; and a decrease left without a bucket although there is only one candidate is refused there with
+/// <c>bucket.insufficient_funds</c>.
 /// </summary>
 public class ReconciliationPropertyTests
 {
@@ -47,29 +51,72 @@ public class ReconciliationPropertyTests
         Repay,
         Observe,
         Reverse,
+        Link,
+        Purpose,
     }
 
     private sealed record Operation(Kind Kind, int A, int B, long Units, int DaysBack, bool Unallocated, Guid IdSeed);
 
     // Recorded balances and money into buckets are drawn more often than the rest, so that most days have both sides.
-    private static readonly Gen<Kind> Kinds = Gen.Frequency(
-        (10, Gen.Enum<Kind>()),
-        (6, Gen.Const(Kind.Observe)),
-        (4, Gen.OneOf(Gen.Const(Kind.OpeningBalance), Gen.Const(Kind.Deposit), Gen.Const(Kind.AdjustUp))),
-        (2, Gen.OneOf(Gen.Const(Kind.AdjustDown), Gen.Const(Kind.BorrowIntoBucket), Gen.Const(Kind.BorrowOutside), Gen.Const(Kind.Repay))));
+    private static Gen<Kind> Kinds(bool linked)
+    {
+        var any = Gen.Enum<Kind>().Where(kind => linked || (kind != Kind.Link && kind != Kind.Purpose));
+        var observe = Gen.Const(Kind.Observe);
+        var money = Gen.OneOf(Gen.Const(Kind.OpeningBalance), Gen.Const(Kind.Deposit), Gen.Const(Kind.AdjustUp));
+        var other = Gen.OneOf(Gen.Const(Kind.AdjustDown), Gen.Const(Kind.BorrowIntoBucket), Gen.Const(Kind.BorrowOutside), Gen.Const(Kind.Repay));
 
-    private static readonly Gen<Operation> Operations =
+        return linked
+            ? Gen.Frequency((10, any), (6, observe), (4, money), (2, other), (6, Gen.Const(Kind.Link)), (2, Gen.Const(Kind.Purpose)))
+            : Gen.Frequency((10, any), (6, observe), (4, money), (2, other));
+    }
+
+    private static Gen<Operation> Operations(bool linked) =>
         Gen.Select(
-            Gen.Select(Kinds, Gen.Int[0, 50], Gen.Int[0, 50], Gen.Long[1, 30_000], Gen.Int[0, 45], Gen.Bool,
+            Gen.Select(Kinds(linked), Gen.Int[0, 50], Gen.Int[0, 50], Gen.Long[1, 30_000], Gen.Int[0, 45], Gen.Bool,
                 (kind, a, b, units, daysBack, unallocated) => (kind, a, b, units, daysBack, unallocated)),
             Gen.Guid,
             (parts, id) => new Operation(parts.kind, parts.a, parts.b, parts.units, parts.daysBack, parts.unallocated, id));
 
-    private static readonly Gen<(Operation[] Operations, int AsOfBack)> Histories = Gen.Select(Operations.Array[1, 40], Gen.Int[0, 50], (operations, asOfBack) => (operations, asOfBack));
+    private static readonly Gen<(Operation[] Operations, int AsOfBack)> LinkedHistories =
+        Gen.Select(Operations(linked: true).Array[1, 40], Gen.Int[0, 50], (operations, asOfBack) => (operations, asOfBack));
+
+    // Without home accounts and spending accounts. Sometimes no account in EUR, so that a currency without any is compared too.
+    private static readonly Gen<(Operation[] Operations, int AsOfBack, bool EuroAccount)> PlainHistories =
+        Gen.Select(Operations(linked: false).Array[1, 40], Gen.Int[0, 50], Gen.Int[0, 4], (operations, asOfBack, euro) => (operations, asOfBack, euro != 0));
 
     [Fact]
-    public void AProposalThatNamesUnallocated_IsAccepted_AndLeavesNoDifference() =>
-        Histories.Sample(history =>
+    public void WithoutHomeAccountsAndSpendingAccounts_TheAnswerIsStep4s() =>
+        PlainHistories.Sample(history =>
+        {
+            var run = new Run(history.EuroAccount);
+            run.Play(history.Operations);
+            run.CheckAgainstStep4(Today.AddDays(-history.AsOfBack));
+        });
+
+    [Fact]
+    public void PlainHistories_ReachEveryKindOfAnswerOfStep4()
+    {
+        var seen = new HashSet<string>();
+
+        PlainHistories.Sample(
+            history =>
+            {
+                var run = new Run(history.EuroAccount);
+                run.Play(history.Operations);
+                var kinds = run.CheckAgainstStep4(Today.AddDays(-history.AsOfBack));
+                lock (seen)
+                {
+                    seen.UnionWith(kinds);
+                }
+            },
+            iter: 2000);
+
+        seen.ShouldBe(["BalanceMissing", "NoAccounts", "NoDifference", "Increase", "DecreasePreselected", "DecreaseNotPreselected"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void APreselectedProposal_IsAccepted_SettlesItsPart_AndChangesNoOther() =>
+        LinkedHistories.Sample(history =>
         {
             var run = new Run();
             run.Play(history.Operations);
@@ -81,7 +128,7 @@ public class ReconciliationPropertyTests
     {
         var seen = new HashSet<string>();
 
-        Histories.Sample(
+        LinkedHistories.Sample(
             history =>
             {
                 var run = new Run();
@@ -94,9 +141,14 @@ public class ReconciliationPropertyTests
                     seen.UnionWith(kinds);
                 }
             },
-            iter: 300);
+            iter: 2000);
 
-        seen.ShouldBe(["BalanceMissing", "NoDifference", "Increase", "DecreasePreselected", "DecreaseNotPreselected", "MixedDates"], ignoreOrder: true);
+        seen.ShouldBe(
+            [
+                "BalanceMissing", "NoAccounts", "NoDifference", "Increase", "DecreasePreselected", "DecreaseNotPreselected", "MixedDates",
+                "GroupIncrease", "GroupDecreasePreselected", "GroupDecreaseNotPreselected", "Unbudgeted", "RestWithUnallocatedInAGroup",
+            ],
+            ignoreOrder: true);
     }
 
     /// <summary>One owner's history, run through the real handlers against <see cref="InMemoryBudget"/> and its Accounts side.</summary>
@@ -106,7 +158,7 @@ public class ReconciliationPropertyTests
         private readonly FakeClock clock = new();
         private readonly FakeOwnerContext owner = new();
 
-        public Run()
+        public Run(bool euroAccount = true)
         {
             Send(new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL")).IsSuccess.ShouldBeTrue();
 
@@ -116,7 +168,10 @@ public class ReconciliationPropertyTests
             Send(new CreateBucket(Guid.CreateVersion7(), "Euro", Currency.Eur, BucketKind.Savings, null)).IsSuccess.ShouldBeTrue();
             Send(new CreateAccount(Guid.CreateVersion7(), "Bank", Currency.Pln, AccountKind.Bank)).IsSuccess.ShouldBeTrue();
             Send(new CreateAccount(Guid.CreateVersion7(), "Cash", Currency.Pln, AccountKind.Cash)).IsSuccess.ShouldBeTrue();
-            Send(new CreateAccount(Guid.CreateVersion7(), "Euro account", Currency.Eur, AccountKind.Bank)).IsSuccess.ShouldBeTrue();
+            if (euroAccount)
+            {
+                Send(new CreateAccount(Guid.CreateVersion7(), "Euro account", Currency.Eur, AccountKind.Bank)).IsSuccess.ShouldBeTrue();
+            }
         }
 
         public void Play(IEnumerable<Operation> operations)
@@ -131,75 +186,300 @@ public class ReconciliationPropertyTests
             }
         }
 
-        // Checks the property for the day and answers which kinds of rows were seen (for the coverage test).
+        // Compares the answer for the day, then again after each preselected proposal is written: random amounts almost never settle a
+        // currency by themselves. Answers which kinds of answers were seen (for the coverage test).
+        public HashSet<string> CheckAgainstStep4(DateOnly asOf)
+        {
+            var rows = CompareWithStep4(asOf);
+            HashSet<string> seen = [.. rows.Select(KindOf)];
+            while (Parts(rows).FirstOrDefault(part => part.Proposal.Unallocated is not null) is { } next)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                Send(Adjustment(next, asOf, null, next.Proposal.Unallocated)).IsSuccess.ShouldBeTrue();
+                rows = CompareWithStep4(asOf);
+                rows.Single(row => row.Currency == next.Currency).Difference.ShouldBe(Money.Zero(next.Currency));
+                seen.UnionWith(rows.Select(KindOf));
+            }
+
+            return seen;
+        }
+
+        private IReadOnlyList<ReconciliationDto> CompareWithStep4(DateOnly asOf)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            var cancellation = TestContext.Current.CancellationToken;
+            var loader = new BudgetStateLoader(budget, budget);
+            var query = new GetReconciliation(asOf);
+            var expected = new Step4ReconciliationHandler(loader, clock, budget.Accounts).Handle(query, cancellation).AsTask().GetAwaiter().GetResult().Value;
+            var actual = new GetReconciliationHandler(loader, clock, budget.Accounts).Handle(query, cancellation).AsTask().GetAwaiter().GetResult().Value;
+
+            Json(actual).ShouldBe(Json(expected));
+            foreach (var row in actual)
+            {
+                row.Unbudgeted.ShouldBe(Money.Zero(row.Currency));
+                row.Groups.ShouldBeEmpty();
+            }
+
+            return actual;
+        }
+
+        private static string KindOf(ReconciliationDto row) => row switch
+        {
+            { Reason: Domain.BudgetErrorCodes.ReconciliationNoAccounts } => "NoAccounts",
+            { Reason: not null } => "BalanceMissing",
+            { ProposedAdjustment: null } => "NoDifference",
+            { ProposedAdjustment.Direction: AdjustmentDirection.Increase } => "Increase",
+            { ProposedAdjustment.Unallocated: not null } => "DecreasePreselected",
+            _ => "DecreaseNotPreselected",
+        };
+
+        // Checks the answer for the day, writes every preselected proposal and tries the decreases left without a bucket. Answers which
+        // kinds of answers were seen (for the coverage test).
         public HashSet<string> CheckProposals(DateOnly asOf)
         {
             var seen = new HashSet<string>();
             var rows = Reconcile(asOf);
-
             foreach (var row in rows)
             {
-                if (row.Reason is not null)
-                {
-                    row.Difference.ShouldBeNull();
-                    row.ProposedAdjustment.ShouldBeNull();
-                    seen.Add(row.Reason == Domain.BudgetErrorCodes.ReconciliationNoAccounts ? "NoAccounts" : "BalanceMissing");
-                    row.Reason.ShouldBeOneOf(Domain.BudgetErrorCodes.ReconciliationNoAccounts, Domain.BudgetErrorCodes.ReconciliationBalanceMissing);
-                    continue;
-                }
+                CheckRow(row, seen);
+            }
 
-                if (row.MixedDates)
-                {
-                    seen.Add("MixedDates");
-                }
+            // One preselected proposal at a time: each is written and the next one is read from the new answer.
+            while (Parts(rows).FirstOrDefault(part => part.Proposal.Unallocated is not null || part.Proposal.BucketId is not null) is { } next)
+            {
+                clock.Advance(TimeSpan.FromSeconds(1));
+                var written = Send(Adjustment(next, asOf, next.Proposal.BucketId, next.Proposal.Unallocated));
+                written.IsSuccess.ShouldBeTrue($"the proposal {next.Proposal} was refused: {string.Join(", ", written.Errors.Select(error => error.Message))}");
 
-                var difference = row.Difference.ShouldNotBeNull();
-                if (difference.Amount == 0m)
-                {
-                    row.ProposedAdjustment.ShouldBeNull();
-                    seen.Add("NoDifference");
-                    continue;
-                }
+                var after = Reconcile(asOf);
+                Json(after).ShouldBe(Json([.. rows.Select(row => row.Currency == next.Currency ? Settled(row, next) : row)]));
+                rows = after;
+            }
 
-                var proposal = row.ProposedAdjustment.ShouldNotBeNull();
-                proposal.Amount.Amount.ShouldBe(Math.Abs(difference.Amount));
-                proposal.Amount.Currency.ShouldBe(row.Currency);
-                proposal.Direction.ShouldBe(difference.Amount > 0m ? AdjustmentDirection.Increase : AdjustmentDirection.Decrease);
-
-                var adjustment = new AddAdjustment(
-                    Guid.CreateVersion7(clock.UtcNow), proposal.Amount, proposal.Direction, asOf, BucketId: null, Unallocated: row.Currency, "Reconciliation", []);
-
-                if (proposal.Unallocated is { } named)
-                {
-                    named.ShouldBe(row.Currency);
-                    seen.Add(proposal.Direction == AdjustmentDirection.Increase ? "Increase" : "DecreasePreselected");
-
-                    clock.Advance(TimeSpan.FromSeconds(1));
-                    var written = Send(adjustment);
-                    written.IsSuccess.ShouldBeTrue($"the proposal {proposal} of {row.Currency} was refused: {string.Join(", ", written.Errors.Select(error => error.Message))}");
-
-                    var after = Reconcile(asOf).Single(candidate => candidate.Currency == row.Currency);
-                    after.Reason.ShouldBeNull();
-                    after.Difference.ShouldBe(Money.Zero(row.Currency));
-                    after.ProposedAdjustment.ShouldBeNull();
-                    seen.Add("NoDifference");
-                }
-                else
-                {
-                    // Only a decrease is ever left without a bucket, and it would be refused (also when Unallocated does not exist yet).
-                    proposal.Direction.ShouldBe(AdjustmentDirection.Decrease);
-                    seen.Add("DecreaseNotPreselected");
-
-                    var before = budget.Journal.Count;
-                    clock.Advance(TimeSpan.FromSeconds(1));
-                    var refused = Send(adjustment);
-                    refused.IsFailed.ShouldBeTrue($"the decrease {proposal} of {row.Currency} was not preselected but is accepted");
-                    refused.Errors.ShouldHaveSingleItem().Message.ShouldBe(Domain.BudgetErrorCodes.BucketInsufficientFunds);
-                    budget.Journal.Count.ShouldBe(before);
-                }
+            foreach (var part in Parts(rows))
+            {
+                CheckNotPreselected(part, asOf, seen);
             }
 
             return seen;
+        }
+
+        // What every row says, before anything is written.
+        private void CheckRow(ReconciliationDto row, HashSet<string> seen)
+        {
+            (row.Difference is null).ShouldBe(row.Reason is not null);
+            if (row.Reason is not null)
+            {
+                row.Reason.ShouldBeOneOf(Domain.BudgetErrorCodes.ReconciliationNoAccounts, Domain.BudgetErrorCodes.ReconciliationBalanceMissing);
+                seen.Add(row.Reason == Domain.BudgetErrorCodes.ReconciliationNoAccounts ? "NoAccounts" : "BalanceMissing");
+            }
+            else
+            {
+                var held = row.Accounts.Sum(account => account.Balance?.Amount ?? 0m);
+                (row.Difference!.Amount + row.Unbudgeted.Amount).ShouldBe(held - row.BucketsAvailable.Amount);
+            }
+
+            if (row.MixedDates)
+            {
+                seen.Add("MixedDates");
+            }
+
+            if (row.Unbudgeted.Amount > 0m)
+            {
+                seen.Add("Unbudgeted");
+            }
+
+            // The row's difference is the sum of the parts', so without the groups' it is the rest's, which the row's proposal settles.
+            if (row.Difference is { } total)
+            {
+                CheckAmount(row.ProposedAdjustment, row.Groups.Aggregate(total, (left, group) => left - group.Difference.ShouldNotBeNull()));
+                if (total.Amount == 0m)
+                {
+                    seen.Add("NoDifference");
+                }
+            }
+
+            var unallocated = Unallocated(row.Currency);
+            var grouped = unallocated is not null && row.Groups.Any(group => group.BucketIds.Contains(unallocated.Id));
+            if (row.ProposedAdjustment is { } rest)
+            {
+                rest.BucketId.ShouldBeNull();
+                rest.Amount.Currency.ShouldBe(row.Currency);
+                if (grouped)
+                {
+                    rest.Unallocated.ShouldBeNull();
+                }
+                else if (rest.Direction == AdjustmentDirection.Increase)
+                {
+                    rest.Unallocated.ShouldBe(row.Currency);
+                    seen.Add("Increase");
+                }
+                else if (rest.Unallocated is not null)
+                {
+                    seen.Add("DecreasePreselected");
+                }
+            }
+
+            foreach (var group in row.Groups)
+            {
+                if (group.Difference is null)
+                {
+                    group.Reason.ShouldBe(Domain.BudgetErrorCodes.ReconciliationBalanceMissing);
+                    group.ProposedAdjustment.ShouldBeNull();
+                    continue;
+                }
+
+                CheckAmount(group.ProposedAdjustment, group.Difference);
+                if (group.ProposedAdjustment is not { } proposal)
+                {
+                    continue;
+                }
+
+                var candidate = Candidate(group);
+                if (proposal.Unallocated is not null)
+                {
+                    proposal.BucketId.ShouldBeNull();
+                    candidate.ShouldNotBeNull().Id.ShouldBe(unallocated.ShouldNotBeNull().Id);
+                }
+
+                if (proposal.BucketId is { } named)
+                {
+                    candidate.ShouldNotBeNull().Id.ShouldBe(named);
+                    candidate.SystemRole.ShouldBe(Domain.Buckets.BucketSystemRole.None);
+                }
+
+                var preselected = proposal.Unallocated is not null || proposal.BucketId is not null;
+                if (proposal.Direction == AdjustmentDirection.Increase)
+                {
+                    preselected.ShouldBe(candidate is not null);
+                    if (preselected)
+                    {
+                        seen.Add("GroupIncrease");
+                    }
+                }
+                else if (preselected)
+                {
+                    seen.Add("GroupDecreasePreselected");
+                }
+            }
+        }
+
+        private void CheckNotPreselected(Part part, DateOnly asOf, HashSet<string> seen)
+        {
+            var unallocated = Unallocated(part.Currency);
+            Guid? bucketId = null;
+            Currency? currency = null;
+
+            if (part.Group is { } index)
+            {
+                if (part.Proposal.Direction != AdjustmentDirection.Decrease || Candidate(part.Row.Groups[index]) is not { } candidate)
+                {
+                    return;
+                }
+
+                (bucketId, currency) = candidate.SystemRole == Domain.Buckets.BucketSystemRole.Unallocated
+                    ? ((Guid?)null, candidate.Currency)
+                    : (candidate.Id, (Currency?)null);
+                seen.Add("GroupDecreaseNotPreselected");
+            }
+            else
+            {
+                if (unallocated is not null && part.Row.Groups.Any(group => group.BucketIds.Contains(unallocated.Id)))
+                {
+                    seen.Add("RestWithUnallocatedInAGroup");
+                    return;
+                }
+
+                // Only a decrease is left without a bucket here, and it is refused also when Unallocated does not exist yet.
+                part.Proposal.Direction.ShouldBe(AdjustmentDirection.Decrease);
+                currency = part.Currency;
+                seen.Add("DecreaseNotPreselected");
+            }
+
+            var before = budget.Journal.Count;
+            clock.Advance(TimeSpan.FromSeconds(1));
+            var refused = Send(Adjustment(part, asOf, bucketId, currency));
+            refused.IsFailed.ShouldBeTrue($"the decrease {part.Proposal} was not preselected but is accepted");
+            refused.Errors.ShouldHaveSingleItem().Message.ShouldBe(Domain.BudgetErrorCodes.BucketInsufficientFunds);
+            budget.Journal.Count.ShouldBe(before);
+        }
+
+        // The group's Unallocated, otherwise its only bucket, when that takes an entry.
+        private Domain.Buckets.Bucket? Candidate(ReconciliationGroupDto group)
+        {
+            var members = budget.Buckets.Where(bucket => group.BucketIds.Contains(bucket.Id)).ToList();
+            var candidate = members.Find(bucket => bucket.SystemRole == Domain.Buckets.BucketSystemRole.Unallocated)
+                ?? (members.Count == 1 ? members[0] : null);
+            return candidate?.Status == Domain.Buckets.BucketStatus.Archived ? null : candidate;
+        }
+
+        private Domain.Buckets.Bucket? Unallocated(Currency currency) =>
+            budget.Buckets.FirstOrDefault(bucket => bucket.SystemRole == Domain.Buckets.BucketSystemRole.Unallocated && bucket.Currency == currency);
+
+        private static void CheckAmount(ProposedAdjustmentDto? proposal, Money difference)
+        {
+            if (difference.Amount == 0m)
+            {
+                proposal.ShouldBeNull();
+                return;
+            }
+
+            proposal.ShouldNotBeNull().Amount.Amount.ShouldBe(Math.Abs(difference.Amount));
+            proposal.Amount.Currency.ShouldBe(difference.Currency);
+            proposal.Direction.ShouldBe(difference.Amount > 0m ? AdjustmentDirection.Increase : AdjustmentDirection.Decrease);
+        }
+
+        // Every proposal of the answer; Group is the group's position in its row, null for the rest.
+        private static IEnumerable<Part> Parts(IReadOnlyList<ReconciliationDto> rows)
+        {
+            foreach (var row in rows)
+            {
+                if (row.ProposedAdjustment is { } rest)
+                {
+                    yield return new Part(row, null, rest);
+                }
+
+                for (var index = 0; index < row.Groups.Count; index++)
+                {
+                    if (row.Groups[index].ProposedAdjustment is { } proposal)
+                    {
+                        yield return new Part(row, index, proposal);
+                    }
+                }
+            }
+        }
+
+        // The row as it must read once the part's proposal is written: that part has no difference, everything else is as it was.
+        private static ReconciliationDto Settled(ReconciliationDto row, Part part)
+        {
+            var signed = part.Proposal.Direction == AdjustmentDirection.Increase ? part.Proposal.Amount : -part.Proposal.Amount;
+            var settled = row with
+            {
+                BucketsAvailable = row.BucketsAvailable + signed,
+                Difference = row.Difference is null ? null : row.Difference - signed,
+            };
+
+            return part.Group is not { } index
+                ? settled with { ProposedAdjustment = null }
+                : settled with
+                {
+                    Groups =
+                    [
+                        .. row.Groups.Select((group, position) => position == index
+                            ? group with { BucketsAvailable = group.BucketsAvailable + signed, Difference = Money.Zero(row.Currency), ProposedAdjustment = null }
+                            : group),
+                    ],
+                };
+        }
+
+        private AddAdjustment Adjustment(Part part, DateOnly asOf, Guid? bucketId, Currency? unallocated) =>
+            new(Guid.CreateVersion7(clock.UtcNow), part.Proposal.Amount, part.Proposal.Direction, asOf, bucketId, unallocated, "Reconciliation", []);
+
+        private static string Json(IReadOnlyList<ReconciliationDto> rows) => JsonSerializer.Serialize(rows, FinTrackJson.Options);
+
+        private sealed record Part(ReconciliationDto Row, int? Group, ProposedAdjustmentDto Proposal)
+        {
+            public Currency Currency => Row.Currency;
         }
 
         // Time moves on before every reading, as it does between two requests: an entry recorded in the very same millisecond would be ordered
@@ -277,6 +557,21 @@ public class ReconciliationPropertyTests
                     var account = accounts[operation.A % accounts.Count];
                     return new RecordAccountBalances(null, occurredOn, null, [], [new AccountBalanceLine(id, account.Id, Money.From(amountUnits, account.Currency))]);
 
+                case Kind.Link:
+                    if (active.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    var bucket = active[operation.A % active.Count];
+                    var candidates = budget.Accounts.Accounts.Where(candidate => candidate.Currency == bucket.Currency).ToList();
+                    var chosenSet = operation.B % (1 << candidates.Count);
+                    return new SetBucketHomeAccounts(bucket.Id, [.. candidates.Where((_, index) => (chosenSet & (1 << index)) != 0).Select(candidate => candidate.Id)]);
+
+                case Kind.Purpose:
+                    var purposed = budget.Accounts.Accounts[operation.A % budget.Accounts.Accounts.Count];
+                    return new SetAccountPurpose(purposed.Id, operation.B % 3 == 0 ? AccountPurpose.Savings : AccountPurpose.Spending);
+
                 default:
                     // Budget's entries and the recorded balances, each reversed in its own ledger.
                     List<Guid> budgetEntries = [.. budget.Journal.Where(entry => entry is not Reversal).Select(entry => entry.Id)];
@@ -341,6 +636,8 @@ public class ReconciliationPropertyTests
                 AddTransfer transfer => new AddTransferHandler(writer).Handle(transfer, cancellation),
                 AddBorrow borrow => new AddBorrowHandler(writer).Handle(borrow, cancellation),
                 AddRepayment repayment => new AddRepaymentHandler(writer).Handle(repayment, cancellation),
+                SetBucketHomeAccounts homes => new SetBucketHomeAccountsHandler(loader, budget, accounts).Handle(homes, cancellation),
+                SetAccountPurpose purpose => new SetAccountPurposeHandler(accountsLoader, accounts).Handle(purpose, cancellation),
                 RecordAccountBalances balances => new RecordAccountBalancesHandler(accountsWriter).Handle(balances, cancellation),
                 ReverseBalanceObservation reverse => new ReverseBalanceObservationHandler(accountsWriter).Handle(reverse, cancellation),
                 ReverseEntry reverse => new ReverseEntryHandler(writer, new JournalEntryDependencies()).Handle(reverse, cancellation),

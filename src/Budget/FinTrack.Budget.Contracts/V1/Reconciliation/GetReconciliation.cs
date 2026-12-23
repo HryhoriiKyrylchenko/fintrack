@@ -4,8 +4,9 @@ using Mediator;
 namespace FinTrack.Budget.Contracts.V1.Reconciliation;
 
 /// <summary>
-/// Compares, per currency, what the owner's savings buckets hold with what their accounts hold on one day, and proposes the adjustment
-/// that would make them agree (ARCHITECTURE 4.8, plan 2 C4). Read only: nothing is written; the owner confirms a proposal by sending
+/// Compares, per currency, what the owner's savings buckets hold with what their accounts hold on one day, as a total and for each group of
+/// linked buckets and accounts, and proposes the adjustments that would make them agree (ARCHITECTURE 4.8, plan 2 C4 and C24). Read only:
+/// nothing is written; the owner confirms a proposal by sending
 /// <c>AddAdjustment</c>. <c>GET /api/v1/reconciliation[?asOf=yyyy-MM-dd]</c>.
 /// </summary>
 /// <remarks>

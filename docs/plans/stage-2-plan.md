@@ -186,7 +186,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 18 | [Migration of accounts and balances out of Budget](stage-2/18-accounts-migration.md) | C | `ledger` (opus); the run on `fintrack` by the developer | 17 | done |
 | 19 | [Web: an account's balance history; the Journal without balances](stage-2/19-accounts-history-web.md) | M | `frontend-implementer` | 17 | done |
 | 20 | [Home accounts and account purpose, back end](stage-2/20-home-accounts.md) | M | `ledger` | 18 | done |
-| 21 | [Reconciliation by groups of linked accounts](stage-2/21-group-reconciliation.md) | C | `implementer` | 20 | todo |
+| 21 | [Reconciliation by groups of linked accounts](stage-2/21-group-reconciliation.md) | C | `implementer` | 20 | done |
 | 22 | [Web: home accounts, purpose and group reconciliation](stage-2/22-group-reconciliation-web.md) | C | `frontend-implementer` | 19, 21 | todo |
 | | **Stage 2b: charts, goals, automatic allocation** | | | | |
 | 23 | [Report queries over time](stage-2/23-report-queries.md) | M | `implementer` | 22 | todo |

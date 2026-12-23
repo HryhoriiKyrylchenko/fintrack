@@ -67,8 +67,15 @@ internal sealed class ReadScenario
     }
 
     /// <summary>An account of the Accounts context (plan 2 C22), stored on <see cref="Accounts"/>.</summary>
-    public Account Account(string name, Currency? currency = null, AccountStatus status = AccountStatus.Active) =>
-        Accounts.Store(StoredAccounts.Of(Guid.CreateVersion7(), name, currency ?? Currency.Pln, status: status));
+    public Account Account(string name, Currency? currency = null, AccountStatus status = AccountStatus.Active, AccountPurpose purpose = AccountPurpose.Savings) =>
+        Accounts.Store(StoredAccounts.Of(Guid.CreateVersion7(), name, currency ?? Currency.Pln, status: status, purpose: purpose));
+
+    /// <summary>Gives a stored bucket its home accounts (plan 2 C24), as they are today.</summary>
+    public void Home(Bucket bucket, params Account[] accounts)
+    {
+        var position = Store.Buckets.FindIndex(stored => stored.Id == bucket.Id);
+        Store.Buckets[position] = Store.Buckets[position].WithHomeAccounts(accounts.Select(account => account.Id));
+    }
 
     /// <summary>A recorded balance in the Accounts journal (not Budget's), stored on <see cref="Accounts"/>.</summary>
     public BalanceObserved Observe(Account account, decimal balance, int daysAgo = 0) =>

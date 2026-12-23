@@ -32,7 +32,7 @@ public class ReconciliationViewTests
         bool mixedDates = false,
         ProposedAdjustmentDto? proposal = null,
         ReconciliationAccountDto[]? accounts = null) =>
-        new(Currency.Pln, Pln(buckets), accounts ?? [], difference is { } value ? Pln(value) : null, reason, mixedDates, proposal);
+        new(Currency.Pln, Pln(buckets), accounts ?? [], difference is { } value ? Pln(value) : null, reason, mixedDates, proposal) { Unbudgeted = Pln(0m) };
 
     private static ReconciliationRow Row(ReconciliationDto dto) => new(dto, Accounts.ToDictionary(account => account.Id), Today);
 
@@ -63,7 +63,7 @@ public class ReconciliationViewTests
     [Fact]
     public void TheRowsKeepTheApisOrder()
     {
-        var eur = new ReconciliationDto(Currency.Eur, Money.From(5m, Currency.Eur), [], null, "reconciliation.no_accounts", false, null);
+        var eur = new ReconciliationDto(Currency.Eur, Money.From(5m, Currency.Eur), [], null, "reconciliation.no_accounts", false, null) { Unbudgeted = Money.Zero(Currency.Eur) };
 
         ReconciliationView.Rows([eur, Dto()], Accounts, Today).Select(row => row.Currency.Code).ShouldBe(["EUR", "PLN"]);
     }
