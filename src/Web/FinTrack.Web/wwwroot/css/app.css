@@ -221,9 +221,14 @@ h1:focus {
 
 /* The "More" sheet (plan 2 C10): above the bottom bar, its items at least 48 px tall, clear of the phone's home indicator. */
 .fintrack-more-sheet {
-    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
     border-top-left-radius: 12px;
     border-top-right-radius: 12px;
+}
+
+/* The padding is on the content, not on the sheet: MudBlazor moves the closed sheet down by its content's measured height, so padding
+   on the sheet itself would stay on the screen, over the bottom bar's labels. */
+.fintrack-more-sheet .mud-drawer-content {
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
 }
 
 .fintrack-more-sheet .mud-nav-link {
