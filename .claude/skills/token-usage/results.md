@@ -121,3 +121,18 @@ Two slices split by context (Accounts, then Budget), each a fresh `ledger` call 
 | **total** | | 253 | | | 23.3M | 173.3k |
 
 Lesson: two write paths in two contexts cost 23.3M, more than the Web M step 19 (18.0M) and about half of step 17 (C, 45.3M). The main session took 7.0M (30 %; step 19: 10.1M, 56 %) with a lower peak (128k against 164k), and a fresh call for the review fixes was cheap (0.4M).
+
+### Step 21 (back end, C, read-only query), session `50cdfb23`
+
+Two slices (the pure split, then the handler, DTOs and docs), each a fresh `implementer` call on Sonnet.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 61 | 127.6k | 183.0k | 8.5M | 50.8k |
+| implementer (slice 1: ReconciliationParts) | Sonnet | 8 | - | 89.0k | 0.4M | 25.9k |
+| implementer (slice 2: handler, DTOs, docs) | Sonnet | 21 | - | 185.2k | 2.6M | 63.7k |
+| code-reviewer (review) | Opus | 9 | - | 169.8k | 0.7M | 17.8k |
+| test-writer (verification run) | Sonnet | 29 | - | 130.1k | 2.7M | 38.0k |
+| **total** | | 128 | | | 14.9M | 196.2k |
+
+Lesson: the cheapest recorded step from 17 on (14.9M against step 20's 23.3M), although a C step: a read-only query with a pure first slice took few turns. The main session was 57 % of it (8.5M; step 20: 30 %), and it already held 127.6k before the first delegation (step 20: 86.7k), so the reading before the brief is the cost to cut.
