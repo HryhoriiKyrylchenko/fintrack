@@ -84,13 +84,14 @@
 
     private async Task SubmitAsync()
     {
-        if (!Model.CanSubmit)
+        if (busy || !Model.CanSubmit)
         {
             return;
         }
 
         busy = true;
         error = null;
+        await Dialog.SetClosableAsync(false);
         var result = Model.IsRename
             ? await Buckets.RenameAsync(Model.Id, Model.ToRenameRequest(), CancellationToken.None)
             : await Buckets.CreateAsync(Model.ToCreateRequest(), CancellationToken.None);
@@ -103,5 +104,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

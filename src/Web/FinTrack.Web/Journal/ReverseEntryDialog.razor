@@ -51,6 +51,7 @@
 
         // Set before the first await: a second click finds the button disabled, and it would send the same ID anyway.
         busy = true;
+        await Dialog.SetClosableAsync(false);
         var result = Form.IsBalance
             ? await Accounts.ReverseBalanceAsync(Form.ToBalanceRequest(), CancellationToken.None)
             : await Journal.ReverseAsync(Form.ToRequest(), CancellationToken.None);
@@ -62,5 +63,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

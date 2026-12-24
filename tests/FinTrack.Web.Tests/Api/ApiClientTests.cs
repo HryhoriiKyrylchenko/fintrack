@@ -288,6 +288,26 @@ public class ApiClientTests
     }
 
     [Fact]
+    public async Task ATimeout_IsApiUnreachable()
+    {
+        var client = Client(_ => throw new TaskCanceledException("The request timed out.", new TimeoutException()));
+
+        var result = await client.PostAsync("v1/buckets", "body", Cancellation);
+
+        result.ErrorCode.ShouldBe(ApiClient.ApiUnreachable);
+    }
+
+    [Fact]
+    public async Task TheCallersCancellation_IsNotAFailure()
+    {
+        using var source = new CancellationTokenSource();
+        await source.CancelAsync();
+        var client = Client(_ => throw new TaskCanceledException("Cancelled."));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => client.PostAsync("v1/buckets", "body", source.Token));
+    }
+
+    [Fact]
     public async Task PostWithAnAnswer_ServerNotReachable_IsApiUnreachable()
     {
         var client = Client(_ => throw new HttpRequestException("Connection refused (localhost:7071)"));

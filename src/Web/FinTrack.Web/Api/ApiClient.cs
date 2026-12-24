@@ -106,6 +106,11 @@ public sealed class ApiClient(HttpClient http)
         {
             return failure(ApiUnreachable, null);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // HttpClient's own timeout, not the caller's cancellation.
+            return failure(ApiUnreachable, null);
+        }
 
         using (response)
         {

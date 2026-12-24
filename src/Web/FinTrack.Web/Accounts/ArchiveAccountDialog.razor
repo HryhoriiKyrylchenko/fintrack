@@ -57,6 +57,7 @@
         }
 
         busy = true;
+        await Dialog.SetClosableAsync(false);
         var result = Unarchive
             ? await Accounts.UnarchiveAsync(Row.Account.Id, CancellationToken.None)
             : await Accounts.ArchiveAsync(Row.Account.Id, CancellationToken.None);
@@ -68,5 +69,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

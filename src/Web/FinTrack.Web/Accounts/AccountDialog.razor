@@ -90,6 +90,7 @@
         // Set before the first await: a second click finds the button disabled, and it would send the same ID anyway.
         busy = true;
         error = null;
+        await Dialog.SetClosableAsync(false);
         var result = await Model.SaveAsync(Accounts, CancellationToken.None);
 
         if (result.IsSuccess)
@@ -100,5 +101,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

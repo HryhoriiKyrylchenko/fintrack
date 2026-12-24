@@ -120,6 +120,7 @@
 
         busy = true;
         error = null;
+        await Dialog.SetClosableAsync(false);
         var result = await form.SendAsync(Buckets, CancellationToken.None);
         if (result.IsSuccess)
         {
@@ -129,5 +130,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }
