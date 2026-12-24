@@ -37,9 +37,9 @@ public static class AttentionList
         foreach (var plan in state.Plans.Where(plan => activeBuckets.Contains(plan.BucketId)))
         {
             var standing = state.StandingOf(plan);
-            if (standing.Shortfall.Amount > 0m)
+            if (standing.ShortfallSince is { } since)
             {
-                items.Add(new AttentionItemDto(AttentionKind.PlanShortfall, plan.BucketId.Value, plan.PlanId.Value, LoanId: null, standing.Shortfall, OldestUnsettled(standing, month)));
+                items.Add(new AttentionItemDto(AttentionKind.PlanShortfall, plan.BucketId.Value, plan.PlanId.Value, LoanId: null, standing.Shortfall, since));
             }
         }
 
@@ -65,13 +65,4 @@ public static class AttentionList
 
         return [.. items.OrderBy(item => item.Kind).ThenBy(item => item.Since)];
     }
-
-    // The oldest month before the current one that is not fully settled: credit settles oldest first, so every month from it on is unpaid.
-    // The standing's periods run only through the current month (or an earlier end), never through a far projection.
-    private static YearMonth OldestUnsettled(PlanStanding standing, YearMonth currentMonth) =>
-        standing.Periods
-            .Where(row => row.Month < currentMonth && row.Settled < row.Accrued)
-            .Select(row => (YearMonth?)row.Month)
-            .FirstOrDefault()
-        ?? throw new InvalidOperationException("A plan with a shortfall has no unsettled month before the current one (a bug).");
 }

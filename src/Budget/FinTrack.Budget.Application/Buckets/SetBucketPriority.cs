@@ -9,7 +9,7 @@ using Bucket = FinTrack.Budget.Domain.Buckets.Bucket;
 namespace FinTrack.Budget.Application.Buckets;
 
 /// <summary>
-/// Sets or clears a bucket's priority for automatic allocation (<c>POST /api/v1/buckets/{id}/priority</c>, plan 2 C14). A document edit
+/// Sets or clears a bucket's priority for the allocation preview (<c>POST /api/v1/buckets/{id}/priority</c>, plan 2 C14). A document edit
 /// under Budget's ledger version, like a rename: it changes no replayed figure and needs no settings. The same priority again, or clearing
 /// an absent one, succeeds and writes nothing. A value outside 1 to 99 is <c>validation.failed</c>; then it fails, in this order, with
 /// <see cref="BudgetErrorCodes.BucketNotFound"/> (404) and <see cref="BudgetErrorCodes.BucketArchived"/> (422).

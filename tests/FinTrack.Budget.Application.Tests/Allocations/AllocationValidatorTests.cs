@@ -138,6 +138,19 @@ public class AllocationValidatorTests
         Failures(Allocate([Line(bucket: Car), Line(bucket: Car, raise: NewRaise())])).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void AnAutomaticPreview_MayHaveNoLines_ButTheOtherRulesHold_AndAManualOneNeedsALine()
+    {
+        PreviewFailures(new PreviewAllocation(Pln(10m), [], Mode: AllocationMode.Automatic)).ShouldBeEmpty();
+        PreviewFailures(new PreviewAllocation(Pln(10m), [])).ShouldBe([("Lines", "NotEmptyValidator")]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), null!)).ShouldBe([("Lines", "NotEmptyValidator")]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), null!, Mode: AllocationMode.Automatic)).ShouldBe([("Lines", "NotNullValidator")]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m))], Mode: AllocationMode.Automatic)).ShouldBe([("Lines[0]", PreviewAllocationValidator.ExactlyOneTarget)]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), [.. Enumerable.Range(0, 51).Select(_ => new PreviewAllocationLine(Pln(1m), BucketId: Car))], Mode: AllocationMode.Automatic))
+            .ShouldBe([("Lines", PreviewAllocationValidator.TooManyLines)]);
+        PreviewFailures(new PreviewAllocation(Pln(10m), [new(Pln(5m), BucketId: Car)], Mode: (AllocationMode)7)).ShouldBe([("Mode", "EnumValidator")]);
+    }
+
     private static AllocatePayment Allocate(IReadOnlyList<AllocationLine> lines) =>
         new(Guid.CreateVersion7(), Pln(10m), Today, lines, null, null, null, []);
 

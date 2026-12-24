@@ -133,7 +133,7 @@ public class AllocationConfirmationTests
             + "{\"amount\":{\"amount\":\"700.00\",\"currency\":\"PLN\"},\"planId\":\"" + CarPlan.Id + "\",\"loanId\":null,\"bucketId\":null,\"unallocated\":null,\"loansOfBucketId\":null},"
             + "{\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":\"" + CushionLoan.Id + "\",\"bucketId\":null,\"unallocated\":null,\"loansOfBucketId\":null},"
             + "{\"amount\":{\"amount\":\"300.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":null,\"unallocated\":\"PLN\",\"loansOfBucketId\":null}],"
-            + "\"fromBucketId\":null,\"fromUnallocated\":null}");
+            + "\"fromBucketId\":null,\"fromUnallocated\":null,\"mode\":\"Manual\"}");
     }
 
     [Fact]

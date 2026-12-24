@@ -15,4 +15,23 @@ internal static class AllocationContractMapping
         Model.AllocationCap.PaymentUsedUp => Contract.AllocationCap.PaymentUsedUp,
         _ => throw new ArgumentOutOfRangeException(nameof(cap), cap, "Unknown allocation cap."),
     };
+
+    /// <summary>The contract's copy of <paramref name="stage"/>.</summary>
+    public static Contract.AllocationStage ToContract(Model.AllocationStage stage) => stage switch
+    {
+        Model.AllocationStage.Shortfall => Contract.AllocationStage.Shortfall,
+        Model.AllocationStage.Loan => Contract.AllocationStage.Loan,
+        Model.AllocationStage.Due => Contract.AllocationStage.Due,
+        _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, "Unknown allocation stage."),
+    };
+
+    /// <summary>The contract's shape of <paramref name="ask"/>.</summary>
+    public static Contract.AllocationAskDto ToContract(Model.AllocationAsk ask) => new(
+        ask.Priority,
+        ToContract(ask.Stage),
+        [.. ask.Targets.Select(target => new Contract.AllocationAskTargetDto(target.PlanId?.Value, target.LoanId?.Value, target.BucketId.Value, target.Amount))]);
+
+    /// <summary>The contract's shape of <paramref name="preselected"/>.</summary>
+    public static Contract.AllocationPreselectedDto ToContract(Model.PreselectedRemainder preselected) =>
+        new(preselected.PlanId?.Value, preselected.LoanId?.Value, preselected.BucketId?.Value, preselected.Amount);
 }

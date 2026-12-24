@@ -3,6 +3,7 @@ using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using BalanceObserved = FinTrack.Accounts.Domain.Journal.BalanceObserved;
 using FinTrack.Budget.Domain.Plans;
+using FinTrack.Budget.Domain.Settings;
 using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Monetary;
@@ -76,6 +77,19 @@ internal sealed class ReadScenario
         var position = Store.Buckets.FindIndex(stored => stored.Id == bucket.Id);
         Store.Buckets[position] = Store.Buckets[position].WithHomeAccounts(accounts.Select(account => account.Id));
     }
+
+    /// <summary>Gives a stored bucket a priority, as the database returns it: unchecked, so also one outside the command's 1 to 99.</summary>
+    public void Prioritise(Bucket bucket, int? priority)
+    {
+        var position = Store.Buckets.FindIndex(stored => stored.Id == bucket.Id);
+        var stored = Store.Buckets[position];
+        Store.Buckets[position] = StoredBuckets.Of(
+            stored.Id, stored.Name, stored.Currency, stored.CreatedAt, stored.Status, stored.Kind, stored.Profile, stored.SystemRole, stored.Version, stored.HomeAccountIds, stored.TargetMonth, priority);
+    }
+
+    /// <summary>Stores the settings with this remainder policy (plan 2 C14).</summary>
+    public void Policy(RemainderPolicy policy) =>
+        Store.Settings = StoredSettings.Of(Currency.Pln, "Europe/Warsaw", "pl-PL", remainderPolicy: policy);
 
     /// <summary>A recorded balance in the Accounts journal (not Budget's), stored on <see cref="Accounts"/>.</summary>
     public BalanceObserved Observe(Account account, decimal balance, int daysAgo = 0) =>

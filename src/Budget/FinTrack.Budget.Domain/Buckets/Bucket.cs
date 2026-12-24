@@ -130,7 +130,7 @@ public sealed class Bucket : IMutableDocument
     public YearMonth? TargetMonth { get; }
 
     /// <summary>
-    /// The bucket's priority for automatic allocation, <see cref="MinPriority"/> (first) to <see cref="MaxPriority"/> (plan 2 C14), or
+    /// The bucket's priority for the allocation preview, <see cref="MinPriority"/> (first) to <see cref="MaxPriority"/> (plan 2 C14), or
     /// <c>null</c> without one. A document field that shapes only a proposal: no replayed figure reads it. Several buckets may share one.
     /// </summary>
     public int? Priority { get; }

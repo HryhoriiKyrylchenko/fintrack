@@ -1,7 +1,7 @@
 namespace FinTrack.Budget.Contracts.V1.Buckets;
 
 /// <summary>
-/// Body of <c>POST /api/v1/buckets/{id}/priority</c>: the bucket's priority for automatic allocation (plan 2 C14), or none when
+/// Body of <c>POST /api/v1/buckets/{id}/priority</c>: the bucket's priority for the allocation preview (plan 2 C14), or none when
 /// <paramref name="Priority"/> is absent. Answers 204. It shapes only a proposal. The same value again, or clearing an absent one, writes
 /// nothing. Several buckets may share a priority.
 /// </summary>

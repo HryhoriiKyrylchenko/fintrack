@@ -10,7 +10,7 @@ namespace FinTrack.Budget.Domain.Settings;
 /// <summary>
 /// The owner's settings (ARCHITECTURE 3, plan 1a D7): the currency totals are reported in, the time
 /// zone that decides what "today" is, the locale that formats numbers, dates and money, and what an
-/// automatic allocation preselects for the rest of a payment (<see cref="Settings.RemainderPolicy"/>). One
+/// allocation preview preselects for the rest of a payment (<see cref="Settings.RemainderPolicy"/>). One
 /// document per owner, stored in <c>budget_settings</c> and written through the ledger.
 /// </summary>
 /// <remarks>

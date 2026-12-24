@@ -203,7 +203,7 @@ public class AllocationLenderLineTests
         json.ShouldBe(
             "{\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"lines\":["
             + "{\"amount\":{\"amount\":\"900.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":null,\"unallocated\":null,\"loansOfBucketId\":\"" + Cushion.Id + "\"}],"
-            + "\"fromBucketId\":null,\"fromUnallocated\":null}");
+            + "\"fromBucketId\":null,\"fromUnallocated\":null,\"mode\":\"Manual\"}");
     }
 
     // ---- reading the Api's answer ----
