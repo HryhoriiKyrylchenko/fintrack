@@ -1,6 +1,6 @@
 # Getting started
 
-How to start using FinTrack next to your spreadsheet (as built through stage 2a: the Budget core, accounts and reconciliation, and the monthly report). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
+How to start using FinTrack next to your spreadsheet (as built so far in phase 2: the Budget core, accounts and reconciliation, and the reports with their charts). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
 > **A database you used with stage 2a needs a one-time migration before this build.** Accounts and their balances are kept apart from the budget, and a database that still holds balances recorded with stage 2a cannot be read: every budget screen shows an error and saves nothing. Move it once with the checklist in [Move a stage 2a database](#move-a-stage-2a-database-once) before you start the app. Do not create accounts before that: an account created with this build stops the migration for that database until it is removed or the backup is restored. A new, empty database needs nothing.
 
@@ -144,6 +144,17 @@ The report is "as known today": entries dated back into a month, and reversals, 
 
 *Export CSV* saves the month as a file for a spreadsheet: one row per figure, with the month, the currency, the item, the bucket, the day, the amount and its currency, the rate date of a converted figure, and a note. With a comma as your decimal separator (as in `pl-PL`), fields are separated by semicolons, so Excel opens it as columns.
 
+## Charts
+
+The other tabs of **Reports** draw your figures. Each has *Show as table* with the same figures and its own *Export CSV*. For the three over time, choose 6 months, 1, 2 or 5 years; net worth and bucket history start at the first month with data.
+
+- **Net worth:** the total in your reporting currency at the end of each month. A month without an exchange rate is a gap; the table says why and keeps each currency's own amount.
+- **Plan versus actual:** what your plans asked and what was paid into them each month, for all plans in a currency or for one bucket. Deposits that are not linked to a plan are not in it. On a phone, periods over a year show the table.
+- **Allocation:** how today's money is divided between your buckets. A bucket below zero is listed but not drawn.
+- **Bucket history:** one bucket's balance at the end of each month, also from the history button of a bucket on **Buckets**. For an investment bucket it is what you put in, called *Invested*. The table also has the month's money in and out, transfers and loans; on a phone, tap a month to open it.
+
+Each active bucket keeps its colour on the charts and on its Overview card; from the eighth bucket on, buckets are grey.
+
 ## Exchange rates
 
 Totals across currencies use daily central-bank reference rates from the free Frankfurter service, fetched at most once a day and kept in the database. Offline, the app uses the newest rates it has and shows their date. Until it has fetched rates once, the total in your reporting currency is left out with an explanation; each currency's total is still shown.
@@ -241,4 +252,4 @@ The tool's output names owners and counts only, never amounts, names or account 
 
 ## Not there yet
 
-Everything above is built (phases 1a and 1b, and stage 2a of phase 2). Not yet: charts (net worth over time, plan versus actual, bucket history, allocation), goals with a date, priorities and a payment split for you by them (stage 2b); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.
+Everything above is built (phases 1a and 1b, stage 2a of phase 2, and the charts of stage 2b). Not yet: goals with a date, priorities and a payment split for you by them (stage 2b); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.

@@ -100,7 +100,9 @@ else
             <MudItem xs="12" sm="6" md="4">
                 <MudCard Elevation="0" Outlined="true" Class="fintrack-full-height">
                     <MudCardContent>
-                        <MudText Typo="Typo.subtitle1" HtmlTag="h3">@BucketNames.Display(card.Bucket.Name, card.Bucket.Currency, L)</MudText>
+                        <MudText Typo="Typo.subtitle1" HtmlTag="h3">
+                            <span class="fintrack-category-mark" style="background-color:@card.Colour" aria-hidden="true"></span>@BucketNames.Display(card.Bucket.Name, card.Bucket.Currency, L)
+                        </MudText>
                         <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-2">@L[card.AmountLabelKey]</MudText>
                         <p><Amount Value="card.Amount" Class="fintrack-card-figure" /></p>
                         <OverviewCardExtras Card="card" />

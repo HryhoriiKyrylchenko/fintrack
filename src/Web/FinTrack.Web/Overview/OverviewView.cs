@@ -68,11 +68,13 @@ public sealed class OverviewView
     {
         ArgumentNullException.ThrowIfNull(overview);
 
+        // The overview lists every active bucket in creation order, which is what the colours go by.
+        var colours = CategoryColours.OfActive(overview.Buckets.Select(bucket => (bucket.Id, bucket.SystemRole)));
         IReadOnlyList<OverviewCard> cards =
         [
             .. overview.Buckets
                 .Where(bucket => bucket.SystemRole == BucketSystemRole.None || bucket.Available.Amount != 0m)
-                .Select(bucket => new OverviewCard(bucket)),
+                .Select(bucket => new OverviewCard(bucket, colours.Of(bucket.Id))),
         ];
 
         return new OverviewView(overview, cards);
@@ -81,7 +83,8 @@ public sealed class OverviewView
 
 /// <summary>One bucket's card on the Overview.</summary>
 /// <param name="Bucket">The bucket and its balances.</param>
-public sealed record OverviewCard(BucketSummaryDto Bucket)
+/// <param name="Colour">The bucket's category colour, grey without one (DESIGN 4).</param>
+public sealed record OverviewCard(BucketSummaryDto Bucket, string Colour)
 {
     /// <summary>Resource key of the label of a savings bucket's figure.</summary>
     public const string AvailableKey = "Overview.Available";

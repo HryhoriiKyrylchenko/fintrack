@@ -1,0 +1,18 @@
+@* The tooltip of a chart point (plan 2 step 24, C8): the default one shows the raw double. MudBlazor has already moved a template to the
+   point, so the position is zero. Its text is white, so the background is one dark neutral and not the series' colour (yellow is too light). Labels is null for a donut (see ChartText.TooltipOf). *@
+
+<MudBlazor.Charts.ChartTooltip Title="@ChartText.TooltipOf(Titles, Labels, Path.Index, Path.LabelXValue)" Color="var(--mud-palette-gray-darker)" X="0" Y="0" />
+
+@code {
+    /// <summary>The hovered path, from the chart's <c>TooltipTemplate</c>.</summary>
+    [Parameter, EditorRequired]
+    public SvgPath Path { get; set; } = default!;
+
+    /// <summary>The texts, one list per series, one text per point.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<IReadOnlyList<string>> Titles { get; set; } = default!;
+
+    /// <summary>The X labels of a line or bar chart; <c>null</c> for a donut.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Labels { get; set; }
+}

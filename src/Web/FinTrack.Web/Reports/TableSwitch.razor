@@ -1,0 +1,16 @@
+@* A chart's "show as table" switch (DESIGN 10, 12): the table has the same figures as the chart. *@
+@inject IStringLocalizer<SharedResource> L
+
+<div class="fintrack-table-switch">
+    <MudSwitch T="bool" Value="Value" ValueChanged="ValueChanged" Color="Color.Primary" Label="@L["Reports.Chart.ShowAsTable"]" />
+</div>
+
+@code {
+    /// <summary>Whether the table is shown.</summary>
+    [Parameter]
+    public bool Value { get; set; }
+
+    /// <summary>The switch was used.</summary>
+    [Parameter]
+    public EventCallback<bool> ValueChanged { get; set; }
+}

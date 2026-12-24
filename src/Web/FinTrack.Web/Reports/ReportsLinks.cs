@@ -11,6 +11,31 @@ public static class ReportsLinks
     /// <summary>The monthly report of <paramref name="month"/>.</summary>
     public static string Monthly(YearMonth month) => "reports?month=" + month.ToString();
 
+    /// <summary>The net worth tab over <paramref name="period"/>.</summary>
+    public static string NetWorth(ReportPeriod period)
+    {
+        ArgumentNullException.ThrowIfNull(period);
+        return $"reports?tab={ReportAddress.TabValue(ReportTab.NetWorth)}&period={period.AddressValue}";
+    }
+
+    /// <summary>The plan versus actual tab over <paramref name="period"/>.</summary>
+    public static string Plans(ReportPeriod period)
+    {
+        ArgumentNullException.ThrowIfNull(period);
+        return $"reports?tab={ReportAddress.TabValue(ReportTab.Plans)}&period={period.AddressValue}";
+    }
+
+    /// <summary>The allocation tab.</summary>
+    public const string Allocation = "reports?tab=allocation";
+
+    /// <summary>The history of <paramref name="bucketId"/> over <paramref name="period"/>; without a bucket, of the first one.</summary>
+    public static string BucketHistory(Guid? bucketId, ReportPeriod period)
+    {
+        ArgumentNullException.ThrowIfNull(period);
+        var address = $"reports?tab={ReportAddress.TabValue(ReportTab.Bucket)}&period={period.AddressValue}";
+        return bucketId is { } id ? $"{address}&bucket={id:D}" : address;
+    }
+
     /// <summary>The detail page of a plan.</summary>
     public static string Plan(Guid planId) => $"plans/{planId:D}";
 }

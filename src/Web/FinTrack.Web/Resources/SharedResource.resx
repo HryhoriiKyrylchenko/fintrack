@@ -2485,7 +2485,7 @@
   <data name="Reports.Monthly.HeadingSoFar" xml:space="preserve">
     <value>{0} so far</value>
   </data>
-  <data name="Reports.Monthly.KnownOn" xml:space="preserve">
+  <data name="Reports.KnownOn" xml:space="preserve">
     <value>As known on {0}: every correction made since is included, so the figures of a past month can change when an entry is dated back or reversed.</value>
   </data>
   <data name="Reports.Monthly.SoFar" xml:space="preserve">
@@ -2721,6 +2721,78 @@
   </data>
   <data name="Reports.Csv.Note.ChangeUnavailable" xml:space="preserve">
     <value>Not available: it is given when both totals are.</value>
+  </data>
+  <data name="Reports.Tab.NetWorth" xml:space="preserve">
+    <value>Net worth</value>
+  </data>
+  <data name="Reports.Period.Label" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="Reports.Period.6m" xml:space="preserve">
+    <value>6 months</value>
+  </data>
+  <data name="Reports.Period.1y" xml:space="preserve">
+    <value>1 year</value>
+  </data>
+  <data name="Reports.Period.2y" xml:space="preserve">
+    <value>2 years</value>
+  </data>
+  <data name="Reports.Period.5y" xml:space="preserve">
+    <value>5 years</value>
+  </data>
+  <data name="Reports.Chart.Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Reports.Chart.Tooltip" xml:space="preserve">
+    <value>{0} | {1}</value>
+  </data>
+  <data name="Reports.Chart.ShowAsTable" xml:space="preserve">
+    <value>Show as table</value>
+  </data>
+  <data name="Reports.NetWorth.Title" xml:space="preserve">
+    <value>Net worth over time in {0}</value>
+  </data>
+  <data name="Reports.NetWorth.Description" xml:space="preserve">
+    <value>Line chart of net worth at the end of each month in {0}, from {1} to {2}. Show as table gives every figure.</value>
+  </data>
+  <data name="Reports.NetWorth.Gap" xml:space="preserve">
+    <value>A month without an exchange rate is a gap. The table says why and keeps each currency's own amount.</value>
+  </data>
+  <data name="Reports.NetWorth.CurrentGap" xml:space="preserve">
+    <value>No exchange rate is known for today yet. The Overview may still show a total, at the newest stored rate.</value>
+  </data>
+  <data name="Reports.NetWorth.NothingToDraw" xml:space="preserve">
+    <value>There is no chart: no month of this period has an exchange rate. Show as table gives each currency's own amounts.</value>
+  </data>
+  <data name="Reports.Column.Month" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="Reports.NetWorth.Column.Total" xml:space="preserve">
+    <value>Net worth in {0}</value>
+  </data>
+  <data name="Reports.NetWorth.Column.Own" xml:space="preserve">
+    <value>Held in {0}</value>
+  </data>
+  <data name="Reports.NetWorth.Column.Note" xml:space="preserve">
+    <value>Rate</value>
+  </data>
+  <data name="Reports.NetWorth.Note.RateUnavailable" xml:space="preserve">
+    <value>No exchange rate is known for {0}.</value>
+  </data>
+  <data name="Reports.NetWorth.Empty.Title" xml:space="preserve">
+    <value>No net worth to show yet</value>
+  </data>
+  <data name="Reports.NetWorth.Empty.Text" xml:space="preserve">
+    <value>This shows what all your buckets held at the end of each month. It starts with your first entry.</value>
+  </data>
+  <data name="Reports.ExportNamed" xml:space="preserve">
+    <value>Export CSV for {0} to {1}</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorthTotal" xml:space="preserve">
+    <value>Net worth, all currencies converted</value>
+  </data>
+  <data name="Reports.Csv.Item.NetWorth" xml:space="preserve">
+    <value>Net worth</value>
   </data>
   <data name="Plans.Bulk.Pause" xml:space="preserve">
     <value>Pause plans</value>
@@ -2982,5 +3054,194 @@
   </data>
   <data name="Reconcile.Adjust.NoBucket.ArchivedDecrease" xml:space="preserve">
     <value>The buckets this difference belongs to are archived and empty now, so money cannot be taken from them on an earlier day. Check the balances recorded for that day, or reconcile a later day.</value>
+  </data>
+  <data name="Reports.Tab.Plans" xml:space="preserve">
+    <value>Plan versus actual</value>
+  </data>
+  <data name="Reports.Tab.Allocation" xml:space="preserve">
+    <value>Allocation</value>
+  </data>
+  <data name="Reports.Tab.Bucket" xml:space="preserve">
+    <value>Bucket history</value>
+  </data>
+  <data name="Reports.Chart.SeriesTooltip" xml:space="preserve">
+    <value>{0} | {1}: {2}</value>
+  </data>
+  <data name="Reports.Plans.Series.Label" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="Reports.Plans.Series.Total" xml:space="preserve">
+    <value>All plans in {0}</value>
+  </data>
+  <data name="Reports.Plans.Series.Bucket" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Reports.Plans.Title" xml:space="preserve">
+    <value>Planned and contributed per month: {0}</value>
+  </data>
+  <data name="Reports.Plans.Planned" xml:space="preserve">
+    <value>Planned</value>
+  </data>
+  <data name="Reports.Plans.Contributed" xml:space="preserve">
+    <value>Contributed</value>
+  </data>
+  <data name="Reports.Plans.Description" xml:space="preserve">
+    <value>Bar chart of planned and contributed amounts per month for {0}, from {1} to {2}. Show as table gives every figure.</value>
+  </data>
+  <data name="Reports.Plans.Unlinked" xml:space="preserve">
+    <value>Deposits and transfers without a plan are not in this report.</value>
+  </data>
+  <data name="Reports.Plans.WholeMonth" xml:space="preserve">
+    <value>The current month counts the whole month's plan, although the month is not over.</value>
+  </data>
+  <data name="Reports.Plans.TooLong" xml:space="preserve">
+    <value>More than 12 months do not fit a chart on a screen this narrow, so this is the table.</value>
+  </data>
+  <data name="Reports.Plans.Empty.Title" xml:space="preserve">
+    <value>No plans in this period</value>
+  </data>
+  <data name="Reports.Plans.Empty.Text" xml:space="preserve">
+    <value>This compares what your plans ask each month with what you contributed to them. No plan has anything in this period.</value>
+  </data>
+  <data name="Reports.Plans.Empty.Action" xml:space="preserve">
+    <value>Go to plans</value>
+  </data>
+  <data name="Reports.Csv.Item.TotalPlanned" xml:space="preserve">
+    <value>Planned, all plans</value>
+  </data>
+  <data name="Reports.Csv.Item.TotalContributed" xml:space="preserve">
+    <value>Contributed, all plans</value>
+  </data>
+  <data name="Reports.Allocation.Title" xml:space="preserve">
+    <value>Allocation between buckets in {0}</value>
+  </data>
+  <data name="Reports.Allocation.Description" xml:space="preserve">
+    <value>Donut chart of what each bucket holds, converted to {0}. Show as table gives every figure.</value>
+  </data>
+  <data name="Reports.Allocation.Total" xml:space="preserve">
+    <value>Shares are of {0}, the sum of the amounts above zero. It is not your net worth.</value>
+  </data>
+  <data name="Reports.Allocation.Negative" xml:space="preserve">
+    <value>Not drawn, because they are below zero: {0}.</value>
+  </data>
+  <data name="Reports.Allocation.NoRate" xml:space="preserve">
+    <value>An exchange rate is missing, so there are no shares and no chart. Each bucket's own amount is shown.</value>
+  </data>
+  <data name="Reports.Allocation.NothingToDraw" xml:space="preserve">
+    <value>No bucket holds money above zero, so there is nothing to draw.</value>
+  </data>
+  <data name="Reports.Allocation.Unallocated" xml:space="preserve">
+    <value>Unallocated</value>
+  </data>
+  <data name="Reports.Allocation.Other" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="Reports.Allocation.Tooltip" xml:space="preserve">
+    <value>{0} | {1} | {2}</value>
+  </data>
+  <data name="Reports.Allocation.Empty.Title" xml:space="preserve">
+    <value>Nothing to allocate yet</value>
+  </data>
+  <data name="Reports.Allocation.Empty.Text" xml:space="preserve">
+    <value>This shows how your money is spread over your buckets today. All of them are empty.</value>
+  </data>
+  <data name="Reports.Allocation.ExportNamed" xml:space="preserve">
+    <value>Export CSV of the allocation</value>
+  </data>
+  <data name="Reports.Allocation.Column.Bucket" xml:space="preserve">
+    <value>Bucket</value>
+  </data>
+  <data name="Reports.Allocation.Column.Own" xml:space="preserve">
+    <value>Holds</value>
+  </data>
+  <data name="Reports.Allocation.Column.Converted" xml:space="preserve">
+    <value>In {0}</value>
+  </data>
+  <data name="Reports.Allocation.Column.RateDate" xml:space="preserve">
+    <value>Rate date</value>
+  </data>
+  <data name="Reports.Allocation.Column.Share" xml:space="preserve">
+    <value>Share</value>
+  </data>
+  <data name="Reports.Csv.Column.Converted" xml:space="preserve">
+    <value>Converted amount</value>
+  </data>
+  <data name="Reports.Csv.Column.ConvertedCurrency" xml:space="preserve">
+    <value>Converted currency</value>
+  </data>
+  <data name="Reports.Csv.Column.Share" xml:space="preserve">
+    <value>Share of the total (fraction)</value>
+  </data>
+  <data name="Reports.Csv.Item.AllocationTotal" xml:space="preserve">
+    <value>Total of the amounts above zero</value>
+  </data>
+  <data name="Reports.Bucket.Label" xml:space="preserve">
+    <value>Bucket</value>
+  </data>
+  <data name="Reports.Bucket.Archived" xml:space="preserve">
+    <value>{0} (archived)</value>
+  </data>
+  <data name="Reports.Bucket.Title" xml:space="preserve">
+    <value>Available in {0} over time in {1}</value>
+  </data>
+  <data name="Reports.Bucket.Description" xml:space="preserve">
+    <value>Line chart of what was available in {0} at the end of each month, from {1} to {2}. Show as table gives every figure.</value>
+  </data>
+  <data name="Reports.Bucket.TitleInvested" xml:space="preserve">
+    <value>Invested in {0} over time in {1}</value>
+  </data>
+  <data name="Reports.Bucket.DescriptionInvested" xml:space="preserve">
+    <value>Line chart of what was invested in {0} at the end of each month, from {1} to {2}. Show as table gives every figure.</value>
+  </data>
+  <data name="Reports.Bucket.RowsHintInvested" xml:space="preserve">
+    <value>Each row shows what was invested at the end of the month. Open it for every figure.</value>
+  </data>
+  <data name="Reports.Bucket.Invested" xml:space="preserve">
+    <value>Invested</value>
+  </data>
+  <data name="Reports.Bucket.Empty.Title" xml:space="preserve">
+    <value>No history in this period</value>
+  </data>
+  <data name="Reports.Bucket.Empty.Text" xml:space="preserve">
+    <value>This shows what a bucket held month by month. It had no money and no entry in this period.</value>
+  </data>
+  <data name="Reports.Bucket.RowsHint" xml:space="preserve">
+    <value>Each row shows what was available at the end of the month. Open it for every figure.</value>
+  </data>
+  <data name="Reports.Bucket.Group.Balances" xml:space="preserve">
+    <value>Balances at the end of the month</value>
+  </data>
+  <data name="Reports.Bucket.Group.InAndOut" xml:space="preserve">
+    <value>Money in and out</value>
+  </data>
+  <data name="Reports.Bucket.Group.Moves" xml:space="preserve">
+    <value>Transfers and loans</value>
+  </data>
+  <data name="Reports.Bucket.Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Reports.Bucket.NetContributed" xml:space="preserve">
+    <value>Net contributed</value>
+  </data>
+  <data name="Reports.Bucket.OutstandingPrincipal" xml:space="preserve">
+    <value>Lent out, not repaid</value>
+  </data>
+  <data name="Reports.Bucket.LentOut" xml:space="preserve">
+    <value>Lent from this bucket</value>
+  </data>
+  <data name="Reports.Bucket.RepaidToBucket" xml:space="preserve">
+    <value>Repaid to this bucket</value>
+  </data>
+  <data name="Reports.Bucket.BorrowedIn" xml:space="preserve">
+    <value>Borrowed into this bucket</value>
+  </data>
+  <data name="Reports.Bucket.RepaidFromBucket" xml:space="preserve">
+    <value>Repaid by this bucket</value>
+  </data>
+  <data name="Buckets.History" xml:space="preserve">
+    <value>History</value>
+  </data>
+  <data name="Buckets.HistoryNamed" xml:space="preserve">
+    <value>History of {0}</value>
   </data>
 </root>

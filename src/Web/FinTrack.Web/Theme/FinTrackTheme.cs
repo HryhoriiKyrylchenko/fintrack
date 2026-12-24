@@ -16,6 +16,15 @@ public static class FinTrackTheme
     private const string Regular = "400";
     private const string SemiBold = "600";
 
+    /// <summary>
+    /// DESIGN 4's colour-blind-safe category colours, in the order they are assigned (<c>CategoryColours</c>), the same in both themes.
+    /// </summary>
+    public static IReadOnlyList<string> CategoryPalette { get; } =
+        ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442"];
+
+    /// <summary>The grey of <c>Unallocated</c>, "Other" and every bucket without a category colour (DESIGN 4).</summary>
+    public const string CategoryGrey = "#999999";
+
     /// <summary>The application theme with its light and dark palettes.</summary>
     public static MudTheme Theme { get; } = new()
     {

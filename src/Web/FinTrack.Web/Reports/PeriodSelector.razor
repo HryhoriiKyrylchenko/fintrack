@@ -1,0 +1,24 @@
+@* How far back a report over time goes (DESIGN 12): 6 months, 1 year, 2 years or 5 years, ending at the current month. *@
+@inject IStringLocalizer<SharedResource> L
+
+<div class="fintrack-report-bar__period">
+    <MudSelect T="ReportPeriod" Label="@L["Reports.Period.Label"]" Value="Value" ValueChanged="ValueChanged" ToStringFunc="Display"
+               Variant="Variant.Outlined">
+        @foreach (var period in ReportPeriod.All)
+        {
+            <MudSelectItem T="ReportPeriod" Value="period">@Display(period)</MudSelectItem>
+        }
+    </MudSelect>
+</div>
+
+@code {
+    /// <summary>The chosen period.</summary>
+    [Parameter, EditorRequired]
+    public ReportPeriod Value { get; set; } = default!;
+
+    /// <summary>Another period was chosen.</summary>
+    [Parameter]
+    public EventCallback<ReportPeriod> ValueChanged { get; set; }
+
+    private string Display(ReportPeriod? period) => period is null ? string.Empty : L[period.LabelKey];
+}

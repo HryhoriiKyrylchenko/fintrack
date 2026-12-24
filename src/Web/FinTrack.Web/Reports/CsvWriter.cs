@@ -41,6 +41,13 @@ public sealed class CsvWriter
         return decimalSeparator == "." ? text : text.Replace(".", decimalSeparator, StringComparison.Ordinal);
     }
 
+    /// <summary>A number that is not money (a share) as a field: its own digits, with the owner's decimal separator.</summary>
+    public string Number(decimal value)
+    {
+        var text = value.ToString(CultureInfo.InvariantCulture);
+        return decimalSeparator == "." ? text : text.Replace(".", decimalSeparator, StringComparison.Ordinal);
+    }
+
     /// <summary>A day as a field: <c>yyyy-MM-dd</c>.</summary>
     public static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

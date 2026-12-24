@@ -1,0 +1,61 @@
+@* Paired bars over months (plan 2 step 24, C8, DESIGN 12): planned (neutral) and contributed (primary), from zero, the legend under the
+   chart, the month and exact amount in the tooltip (also on tap). Drawn twice, one of them shown per width. *@
+
+<MudHidden Breakpoint="Breakpoint.SmAndDown">
+    @Chart(false)
+</MudHidden>
+<MudHidden Breakpoint="Breakpoint.MdAndUp">
+    @Chart(true)
+</MudHidden>
+
+@code {
+    /// <summary>The X labels, unique.</summary>
+    [Parameter, EditorRequired]
+    public string[] Labels { get; set; } = default!;
+
+    /// <summary>The name of the first series.</summary>
+    [Parameter, EditorRequired]
+    public string PlannedName { get; set; } = default!;
+
+    /// <summary>The values of the first series, for drawing.</summary>
+    [Parameter, EditorRequired]
+    public double?[] Planned { get; set; } = default!;
+
+    /// <summary>The name of the second series.</summary>
+    [Parameter, EditorRequired]
+    public string ContributedName { get; set; } = default!;
+
+    /// <summary>The values of the second series, for drawing.</summary>
+    [Parameter, EditorRequired]
+    public double?[] Contributed { get; set; } = default!;
+
+    /// <summary>The tooltips, one list per series.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<IReadOnlyList<string>> Tooltips { get; set; } = default!;
+
+    /// <summary>The chart's text alternative.</summary>
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = default!;
+
+    private RenderFragment Chart(bool narrow) => __builder =>
+    {
+        var series = new List<ChartSeries<double>>
+        {
+            new() { Name = PlannedName, Data = Planned },
+            new() { Name = ContributedName, Data = Contributed },
+        };
+        var options = new BarChartOptions
+        {
+            ChartPalette = ["var(--mud-palette-text-secondary)", "var(--mud-palette-primary)"],
+            YAxisToStringFunc = value => ChartText.Axis(value, CultureInfo.CurrentCulture),
+            XAxisLabelInterval = ChartText.LabelInterval(Labels.Length, narrow),
+        };
+
+        <MudChart T="double" ChartType="ChartType.Bar" ChartSeries="series" ChartLabels="Labels" ChartOptions="options"
+                  Width="100%" Height="300px" MatchBoundsToSize="true" role="img" aria-label="@Description">
+            <TooltipTemplate Context="point">
+                <ChartPointTooltip Path="point.Item1" Titles="Tooltips" Labels="Labels" />
+            </TooltipTemplate>
+        </MudChart>
+    };
+}
