@@ -27,8 +27,6 @@ public class GetMonthlyReportHandlerTests
 
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
 
-    private static Money Eur(decimal amount) => Money.From(amount, Currency.Eur);
-
     private static DateOnly Day(int year, int month, int day) => new(year, month, day);
 
     private static readonly string[] LineNames =

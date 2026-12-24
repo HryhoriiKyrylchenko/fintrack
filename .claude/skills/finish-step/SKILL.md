@@ -18,6 +18,10 @@ Do each item, or say why it does not apply. Report what was verified and what wa
    - Never run the harness while a reviewer is reading the files it edits.
    - Afterwards run `dotnet build --no-incremental`.
 3. **Build:** `dotnet build -c Debug` and `dotnet build -c Release`, both with 0 warnings. Warnings are errors. The usual cause is IDE1006: private fields are camelCase with no `_`.
+   - **Sonar:** then run `pwsh scripts/dev/sonar-check.ps1` (about 35 to 75 seconds; a first run about 3 minutes). It lists the Sonar findings in the files that differ from `main`; never run it during another build.
+     - Fix a finding when the fix makes the code clearer or safer. Never change behaviour, a contract or a documented exception only to satisfy a rule.
+     - Report the findings you leave, with the reason. A finding in code the change did not touch may stay.
+     - Exit code 2 means the check did not run: say so, never "no findings".
 4. **Tests:**
    - Run the touched projects: `dotnet test --project <path>`.
    - Then run everything as CI does: `dotnet test --solution FinTrack.sln -c Release --no-build`. Always run the whole suite: a contract change can break pinned tests in another project.

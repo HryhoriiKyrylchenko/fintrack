@@ -231,7 +231,7 @@ public class LimitHandlerTests
         (await Send(command)).IsSuccess.ShouldBeTrue();
         (await Send(command with { RaiseLimit = null, GroupId = null })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
         (await Send(command with { RaiseLimit = command.RaiseLimit! with { Limit = Pln(300m) } })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
-        (await Send(command with { RaiseLimit = command.RaiseLimit! with { Id = Guid.CreateVersion7() } })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
+        (await Send(command with { RaiseLimit = command.RaiseLimit with { Id = Guid.CreateVersion7() } })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
         (await Send(command with { Id = Guid.CreateVersion7() })).ShouldFailWith(BudgetErrorCodes.EntryIdReused, ErrorKind.Conflict);
         ledger.Commits.Count.ShouldBe(2);
     }

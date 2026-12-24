@@ -222,7 +222,7 @@ public class AddDepositHandlerTests
     public void Validator_ChecksTheTags()
     {
         var validator = new AddDepositValidator();
-        AddDeposit With(params string[] tags) => new(Guid.CreateVersion7(), Money.From(1m, Currency.Pln), Today, Guid.CreateVersion7(), null, null, tags);
+        static AddDeposit With(params string[] tags) => new(Guid.CreateVersion7(), Money.From(1m, Currency.Pln), Today, Guid.CreateVersion7(), null, null, tags);
 
         validator.Validate(With("car", "Car")).Errors.ShouldContain(error => error.PropertyName == "Tags" && error.ErrorCode == EntryRules.DistinctTags);
         validator.Validate(With([.. Enumerable.Range(1, 11).Select(number => $"t{number}")])).Errors.ShouldContain(error => error.PropertyName == "Tags" && error.ErrorCode == EntryRules.TooManyTags);

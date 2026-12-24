@@ -144,7 +144,7 @@ public class AllocationViewTests
     [Fact]
     public void ABucket_HasTheSameColour_InTheAllocation_TheHistoryChoice_AndOnTheOverview()
     {
-        BucketDto Definition(string? name, BucketStatus status = BucketStatus.Active) =>
+        static BucketDto Definition(string? name, BucketStatus status = BucketStatus.Active) =>
             new(Guid.CreateVersion7(), name, Currency.Pln, BucketKind.Savings, null, status, name is null ? BucketSystemRole.Unallocated : BucketSystemRole.None);
 
         var unallocated = Definition(null);

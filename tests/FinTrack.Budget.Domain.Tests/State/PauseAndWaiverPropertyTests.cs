@@ -105,7 +105,7 @@ public class PauseAndWaiverPropertyTests
                 ? end is null
                 : end is { } last
                     && YearMonth.MonthsBetween(shift.ValidTo!.Value, last) == shift.Pauses.Sum(pause => CountWithin(pause, shift.ValidFrom, last))
-                    && walked.Count == YearMonth.MonthsBetween(shift.ValidFrom, shift.ValidTo!.Value) + 1;
+                    && walked.Count == YearMonth.MonthsBetween(shift.ValidFrom, shift.ValidTo.Value) + 1;
 
             return shiftOk && PlanSchedule.EffectiveEnd(skip) == skip.ValidTo;
         });
