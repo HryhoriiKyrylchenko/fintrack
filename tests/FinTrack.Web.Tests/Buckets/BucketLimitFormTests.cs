@@ -424,13 +424,13 @@ public class BucketLimitFormTests
         var form = Form(limit: 5000m);
         form.LimitText = "6000";
         form.GoalMonth = M(2027, 6);
-        form.PartialSuccessKey.ShouldBeNull();
+        form.GoalFailureKey.ShouldBeNull();
 
         var result = await form.SendAsync(api.Client, Cancellation);
 
         form.LimitSavedWithoutGoal.ShouldBeTrue();
         form.CanRetry(result.ErrorCode!).ShouldBeTrue();
-        form.PartialSuccessKey.ShouldBe("Buckets.Limit.GoalUnknown");
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknown");
         L["Buckets.Limit.GoalUnknown"].ResourceNotFound.ShouldBeFalse();
     }
 
@@ -444,18 +444,18 @@ public class BucketLimitFormTests
         form.GoalMonth = M(2027, 6);
 
         await form.SendAsync(api.Client, Cancellation);
-        form.PartialSuccessKey.ShouldBe("Buckets.Limit.GoalNotSaved");
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalNotSaved");
         L["Buckets.Limit.GoalNotSaved"].ResourceNotFound.ShouldBeFalse();
 
         await form.SendAsync(api.Client, Cancellation);
-        form.PartialSuccessKey.ShouldBe("Buckets.Limit.GoalUnknown");
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknown");
 
         // The lost write may have landed, so a later refusal does not show that the date is not saved.
         await form.SendAsync(api.Client, Cancellation);
-        form.PartialSuccessKey.ShouldBe("Buckets.Limit.GoalUnknown");
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknown");
 
         (await form.SendAsync(api.Client, Cancellation)).IsSuccess.ShouldBeTrue();
-        form.PartialSuccessKey.ShouldBeNull();
+        form.GoalFailureKey.ShouldBeNull();
     }
 
     [Fact]
@@ -615,12 +615,56 @@ public class BucketLimitFormTests
         form.LimitText = "6000";
         form.GoalMonth = M(2027, 6);
         await form.SendAsync(api.Client, Cancellation);
-        form.PartialSuccessKey.ShouldBe("Buckets.Limit.GoalUnknown");
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknown");
 
         form.NoLimit = true;
 
-        form.PartialSuccessKey.ShouldBeNull();
+        form.GoalFailureKey.ShouldBeNull();
         form.ToRequest().Goal.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ALostGoal_ChangedBackToAPassedMonth_IsNotOfferedToBeSentAgain()
+    {
+        var api = new FakeApi();
+        api.Answer(null, ApiClient.ApiUnreachable);
+        var passed = YearMonth.FromDate(Today.AddMonths(-1));
+        var form = Form(limit: 5000m, goal: passed);
+        form.LimitText = "6000";
+        form.GoalMonth = M(2027, 6);
+        await form.SendAsync(api.Client, Cancellation);
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknown");
+
+        form.GoalMonth = passed;
+        form.LimitText = "7000";
+
+        form.ToRequest().Goal.ShouldBeNull();
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknownPassed");
+        L["Buckets.Limit.GoalUnknownPassed"].Value.ShouldBe(
+            "It is not known whether the goal date was saved. The month chosen now has passed, so it is not sent; choose another month to send it.");
+
+        form.GoalMonth = M(2027, 9);
+
+        form.ToRequest().Goal.ShouldBe(new SetBucketGoalRequest(M(2027, 9)));
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknown");
+    }
+
+    [Fact]
+    public async Task ALostGoalAlone_ChangedBackToAPassedMonth_IsToldAsUnknown()
+    {
+        var api = new FakeApi();
+        api.Answer(ApiClient.ApiUnreachable);
+        var passed = YearMonth.FromDate(Today.AddMonths(-1));
+        var form = Form(limit: 5000m, goal: passed);
+        form.GoalMonth = M(2027, 6);
+        await form.SendAsync(api.Client, Cancellation);
+        form.GoalFailureKey.ShouldBeNull();
+
+        form.GoalMonth = passed;
+        form.LimitText = "6000";
+
+        form.ToRequest().Goal.ShouldBeNull();
+        form.GoalFailureKey.ShouldBe("Buckets.Limit.GoalUnknownPassed");
     }
 
     [Fact]
