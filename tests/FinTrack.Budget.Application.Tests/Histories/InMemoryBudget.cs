@@ -104,7 +104,9 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
 
     public Task<OwnerSettings?> GetSettingsAsync(CancellationToken cancellationToken) => Task.FromResult(settings);
 
-    public Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Bucket>>([.. buckets]);
+    // Newest first: a store promises no order, so a handler that needs creation order has to sort.
+    public Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Bucket>>([.. Enumerable.Reverse(buckets)]);
 
     public Task<IReadOnlyList<JournalEntry>> GetJournalAsync(CancellationToken cancellationToken) => Task.FromResult(ReplayOrder.Sort(journal));
 }

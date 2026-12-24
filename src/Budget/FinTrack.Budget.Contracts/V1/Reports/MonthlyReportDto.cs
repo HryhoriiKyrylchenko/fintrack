@@ -136,6 +136,7 @@ public sealed record MonthlyReportingSummaryDto(ConvertedTotalDto Start, Convert
 /// The net worth of every currency at one point in time, converted to the reporting currency: either <paramref name="Amount"/> with
 /// <paramref name="RateDate"/>, or <paramref name="UnavailableReason"/>. All or nothing: when any currency's rate is missing for the day,
 /// the whole point has no amount, because a total without one of its currencies would be wrong; the currency sections stay.
+/// <see cref="NetWorthPointDto"/> uses it the same way; <see cref="AllocationSharesDto"/> says what it means there.
 /// </summary>
 /// <param name="Amount">
 /// The sum of the reporting currency's own net worth and the net worth of every foreign currency that is not exactly zero at the point, each

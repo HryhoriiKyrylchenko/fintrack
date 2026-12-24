@@ -167,6 +167,22 @@ public class MonthEndPropertyTests
         });
 
     [Fact]
+    public void TheActivityOverARange_IsStandingAtsAccrualAndContribution_ForEveryMonth() =>
+        Histories.Sample(operations =>
+        {
+            // From before the first month through after the current one.
+            List<YearMonth> months = [FirstMonth.AddMonths(-1), .. Months(), CurrentMonth.Next(), CurrentMonth.AddMonths(2)];
+            foreach (var plan in Final(Build(operations)).Plans)
+            {
+                PlanSchedule.ActivityIn(plan, months).ShouldBe(months.Select(month =>
+                {
+                    var standing = PlanSchedule.StandingAt(plan, month);
+                    return new PlanMonthActivity(month, standing.Accrued, standing.Contributed);
+                }));
+            }
+        });
+
+    [Fact]
     public void EachMonthsAccrual_IsTheIndependentMonthWalk_CappedPlansIncluded() =>
         Histories.Sample(operations =>
         {

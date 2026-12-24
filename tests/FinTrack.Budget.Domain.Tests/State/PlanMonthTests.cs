@@ -179,6 +179,7 @@ public class PlanMonthTests
         var plan = journal.Replay(journal.Create(journal.Cushion, 100m, Month(2026, 1))).Plans.Single();
 
         Should.Throw<InvalidOperationException>(() => PlanSchedule.StandingAt(plan with { Contributed = Pln(300m) }, Month(2026, 1)));
+        Should.Throw<InvalidOperationException>(() => PlanSchedule.ActivityIn(plan with { Contributed = Pln(300m) }, [Month(2026, 1)]));
         Should.Throw<InvalidOperationException>(() => PlanSchedule.StandingAt(
             plan with { Contributed = Pln(300m), Contributions = [new PlanContribution(new DateOnly(2026, 1, 5), Pln(299m))] },
             Month(2026, 1)));

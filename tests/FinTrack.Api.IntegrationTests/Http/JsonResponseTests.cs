@@ -216,6 +216,115 @@ public sealed class JsonResponseTests : IDisposable
     }
 
     [Fact]
+    public async Task NetWorthHistory_HasTheV1Shape_WithAConversionAndAGap()
+    {
+        var two = Money.From(2.00m, Currency.Eur);
+        var history = new NetWorthHistoryDto(
+            new DateOnly(2026, 1, 15),
+            new YearMonth(2025, 12),
+            new YearMonth(2026, 1),
+            Currency.Pln,
+            [Currency.Eur],
+            [
+                new NetWorthPointDto(
+                    new YearMonth(2025, 12),
+                    new DateOnly(2025, 12, 31),
+                    [new NetWorthAmountDto(two, new ConversionDto(Money.From(8.55m, Currency.Pln), 4.2735m, new DateOnly(2025, 12, 31)))],
+                    new ConvertedTotalDto(Money.From(8.55m, Currency.Pln), new DateOnly(2025, 12, 31), null)),
+                new NetWorthPointDto(
+                    new YearMonth(2026, 1),
+                    new DateOnly(2026, 1, 15),
+                    [new NetWorthAmountDto(two, null)],
+                    new ConvertedTotalDto(null, null, "fx.rate_unavailable")),
+            ],
+            null);
+
+        var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(history)));
+
+        const string Eur2 = "{\"amount\":\"2.00\",\"currency\":\"EUR\"}";
+        response.Body.ShouldBe(
+            "{\"knownOn\":\"2026-01-15\",\"from\":\"2025-12\",\"to\":\"2026-01\",\"reportingCurrency\":\"PLN\",\"currencies\":[\"EUR\"],\"points\":["
+            + "{\"month\":\"2025-12\",\"day\":\"2025-12-31\",\"currencies\":[{\"amount\":" + Eur2 + ",\"conversion\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rate\":\"4.2735\",\"rateDate\":\"2025-12-31\"}}],"
+            + "\"reporting\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rateDate\":\"2025-12-31\",\"unavailableReason\":null}},"
+            + "{\"month\":\"2026-01\",\"day\":\"2026-01-15\",\"currencies\":[{\"amount\":" + Eur2 + ",\"conversion\":null}],"
+            + "\"reporting\":{\"amount\":null,\"rateDate\":null,\"unavailableReason\":\"fx.rate_unavailable\"}}],"
+            + "\"firstEntryMonth\":null}");
+    }
+
+    [Fact]
+    public async Task BucketHistory_HasTheV1Shape()
+    {
+        static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
+
+        var history = new BucketHistoryDto(
+            Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b"),
+            Currency.Pln,
+            new DateOnly(2026, 1, 15),
+            new YearMonth(2026, 1),
+            new YearMonth(2026, 1),
+            [new BucketHistoryPointDto(
+                new YearMonth(2026, 1), new DateOnly(2026, 1, 15),
+                Pln(1m), Pln(2m), Pln(3m), Pln(4m), Pln(5m), Pln(6m), Pln(7m), Pln(8m), Pln(9m), Pln(10m), Pln(11m), Pln(12m), Pln(13m), Pln(14m))]);
+
+        var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(history)));
+
+        static string Json(string name, int amount) => ",\"" + name + "\":{\"amount\":\"" + amount + ".00\",\"currency\":\"PLN\"}";
+        response.Body.ShouldBe(
+            "{\"bucketId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"currency\":\"PLN\",\"knownOn\":\"2026-01-15\",\"from\":\"2026-01\",\"to\":\"2026-01\",\"points\":["
+            + "{\"month\":\"2026-01\",\"day\":\"2026-01-15\""
+            + Json("available", 1) + Json("netContributed", 2) + Json("outstandingPrincipal", 3) + Json("openingBalance", 4)
+            + Json("deposits", 5) + Json("spends", 6) + Json("transfersIn", 7) + Json("transfersOut", 8) + Json("adjustmentsUp", 9)
+            + Json("adjustmentsDown", 10) + Json("lentOut", 11) + Json("repaidToBucket", 12) + Json("borrowedIn", 13) + Json("repaidFromBucket", 14)
+            + "}]}");
+    }
+
+    [Fact]
+    public async Task PlanVersusActual_HasTheV1Shape()
+    {
+        var point = new PlanVersusActualPointDto(new YearMonth(2026, 1), Money.From(500m, Currency.Pln), Money.From(300m, Currency.Pln));
+        var report = new PlanVersusActualDto(
+            new DateOnly(2026, 1, 15),
+            new YearMonth(2026, 1),
+            new YearMonth(2026, 1),
+            [new PlanVersusActualBucketDto(Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b"), "Holiday", Currency.Pln, [point])],
+            [new PlanVersusActualCurrencyDto(Currency.Pln, [point])]);
+
+        var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(report)));
+
+        const string Points = "\"points\":[{\"month\":\"2026-01\",\"accrued\":{\"amount\":\"500.00\",\"currency\":\"PLN\"},\"contributed\":{\"amount\":\"300.00\",\"currency\":\"PLN\"}}]";
+        response.Body.ShouldBe(
+            "{\"knownOn\":\"2026-01-15\",\"from\":\"2026-01\",\"to\":\"2026-01\","
+            + "\"buckets\":[{\"bucketId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"bucketName\":\"Holiday\",\"currency\":\"PLN\"," + Points + "}],"
+            + "\"currencies\":[{\"currency\":\"PLN\"," + Points + "}]}");
+    }
+
+    [Fact]
+    public async Task AllocationShares_HaveTheV1Shape_WithAConversionAShareAndNullFields()
+    {
+        var first = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b");
+        var second = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c");
+        var allocation = new AllocationSharesDto(
+            new DateOnly(2026, 1, 15),
+            Currency.Pln,
+            new ConvertedTotalDto(Money.From(8.55m, Currency.Pln), new DateOnly(2026, 1, 14), null),
+            [
+                new AllocationShareDto(first, "Holiday", BucketKind.Savings, BucketSystemRole.None, Money.From(2.00m, Currency.Eur),
+                    new ConversionDto(Money.From(8.55m, Currency.Pln), 4.2735m, new DateOnly(2026, 1, 14)), 0.691026m),
+                new AllocationShareDto(second, null, BucketKind.Investment, BucketSystemRole.Unallocated, Money.From(-1.00m, Currency.Pln), null, null),
+            ]);
+
+        var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(allocation)));
+
+        response.Body.ShouldBe(
+            "{\"knownOn\":\"2026-01-15\",\"reportingCurrency\":\"PLN\","
+            + "\"total\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rateDate\":\"2026-01-14\",\"unavailableReason\":null},\"buckets\":["
+            + "{\"bucketId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":\"Holiday\",\"kind\":\"Savings\",\"systemRole\":\"None\",\"available\":{\"amount\":\"2.00\",\"currency\":\"EUR\"},"
+            + "\"conversion\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rate\":\"4.2735\",\"rateDate\":\"2026-01-14\"},\"share\":\"0.691026\"},"
+            + "{\"bucketId\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c\",\"name\":null,\"kind\":\"Investment\",\"systemRole\":\"Unallocated\",\"available\":{\"amount\":\"-1.00\",\"currency\":\"PLN\"},"
+            + "\"conversion\":null,\"share\":null}]}");
+    }
+
+    [Fact]
     public async Task JournalPage_HasTheV1Shape()
     {
         var transfer = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b");

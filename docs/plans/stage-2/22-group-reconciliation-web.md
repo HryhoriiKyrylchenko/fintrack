@@ -66,3 +66,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Found by the run and fixed: after a dialog, the old rows of the Buckets page and the Accounts tab stayed usable while the list reloaded, so a quick second save could overwrite the first. Both now redraw at once (after the second review; checked in the browser).
 - **Not verified:** the page wiring (the reloads after *Cancel*, the Reconcile page's load counter, the redraw) has no unit test, only the browser run; the dialog's limit of 10 accounts in the browser; keyboard-only use; the last redraw check in the dark theme.
 - **Follow-up:** on phones the closed "More" sheet covers the lower half of the bottom navigation labels. It is older than this step and gets its own branch.
+- *Merged as PR #112 (`fa9c45e`); CI green on the pull request and on `main` (4482 tests, 3 explicit skipped).* The follow-up is PR #113 (`35d29f1`).
