@@ -33,7 +33,8 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
 /// (step 9), pauses, their changes and waivers (step 10), bulk pauses and their changes in one group (plan 2 step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
 /// loans (step 12), allocations of new money and from a bucket with their raises (step 17), reversals, archiving,
-/// unarchiving (plan 1b step 2), renaming, goals (plan 2 step 25), backdating,
+/// unarchiving (plan 1b step 2), renaming, goals (plan 2 step 25), priorities and saved settings with their remainder policy (step 27;
+/// neither changes a replayed figure), backdating,
 /// and repeats of earlier commands) run through
 /// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold, and after every
 /// accepted command no entry it wrote left a bucket above the limit of the entry's date (B12). At the
@@ -101,6 +102,8 @@ public class BudgetModelTests
         Rename,
         SetHomeAccounts,
         SetGoal,
+        SetPriority,
+        SaveSettings,
         Repeat,
     }
 
@@ -127,14 +130,15 @@ public class BudgetModelTests
     // 4 repayments per 300 histories were accepted). Plan amounts and ends are changed, plans paused (alone and together) and pauses
     // changed more often too: once plan 2 step 12 gave AllocateLoans weight 8 (so that lenders with several open loans are repaid
     // together in many histories), an accepted SetPlanEnd or ChangePlanPause(s) was missing from about 3 runs in 20 of the coverage
-    // check below.
+    // check below. Plan 2 step 27 doubled the weight of the bulk pauses, after an accepted ChangePlanPauses was missing once.
+    // Priorities and settings need no more than their share of all kinds.
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
         (2, Gen.OneOf(Gen.Const(Kind.ChangePlanAmount), Gen.Const(Kind.SetPlanEnd))),
         (5, Gen.OneOf(Gen.Const(Kind.PausePlan), Gen.Const(Kind.ChangePlanPause))),
         (1, Gen.Const(Kind.WaiveShortfall)),
-        (4, Gen.OneOf(Gen.Const(Kind.PausePlans), Gen.Const(Kind.ChangePlanPauses))),
+        (8, Gen.OneOf(Gen.Const(Kind.PausePlans), Gen.Const(Kind.ChangePlanPauses))),
         (3, Gen.OneOf(Gen.Const(Kind.SetBucketLimit), Gen.Const(Kind.RaiseLimitDeposit), Gen.Const(Kind.Deposit))),
         (4, Gen.OneOf(Gen.Const(Kind.CreateBucket), Gen.Const(Kind.OpeningBalance))),
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
@@ -196,7 +200,8 @@ public class BudgetModelTests
         // Every kind is accepted somewhere, and every kind that can break a rule is rejected somewhere,
         // so the invariants above are checked against real successes and real refusals of each command.
         // 600 histories, with the weights of Kinds: at 300 an accepted ChangePlanPauses was still missing from about 1 run in 60
-        // (600 cost about 0.8 s more and missed nothing in 60 runs).
+        // (600 cost about 0.8 s more and missed nothing in 60 runs, with the weights before plan 2 step 27).
+        // CsCheck_Time replaces the count: a busy machine then runs fewer (about 470 in 20 s), which the weights must leave room for.
         accepted.ShouldBe(Enum.GetValues<Kind>(), ignoreOrder: true);
         Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat).ShouldAllBe(kind => rejected.Contains(kind));
     }
@@ -239,6 +244,7 @@ public class BudgetModelTests
             var entries = budget.Journal.Count;
             var buckets = budget.Buckets.ToList();
             var journalBefore = budget.Journal.ToList();
+            var policyBefore = StoredPolicy();
 
             // Invariant 9 and the rules the preview and the command share (B16): the preview of the very request, before it is sent.
             var preview = !isRepeat && command is AllocatePayment previewed ? Preview(previewed) : null;
@@ -289,6 +295,16 @@ public class BudgetModelTests
                 if (command is SetBucketGoal goal)
                 {
                     CheckGoalSet(goal, buckets, version);
+                }
+
+                if (command is SetBucketPriority priority)
+                {
+                    CheckPrioritySet(priority, buckets, journalBefore, version);
+                }
+
+                if (command is SaveOwnerSettings save)
+                {
+                    CheckSettingsSaved(save, buckets, entries, version, policyBefore);
                 }
             }
 
@@ -353,6 +369,49 @@ public class BudgetModelTests
 
             var changed = bucketsBefore.Single(candidate => candidate.Id == command.Id).TargetMonth != command.TargetMonth;
             budget.Version.ShouldBe(changed ? versionBefore + 1 : versionBefore);
+        }
+
+        // Usually an active bucket, otherwise any bucket (archived ones are refused) or an unknown one. A few values, so that the same one
+        // is set again often, the bounds among them; every fifth command clears it. The validator's refusals have their own tests.
+        private static SetBucketPriority PriorityCommand(Operation operation, List<Bucket> active, IReadOnlyList<Bucket> all)
+        {
+            var bucket = operation.Fee < 2 && active.Count > 0 ? active[operation.A % active.Count]
+                : operation.Fee == 3 || all.Count == 0 ? null
+                : all[operation.A % all.Count];
+            int? priority = operation.OtherUnits % 5 == 0 ? null : (operation.B % 3) switch { 0 => 1, 1 => 2, _ => 99 };
+            return new SetBucketPriority(bucket?.Id ?? Guid.CreateVersion7(), priority);
+        }
+
+        // An accepted command left the bucket active with the priority named, no new entry and every balance as before; the same value wrote nothing.
+        private void CheckPrioritySet(SetBucketPriority command, List<Bucket> bucketsBefore, List<JournalEntry> journalBefore, long versionBefore)
+        {
+            var bucket = budget.Buckets.Single(candidate => candidate.Id == command.Id);
+            bucket.Status.ShouldBe(BucketStatus.Active);
+            bucket.Priority.ShouldBe(command.Priority);
+            budget.Journal.Count.ShouldBe(journalBefore.Count);
+
+            var before = BudgetState.Replay(bucketsBefore, journalBefore, Today);
+            var after = BudgetState.Replay(budget.Buckets, budget.Journal, Today);
+            foreach (var each in bucketsBefore)
+            {
+                after.BalanceOf(each.BucketId).ShouldBe(before.BalanceOf(each.BucketId));
+            }
+
+            var changed = bucketsBefore.Single(candidate => candidate.Id == command.Id).Priority != command.Priority;
+            budget.Version.ShouldBe(changed ? versionBefore + 1 : versionBefore);
+        }
+
+        private Domain.Settings.RemainderPolicy? StoredPolicy() =>
+            budget.GetSettingsAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult()?.RemainderPolicy;
+
+        // Saving settings writes only the settings: a version step exactly when the policy (the only accepted value that varies) changed.
+        private void CheckSettingsSaved(SaveOwnerSettings command, List<Bucket> bucketsBefore, int entriesBefore, long versionBefore, Domain.Settings.RemainderPolicy? policyBefore)
+        {
+            var saved = StoredPolicy();
+            saved.ToString().ShouldBe(command.RemainderPolicy.ToString());
+            budget.Buckets.ShouldBe(bucketsBefore);
+            budget.Journal.Count.ShouldBe(entriesBefore);
+            budget.Version.ShouldBe(saved == policyBefore ? versionBefore : versionBefore + 1);
         }
 
         // Every goal the overview shows, against figures worked out without BudgetState.GoalOf: the missing amount over the months left,
@@ -1611,6 +1670,14 @@ public class BudgetModelTests
                 case Kind.SetGoal:
                     return GoalCommand(operation, active, all);
 
+                case Kind.SetPriority:
+                    return PriorityCommand(operation, active, all);
+
+                case Kind.SaveSettings:
+                    // The time zone stays Warsaw (today depends on it); Fee 3 names an unknown one, which is refused.
+                    return new SaveOwnerSettings(Currency.Pln, operation.Fee == 3 ? "Mars/Olympus" : "Europe/Warsaw", "pl-PL",
+                        (Contracts.V1.Settings.RemainderPolicy)(operation.B % 4));
+
                 case Kind.Rename:
                     return new RenameBucket(all.Count == 0 ? Guid.CreateVersion7() : all[operation.A % all.Count].Id, $"Bucket {operation.B % 6}");
 
@@ -2093,6 +2160,7 @@ public class BudgetModelTests
                 RenameBucket rename => new RenameBucketHandler(loader, budget).Handle(rename, cancellation),
                 SetBucketHomeAccounts homeAccounts => new SetBucketHomeAccountsHandler(loader, budget, budget.Accounts).Handle(homeAccounts, cancellation),
                 SetBucketGoal goal => new SetBucketGoalHandler(loader, budget, clock).Handle(goal, cancellation),
+                SetBucketPriority priority => new SetBucketPriorityHandler(loader, budget).Handle(priority, cancellation),
                 ArchiveBucket archive => new ArchiveBucketHandler(loader, budget, clock).Handle(archive, cancellation),
                 UnarchiveBucket unarchive => new UnarchiveBucketHandler(loader, budget).Handle(unarchive, cancellation),
                 AddOpeningBalance opening => new AddOpeningBalanceHandler(entries).Handle(opening, cancellation),

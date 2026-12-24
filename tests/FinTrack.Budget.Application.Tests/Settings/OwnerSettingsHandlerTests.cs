@@ -6,6 +6,8 @@ using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Tests.Common;
+using Model = FinTrack.Budget.Domain.Settings;
+using RemainderPolicy = FinTrack.Budget.Contracts.V1.Settings.RemainderPolicy;
 
 namespace FinTrack.Budget.Application.Tests.Settings;
 
@@ -178,6 +180,61 @@ public class OwnerSettingsHandlerTests
     public void Validator_RejectsAnOversizedTimeZone() =>
         new SaveOwnerSettingsValidator().Validate(new SaveOwnerSettings(Currency.Pln, new string('a', 65), "pl-PL"))
             .Errors.ShouldContain(error => error.PropertyName == "TimeZone");
+
+    [Theory]
+    [InlineData(RemainderPolicy.Ask)]
+    [InlineData(RemainderPolicy.ExtraDeposit)]
+    [InlineData(RemainderPolicy.RepayLoan)]
+    [InlineData(RemainderPolicy.Prepay)]
+    public async Task EachRemainderPolicy_IsSaved_AndReadBack(RemainderPolicy policy)
+    {
+        (await Save(new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL", policy))).IsSuccess.ShouldBeTrue();
+        var saved = ledger.Commits.ShouldHaveSingleItem().Saves.ShouldHaveSingleItem().ShouldBeOfType<OwnerSettings>();
+        store.Settings = saved;
+
+        saved.RemainderPolicy.ToString().ShouldBe(policy.ToString());
+        (await Get()).Value.RemainderPolicy.ShouldBe(policy);
+    }
+
+    [Theory]
+    [InlineData(RemainderPolicy.Ask)]
+    [InlineData(RemainderPolicy.Prepay)]
+    public async Task SaveWithTheStoredPolicyAndValues_WritesNothing(RemainderPolicy policy)
+    {
+        store.Settings = Stored(policy);
+
+        (await Save(new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL", policy))).IsSuccess.ShouldBeTrue();
+
+        ledger.Commits.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(RemainderPolicy.Ask, RemainderPolicy.RepayLoan)]
+    [InlineData(RemainderPolicy.RepayLoan, RemainderPolicy.Ask)]
+    [InlineData(RemainderPolicy.ExtraDeposit, RemainderPolicy.Prepay)]
+    public async Task SaveChangingOnlyThePolicy_IsCommitted(RemainderPolicy stored, RemainderPolicy sent)
+    {
+        store.Settings = Stored(stored);
+
+        (await Save(new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL", sent))).IsSuccess.ShouldBeTrue();
+
+        var saved = ledger.Commits.ShouldHaveSingleItem().Saves.ShouldHaveSingleItem().ShouldBeOfType<OwnerSettings>();
+        saved.RemainderPolicy.ToString().ShouldBe(sent.ToString());
+    }
+
+    [Fact]
+    public void ACommandWithoutAPolicy_MeansAsk() =>
+        new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL").RemainderPolicy.ShouldBe(RemainderPolicy.Ask);
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(4)]
+    public void Validator_RejectsAnUndefinedPolicy(int policy) =>
+        new SaveOwnerSettingsValidator().Validate(new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL", (RemainderPolicy)policy))
+            .Errors.ShouldHaveSingleItem().PropertyName.ShouldBe("RemainderPolicy");
+
+    private static OwnerSettings Stored(RemainderPolicy policy) =>
+        StoredSettings.Of(Currency.Pln, "Europe/Warsaw", "pl-PL", remainderPolicy: Enum.Parse<Model.RemainderPolicy>(policy.ToString()));
 
     private Task<FluentResults.Result> Save(SaveOwnerSettings command) =>
         new SaveOwnerSettingsHandler(new BudgetStateLoader(ledger, store), ledger, new FakeOwnerContext(), clock)

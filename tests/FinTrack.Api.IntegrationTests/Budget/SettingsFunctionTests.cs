@@ -91,6 +91,38 @@ public sealed class SettingsFunctionTests(ApiFixture fixture)
         }
     }
 
+    [Theory]
+    [InlineData(RemainderPolicy.Ask)]
+    [InlineData(RemainderPolicy.ExtraDeposit)]
+    [InlineData(RemainderPolicy.RepayLoan)]
+    [InlineData(RemainderPolicy.Prepay)]
+    public async Task ARemainderPolicy_IsSavedAndReadByName_AndABodyWithoutItMeansAsk(RemainderPolicy policy)
+    {
+        (await PutAsync($$"""{"reportingCurrency":"PLN","timeZone":"Europe/Warsaw","locale":"pl-PL","remainderPolicy":"{{policy}}"}""")).ShouldBeOfType<NoContentResult>();
+        (await GetAsync()).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<OwnerSettingsDto>().RemainderPolicy.ShouldBe(policy);
+
+        (await PutAsync(Valid)).ShouldBeOfType<NoContentResult>();
+
+        (await GetAsync()).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<OwnerSettingsDto>().RemainderPolicy.ShouldBe(RemainderPolicy.Ask);
+    }
+
+    [Theory]
+    [InlineData("\"Keep\"")]
+    [InlineData("\"prepay\"")]
+    [InlineData("\"\"")]
+    [InlineData("3")]
+    [InlineData("null")]
+    public async Task ARemainderPolicyThatIsNotAName_Is400JsonFormat_AndSavesNothing(string value)
+    {
+        var problem = Problem(await PutAsync("""{"reportingCurrency":"PLN","timeZone":"Europe/Warsaw","locale":"pl-PL","remainderPolicy":""" + value + "}"), 400);
+
+        problem.Extensions["code"].ShouldBe(ErrorCodes.ValidationFailed);
+        var parameters = problem.Extensions["params"].ShouldBeAssignableTo<IReadOnlyDictionary<string, object>>()!;
+        parameters["rule"].ShouldBe(RequestBody.UnreadableRule);
+        parameters["field"].ShouldBe("remainderPolicy");
+        Problem(await GetAsync(), 404);
+    }
+
     [Fact]
     public async Task PutWithAnEmptyTimeZone_IsRejectedByTheValidator()
     {

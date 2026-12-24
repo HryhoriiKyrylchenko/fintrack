@@ -6,6 +6,7 @@ using FinTrack.Shared.Kernel.Time;
 using FluentResults;
 using FluentValidation;
 using Mediator;
+using RemainderPolicy = FinTrack.Budget.Contracts.V1.Settings.RemainderPolicy;
 
 namespace FinTrack.Budget.Application.Settings;
 
@@ -17,7 +18,10 @@ namespace FinTrack.Budget.Application.Settings;
 /// <param name="ReportingCurrency">The currency totals are reported in.</param>
 /// <param name="TimeZone">IANA time zone ID, exact form.</param>
 /// <param name="Locale">Name of a predefined culture, exact form.</param>
-public sealed record SaveOwnerSettings(Currency ReportingCurrency, string TimeZone, string Locale) : ICommand<Result>, ILedgerCommand;
+/// <param name="RemainderPolicy">What a preview preselects for the rest of a payment (plan 2 C14). All settings are replaced, so leaving it out means <c>Ask</c>.</param>
+public sealed record SaveOwnerSettings(
+    Currency ReportingCurrency, string TimeZone, string Locale, RemainderPolicy RemainderPolicy = RemainderPolicy.Ask)
+    : ICommand<Result>, ILedgerCommand;
 
 /// <summary>Shape checks; whether the time zone and locale exist is a domain rule (<see cref="OwnerSettings"/>).</summary>
 public sealed class SaveOwnerSettingsValidator : AbstractValidator<SaveOwnerSettings>
@@ -34,6 +38,7 @@ public sealed class SaveOwnerSettingsValidator : AbstractValidator<SaveOwnerSett
         RuleFor(command => command.ReportingCurrency).NotNull();
         RuleFor(command => command.TimeZone).NotEmpty().MaximumLength(MaxTimeZoneLength);
         RuleFor(command => command.Locale).NotEmpty().MaximumLength(MaxLocaleLength);
+        RuleFor(command => command.RemainderPolicy).IsInEnum();
     }
 }
 
@@ -58,14 +63,15 @@ public sealed class SaveOwnerSettingsHandler(BudgetStateLoader loader, ILedger l
 
         var state = loaded.Value;
 
-        if (state.Settings is { } stored && stored.HasValues(command.ReportingCurrency, command.TimeZone, command.Locale))
+        var policy = SettingsContractMapping.ToDomain(command.RemainderPolicy);
+        if (state.Settings is { } stored && stored.HasValues(command.ReportingCurrency, command.TimeZone, command.Locale, policy))
         {
             return Result.Ok();
         }
 
         var settings = state.Settings is null
-            ? OwnerSettings.Create(Guid.CreateVersion7(clock.UtcNow), owner.OwnerId, command.ReportingCurrency, command.TimeZone, command.Locale)
-            : state.Settings.Change(command.ReportingCurrency, command.TimeZone, command.Locale);
+            ? OwnerSettings.Create(Guid.CreateVersion7(clock.UtcNow), owner.OwnerId, command.ReportingCurrency, command.TimeZone, command.Locale, policy)
+            : state.Settings.Change(command.ReportingCurrency, command.TimeZone, command.Locale, policy);
 
         if (settings.IsFailed)
         {

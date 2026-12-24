@@ -77,14 +77,14 @@ public class OwnerSettingsTests
 
     [Fact]
     public void Create_WithAnEmptyId_IsABug() =>
-        Should.Throw<ArgumentException>(() => OwnerSettings.Create(Guid.Empty, Owner, Currency.Pln, "Europe/Warsaw", "pl-PL"));
+        Should.Throw<ArgumentException>(() => OwnerSettings.Create(Guid.Empty, Owner, Currency.Pln, "Europe/Warsaw", "pl-PL", RemainderPolicy.Ask));
 
     [Fact]
     public void Change_KeepsIdentityAndVersion_AndTakesTheNewValues()
     {
         var stored = Stored();
 
-        var changed = stored.Change(Currency.Eur, "America/New_York", "en-US").Value;
+        var changed = stored.Change(Currency.Eur, "America/New_York", "en-US", RemainderPolicy.Ask).Value;
 
         changed.Id.ShouldBe(stored.Id);
         changed.OwnerId.ShouldBe(stored.OwnerId);
@@ -100,7 +100,7 @@ public class OwnerSettingsTests
     {
         var stored = Stored();
 
-        stored.Change(Currency.Eur, "America/New_York", "en-US");
+        stored.Change(Currency.Eur, "America/New_York", "en-US", RemainderPolicy.Ask);
 
         stored.ReportingCurrency.ShouldBe(Currency.Pln);
         stored.TimeZone.ShouldBe("Europe/Warsaw");
@@ -108,15 +108,15 @@ public class OwnerSettingsTests
 
     [Fact]
     public void Change_WithUnknownValues_Fails() =>
-        Stored().Change(Currency.Eur, "Mars/Olympus", "en-US").ShouldFailWith(BudgetErrorCodes.SettingsTimeZoneUnknown, ErrorKind.Validation);
+        Stored().Change(Currency.Eur, "Mars/Olympus", "en-US", RemainderPolicy.Ask).ShouldFailWith(BudgetErrorCodes.SettingsTimeZoneUnknown, ErrorKind.Validation);
 
     [Theory]
     [InlineData("PLN", "Europe/Warsaw", "pl-PL", true)]
     [InlineData("EUR", "Europe/Warsaw", "pl-PL", false)]
     [InlineData("PLN", "Europe/Berlin", "pl-PL", false)]
     [InlineData("PLN", "Europe/Warsaw", "pl", false)]
-    public void HasValues_ComparesAllThree(string currency, string timeZone, string locale, bool expected) =>
-        Stored().HasValues(Currency.FromCode(currency).Value, timeZone, locale).ShouldBe(expected);
+    public void HasValues_ComparesTheCurrencyTimeZoneAndLocale(string currency, string timeZone, string locale, bool expected) =>
+        Stored().HasValues(Currency.FromCode(currency).Value, timeZone, locale, RemainderPolicy.Ask).ShouldBe(expected);
 
     [Theory]
     [InlineData("2026-01-15T23:30:00Z", "Europe/Warsaw", "2026-01-16")]
@@ -124,14 +124,37 @@ public class OwnerSettingsTests
     [InlineData("2026-07-15T22:00:00Z", "Europe/Warsaw", "2026-07-16")]
     public void Today_IsTheDateInTheOwnersTimeZone(string utcNow, string timeZone, string expected)
     {
-        var settings = OwnerSettings.Create(Id, Owner, Currency.Pln, timeZone, "pl-PL").Value;
+        var settings = OwnerSettings.Create(Id, Owner, Currency.Pln, timeZone, "pl-PL", RemainderPolicy.Ask).Value;
 
         settings.Today(DateTimeOffset.Parse(utcNow, System.Globalization.CultureInfo.InvariantCulture))
             .ShouldBe(DateOnly.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    [Theory]
+    [InlineData(RemainderPolicy.Ask)]
+    [InlineData(RemainderPolicy.ExtraDeposit)]
+    [InlineData(RemainderPolicy.RepayLoan)]
+    [InlineData(RemainderPolicy.Prepay)]
+    public void TheRemainderPolicy_IsKeptByCreateAndChange(RemainderPolicy policy)
+    {
+        OwnerSettings.Create(Id, Owner, Currency.Pln, "Europe/Warsaw", "pl-PL", policy).Value.RemainderPolicy.ShouldBe(policy);
+        var changed = Stored().Change(Currency.Pln, "Europe/Warsaw", "pl-PL", policy).Value;
+
+        changed.RemainderPolicy.ShouldBe(policy);
+        changed.HasValues(Currency.Pln, "Europe/Warsaw", "pl-PL", policy).ShouldBeTrue();
+        changed.HasValues(Currency.Pln, "Europe/Warsaw", "pl-PL", policy == RemainderPolicy.Ask ? RemainderPolicy.Prepay : RemainderPolicy.Ask)
+            .ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AnUndefinedRemainderPolicy_IsABug()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => OwnerSettings.Create(Id, Owner, Currency.Pln, "Europe/Warsaw", "pl-PL", (RemainderPolicy)4));
+        Should.Throw<ArgumentOutOfRangeException>(() => Stored().Change(Currency.Pln, "Europe/Warsaw", "pl-PL", (RemainderPolicy)4));
+    }
+
     private static FluentResults.Result<OwnerSettings> Create(Currency currency, string timeZone, string locale) =>
-        OwnerSettings.Create(Id, Owner, currency, timeZone, locale);
+        OwnerSettings.Create(Id, Owner, currency, timeZone, locale, RemainderPolicy.Ask);
 
     // As if read back from the database: the store stamps version and timestamps.
     private static OwnerSettings Stored() =>

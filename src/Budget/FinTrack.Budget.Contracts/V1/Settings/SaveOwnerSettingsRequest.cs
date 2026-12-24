@@ -10,4 +10,9 @@ namespace FinTrack.Budget.Contracts.V1.Settings;
 /// <param name="ReportingCurrency">A registered currency code, for example <c>"PLN"</c>.</param>
 /// <param name="TimeZone">An IANA time zone ID in its exact form, for example <c>"Europe/Warsaw"</c>.</param>
 /// <param name="Locale">The exact name of a predefined culture, for example <c>"pl-PL"</c>.</param>
-public sealed record SaveOwnerSettingsRequest(Currency ReportingCurrency, string TimeZone, string Locale);
+/// <param name="RemainderPolicy">
+/// What a preview preselects for the rest of a payment (plan 2 C14), by name. All settings are replaced, so a body without it means
+/// <c>Ask</c>. An unknown name is <c>validation.failed</c> (rule <c>JsonFormat</c>).
+/// </param>
+public sealed record SaveOwnerSettingsRequest(
+    Currency ReportingCurrency, string TimeZone, string Locale, RemainderPolicy RemainderPolicy = RemainderPolicy.Ask);

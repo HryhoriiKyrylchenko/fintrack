@@ -111,6 +111,10 @@ public static class BudgetMongoMapping
         Map(map, settings => settings.ReportingCurrency, "reportingCurrency");
         Map(map, settings => settings.TimeZone, "timeZone");
         Map(map, settings => settings.Locale, "locale");
+
+        // Optional by design (plan 2 C14): written only when it is not Ask; a missing element (settings of an earlier step) reads as Ask.
+        map.MapMember(settings => settings.RemainderPolicy).SetElementName("remainderPolicy").SetIsRequired(false)
+            .SetDefaultValue(RemainderPolicy.Ask).SetShouldSerializeMethod(instance => ((OwnerSettings)instance).RemainderPolicy != RemainderPolicy.Ask);
         map.SetIgnoreExtraElements(false);
         MapPrivateConstructor(map);
     }
@@ -136,6 +140,9 @@ public static class BudgetMongoMapping
 
         // Optional by design (plan 2 C16): written only while the bucket has a goal; a missing element reads as none.
         MapOptional(map, bucket => bucket.TargetMonth, "targetMonth");
+
+        // Optional by design (plan 2 C14): written only while the bucket has a priority; a missing element reads as none.
+        MapOptional(map, bucket => bucket.Priority, "priority");
         map.SetIgnoreExtraElements(false);
         MapPrivateConstructor(map);
     }

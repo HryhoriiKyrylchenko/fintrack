@@ -27,4 +27,7 @@ public sealed record BucketDto(
 
     /// <summary>The bucket's goal and its computed figures (plan 2 C16); <c>null</c> without a target month. Added in step 25.</summary>
     public GoalDto? Goal { get; init; }
+
+    /// <summary>The bucket's priority for automatic allocation, 1 (first) to 99 (plan 2 C14); <c>null</c> without one. Added in step 27.</summary>
+    public int? Priority { get; init; }
 }

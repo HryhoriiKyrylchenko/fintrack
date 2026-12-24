@@ -9,3 +9,8 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Model test: every allocation previewed in both modes.
 - **Done when:** scenario rows 17 and 18 in handler tests; `AllocatePayment` unchanged.
 - **Depends on:** 12, 27. **Agent:** `ledger`.
+
+## Notes from step 27
+
+- Reading a stored bucket does not check that `priority` is 1 to 99; only the command and the domain do. The planner orders by the value and must not rely on the bounds (for example as an array index).
+- `Unallocated` and investment buckets may have a priority; decide here what the planner does with them.

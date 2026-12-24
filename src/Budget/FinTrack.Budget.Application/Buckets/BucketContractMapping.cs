@@ -40,6 +40,7 @@ internal static class BucketContractMapping
         ToContract(bucket.SystemRole))
     {
         HomeAccountIds = bucket.HomeAccountIds,
+        Priority = bucket.Priority,
     };
 
     // The one mapping of a goal, for the bucket list and the overview.

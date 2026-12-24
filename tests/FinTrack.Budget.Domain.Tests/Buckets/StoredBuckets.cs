@@ -21,13 +21,14 @@ internal static class StoredBuckets
         BucketSystemRole systemRole,
         long version = 1,
         IReadOnlyList<Guid>? homeAccountIds = null,
-        YearMonth? targetMonth = null)
+        YearMonth? targetMonth = null,
+        int? priority = null)
     {
         var constructor = typeof(Bucket).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Bucket)constructor.Invoke(
         [
-            id.Value, ownerId, Bucket.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart,
-            name, currency, kind, profile, status, systemRole, homeAccountIds, targetMonth,
+            id.Value, ownerId, Bucket.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart.AddHours(1),
+            name, currency, kind, profile, status, systemRole, homeAccountIds, targetMonth, priority,
         ]);
     }
 }

@@ -117,4 +117,7 @@ public sealed record BucketSummaryDto(
 
     /// <summary>The bucket's goal and its computed figures (plan 2 C16), as in the bucket list; <c>null</c> without a target month. Added in step 25.</summary>
     public GoalDto? Goal { get; init; }
+
+    /// <summary>The bucket's priority (plan 2 C14), as in the bucket list; <c>null</c> without one. Added in step 27.</summary>
+    public int? Priority { get; init; }
 }

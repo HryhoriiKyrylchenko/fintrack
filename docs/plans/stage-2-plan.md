@@ -193,7 +193,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 24 | [Web: charts and category colours](stage-2/24-charts-web.md) | C | `frontend-implementer` | 23 | done |
 | 25 | [Goals with a date, back end](stage-2/25-goals.md) | M | `ledger` | 22 | done |
 | 26 | [Web: goals](stage-2/26-goals-web.md) | M | `frontend-implementer` | 25 | done |
-| 27 | [`Priority` and `RemainderPolicy`, back end](stage-2/27-priority-remainder-policy.md) | M | `ledger` | 22 | todo |
+| 27 | [`Priority` and `RemainderPolicy`, back end](stage-2/27-priority-remainder-policy.md) | M | `ledger` | 22 | done |
 | 28 | [Automatic and semi-automatic allocation, back end](stage-2/28-automatic-allocation.md) | C | `ledger` | 12, 27 | todo |
 | 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | todo |
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | todo |

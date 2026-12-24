@@ -2,6 +2,7 @@ using System.Text.Json;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Overview;
+using FinTrack.Budget.Contracts.V1.Settings;
 using FinTrack.Shared.Kernel.Json;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
@@ -123,5 +124,25 @@ public class ReadContractJsonTests
         var read = JsonSerializer.Deserialize<BudgetOverviewDto>(json, FinTrackJson.Options)!.Buckets.ShouldHaveSingleItem().Goal;
 
         read.ShouldBe(set ? new GoalDto(new YearMonth(2026, 12), Money.From(41.67m, Currency.Pln)) : null);
+    }
+
+    [Fact]
+    public void Bucket_IsRead_WithAPriority_WithANullOne_AndWithoutTheProperty()
+    {
+        const string Old = """{"id":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","name":"Cushion","currency":"PLN","kind":"Savings","profile":null,"status":"Active","systemRole":"None","homeAccountIds":[],"goal":null}""";
+
+        JsonSerializer.Deserialize<BucketDto>(Old, FinTrackJson.Options)!.Priority.ShouldBeNull();
+        JsonSerializer.Deserialize<BucketDto>(Old[..^1] + ",\"priority\":null}", FinTrackJson.Options)!.Priority.ShouldBeNull();
+        JsonSerializer.Deserialize<BucketDto>(Old[..^1] + ",\"priority\":2}", FinTrackJson.Options)!.Priority.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Settings_AreRead_WithAndWithoutTheRemainderPolicy()
+    {
+        const string Old = """{"reportingCurrency":"PLN","timeZone":"Europe/Warsaw","locale":"pl-PL"}""";
+
+        JsonSerializer.Deserialize<OwnerSettingsDto>(Old, FinTrackJson.Options)!.RemainderPolicy.ShouldBe(RemainderPolicy.Ask);
+        JsonSerializer.Deserialize<OwnerSettingsDto>(Old[..^1] + ",\"remainderPolicy\":\"RepayLoan\"}", FinTrackJson.Options)!
+            .RemainderPolicy.ShouldBe(RemainderPolicy.RepayLoan);
     }
 }
