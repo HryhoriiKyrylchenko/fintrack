@@ -47,7 +47,7 @@ internal static class StateView
 
             foreach (var waiver in plan.Waivers)
             {
-                Line($"  waiver {waiver.Month}: {waiver.Amount}");
+                Line($"  waiver {waiver.Month}: {waiver.Amount} after {waiver.ContributedBefore}");
             }
 
             foreach (var contribution in plan.Contributions)

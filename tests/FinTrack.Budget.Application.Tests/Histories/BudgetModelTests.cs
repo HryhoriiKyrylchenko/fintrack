@@ -780,7 +780,7 @@ public class BudgetModelTests
                 var standing = state.StandingOf(plan);
                 var before = accruals.Where(pair => pair.Key.Plan == plan.PlanId.Value && pair.Key.Month < CurrentMonth).Sum(pair => pair.Value);
                 var current = accruals.GetValueOrDefault((plan.PlanId.Value, CurrentMonth));
-                var (contributed, waived) = CreditOf(accruals, effective, plan.PlanId);
+                var (contributed, waived, _) = CreditOf(accruals, effective, plan.PlanId);
                 var credit = contributed + waived;
                 standing.Waived.Amount.ShouldBe(waived);
 
@@ -792,27 +792,43 @@ public class BudgetModelTests
             }
         }
 
-        // What credits a plan (B7, B11), independently: the effective linked deposits and transfers in, and the effective part of each
-        // waiver in replay order: at most what the months before the waiver's month still lack after the contributions and the waivers
-        // before it.
-        private static (decimal Contributed, decimal Waived) CreditOf(Dictionary<(Guid Plan, YearMonth Month), decimal> accruals, List<JournalEntry> effective, PlanId plan)
+        // What credits a plan (B7, B11), independently, from the journal in replay order: the effective linked deposits and transfers
+        // in, and the effective part of each waiver: at most what the months before the waiver's month still lack after the
+        // contributions and the waivers before it in that order. The pieces are the credit in the order it arrived.
+        private static (decimal Contributed, decimal Waived, List<(decimal Amount, bool IsWaiver)> Pieces) CreditOf(
+            Dictionary<(Guid Plan, YearMonth Month), decimal> accruals, List<JournalEntry> effective, PlanId plan)
         {
-            var contributed = effective.OfType<Deposit>().Where(deposit => deposit.PlanId == plan).Sum(deposit => deposit.Amount.Amount)
-                + effective.OfType<Transfer>().Where(transfer => transfer.PlanId == plan).Sum(transfer => transfer.ToAmount.Amount);
+            var contributed = 0m;
             var waived = 0m;
-            foreach (var waiver in ReplayOrder.Sort(effective.OfType<ShortfallWaived>().Where(waiver => waiver.PlanId == plan)).Cast<ShortfallWaived>())
+            var pieces = new List<(decimal Amount, bool IsWaiver)>();
+            foreach (var entry in ReplayOrder.Sort(effective))
             {
-                var month = YearMonth.FromDate(waiver.OccurredOn);
-                var lacking = accruals.Where(pair => pair.Key.Plan == plan.Value && pair.Key.Month < month).Sum(pair => pair.Value) - contributed - waived;
-                waived += Math.Min(waiver.Amount.Amount, Math.Max(0m, lacking));
+                switch (entry)
+                {
+                    case Deposit deposit when deposit.PlanId == plan:
+                        contributed += deposit.Amount.Amount;
+                        pieces.Add((deposit.Amount.Amount, false));
+                        break;
+                    case Transfer transfer when transfer.PlanId == plan:
+                        contributed += transfer.ToAmount.Amount;
+                        pieces.Add((transfer.ToAmount.Amount, false));
+                        break;
+                    case ShortfallWaived waiver when waiver.PlanId == plan:
+                        var month = YearMonth.FromDate(waiver.OccurredOn);
+                        var lacking = accruals.Where(pair => pair.Key.Plan == plan.Value && pair.Key.Month < month).Sum(pair => pair.Value) - contributed - waived;
+                        var amount = Math.Min(waiver.Amount.Amount, Math.Max(0m, lacking));
+                        waived += amount;
+                        pieces.Add((amount, true));
+                        break;
+                }
             }
 
-            return (contributed, waived);
+            return (contributed, waived, pieces);
         }
 
         // The plan queries and the overview's plan figures (plan 1b step 13), against walks that do not use BudgetState's plan code:
-        // accruals month by month (Accruals, Uncapped), the credit (CreditOf) spread over the months oldest first, contributions before
-        // waivers, a limit walk day by day and the loans' expected figures month by month. Not independent, and compared with the state
+        // accruals month by month (Accruals, Uncapped), the credit (CreditOf) spread over the months oldest first, in replay order,
+        // a limit walk day by day and the loans' expected figures month by month. Not independent, and compared with the state
         // instead (the domain properties cover them): a plan's status and effective end, and which pause covers a month and its mode.
         private void CheckPlanReads(BudgetState state, List<Bucket> bucketList, List<JournalEntry> journal, List<JournalEntry> effective)
         {
@@ -831,11 +847,11 @@ public class BudgetModelTests
             foreach (var plan in state.Plans)
             {
                 var standing = state.StandingOf(plan);
-                var (contributed, waived) = CreditOf(accruals, effective, plan.PlanId);
+                var (contributed, waived, pieces) = CreditOf(accruals, effective, plan.PlanId);
                 var credit = contributed + waived;
                 var before = accruals.Where(pair => pair.Key.Plan == plan.PlanId.Value && pair.Key.Month < CurrentMonth).Sum(pair => pair.Value);
                 var current = accruals.GetValueOrDefault((plan.PlanId.Value, CurrentMonth));
-                var rows = PeriodRows(plan, standing.EffectiveEnd, accruals, uncapped, contributed, credit);
+                var rows = PeriodRows(plan, standing.EffectiveEnd, accruals, uncapped, pieces);
                 figures[plan.PlanId.Value] = new PlanFigures(
                     standing,
                     Math.Max(0m, before + current - credit),
@@ -987,23 +1003,36 @@ public class BudgetModelTests
         }
 
         // The period table of a plan from the independent figures: each month from the first through the end (when known) or the current
-        // month; the credit spread oldest first, contributions before waivers (a row's waived part is what lies beyond the contributions).
+        // month; the credit, contributions and effective waivers in replay order, spent on the oldest month first.
         private static List<(YearMonth Month, decimal Accrued, decimal Settled, decimal Waived, string State)> PeriodRows(
             Domain.Plans.Plan plan,
             YearMonth? end,
             Dictionary<(Guid Plan, YearMonth Month), decimal> accruals,
             Dictionary<(Guid Plan, YearMonth Month), decimal> uncapped,
-            decimal contributed,
-            decimal credit)
+            List<(decimal Amount, bool IsWaiver)> pieces)
         {
             var rows = new List<(YearMonth, decimal, decimal, decimal, string)>();
-            var used = 0m;
+            var credit = new Queue<(decimal Amount, bool IsWaiver)>(pieces);
+            var piece = (Amount: 0m, IsWaiver: false);
             for (var month = plan.ValidFrom; month <= (end ?? CurrentMonth); month = month.Next())
             {
                 var accrued = accruals[(plan.PlanId.Value, month)];
-                var settled = Math.Min(accrued, credit - used);
-                var waived = Math.Max(0m, used + settled - Math.Max(used, contributed));
-                used += settled;
+                var settled = 0m;
+                var waived = 0m;
+                while (settled < accrued && (piece.Amount > 0m || credit.Count > 0))
+                {
+                    if (piece.Amount == 0m)
+                    {
+                        piece = credit.Dequeue();
+                        continue;
+                    }
+
+                    var take = Math.Min(piece.Amount, accrued - settled);
+                    piece.Amount -= take;
+                    settled += take;
+                    waived += piece.IsWaiver ? take : 0m;
+                }
+
                 var pause = plan.PauseIn(month)?.Mode;
                 var state = pause == Domain.Plans.PauseMode.Shift ? "Paused"
                     : pause == Domain.Plans.PauseMode.Skip ? "Skipped"
@@ -1793,7 +1822,7 @@ public class BudgetModelTests
                 {
                     var planId = PlanId.From(line.PlanId!.Value);
                     var accrued = accruals.Where(pair => pair.Key.Plan == planId.Value).Sum(pair => pair.Value);
-                    var (contributed, waived) = CreditOf(accruals, effective, planId);
+                    var (contributed, waived, _) = CreditOf(accruals, effective, planId);
                     line.Proposed.Amount.ShouldBeLessThanOrEqualTo(Math.Max(0m, accrued - contributed - waived), $"plan line above the due of plan {planId}");
                 }
             }

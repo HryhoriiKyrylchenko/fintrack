@@ -110,7 +110,7 @@ public sealed record MonthlyCurrencySectionDto(
 /// <param name="BucketName">The bucket's name today; plans are never on the <c>Unallocated</c> bucket, so a name is always set.</param>
 /// <param name="Accrued">What the plan asked for in the month, after pauses and the bucket's limit cap; zero before its start, after its end and in paused months.</param>
 /// <param name="Contributed">The deposits and transfers linked to the plan and dated in the month (a transfer counts the amount received).</param>
-/// <param name="Waived">The effective part of the waivers dated in the month: at most what the months before it still lacked.</param>
+/// <param name="Waived">The effective part of the waivers dated in the month: at most what the months before it still lacked after the contributions and waivers before each one.</param>
 /// <param name="ShortfallCarried">What the plan accrued through the end of the month, less the contributions dated through its end and the effective waivers through it, never below zero: the shortfall carried over into the next month. Never a loan.</param>
 /// <param name="Paused">The mode of the pause that covers the month, or <c>null</c> when none does.</param>
 public sealed record MonthlyPlanDto(

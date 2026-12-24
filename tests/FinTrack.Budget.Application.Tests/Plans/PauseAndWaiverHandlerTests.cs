@@ -1,6 +1,7 @@
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Application.Plans;
+using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
@@ -163,6 +164,24 @@ public class PauseAndWaiverHandlerTests
         (await Reverse(waiver)).IsSuccess.ShouldBeTrue();
         StoreCommits();
         Standing(plan).Shortfall.ShouldBe(Pln(1000m));
+    }
+
+    [Fact]
+    public async Task AWaiverThenTheMonthsPayment_LeavesNothingDue()
+    {
+        var plan = await NewPlan(holiday, 500m, December);
+        (await Waive(plan, 500m)).IsSuccess.ShouldBeTrue();
+        StoreCommits();
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        var entries = new BucketEntryWriter(new BudgetStateLoader(ledger, store), ledger, new FakeOwnerContext(), clock);
+        (await new AddDepositHandler(entries).Handle(new AddDeposit(Guid.CreateVersion7(), Pln(500m), Today, holiday.Id, null, null, [], plan.Value), Cancellation))
+            .IsSuccess.ShouldBeTrue();
+        StoreCommits();
+
+        var read = (await new GetPlanHandler(new BudgetStateLoader(ledger, store), clock).Handle(new GetPlan(plan.Value), Cancellation)).Value;
+        (read.DueNow, read.Shortfall, read.Prepaid).ShouldBe((Pln(0m), Pln(0m), Pln(0m)));
+        read.Periods.Select(row => (row.Waived.Amount, row.State.ToString())).ShouldBe([(500m, "Waived"), (0m, "Paid")]);
     }
 
     [Fact]

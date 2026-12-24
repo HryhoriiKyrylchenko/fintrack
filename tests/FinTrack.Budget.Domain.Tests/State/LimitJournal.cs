@@ -78,8 +78,8 @@ internal sealed class LimitJournal(DateOnly today)
     public PlanEndChanged End(PlanCreated plan, YearMonth? to) =>
         PlanEndChanged.Create(NewId(), Owner, plan.PlanId, to, Today, Today, EntryInfo.None, NextRecordedAt()).Value;
 
-    public ShortfallWaived Waive(PlanCreated plan, decimal amount) =>
-        ShortfallWaived.Create(NewId(), Owner, plan.PlanId, Pln(amount), Today, Today, new EntryInfo("Agreed", [], EntrySource.Manual), NextRecordedAt()).Value;
+    public ShortfallWaived Waive(PlanCreated plan, decimal amount, DateOnly? on = null) =>
+        ShortfallWaived.Create(NewId(), Owner, plan.PlanId, Pln(amount), on ?? Today, Today, new EntryInfo("Agreed", [], EntrySource.Manual), NextRecordedAt()).Value;
 
     // A payment of a plan on a later day, as made on that day (the replayed oracle of a goal's forecast moves today forward).
     public DepositEntry Pay(Bucket bucket, Money amount, DateOnly on, PlanId plan) =>

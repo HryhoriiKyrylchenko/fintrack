@@ -10,7 +10,7 @@ namespace FinTrack.Budget.Domain.Tests.State;
 
 /// <summary>
 /// Property-based tests of pauses and waivers (plan 1b B10, B11): shift and skip pause the same months, a shift pause moves the end
-/// by exactly the paused months and a skip pause keeps it, a waiver never creates a prepayment nor covers its own month, and the
+/// by exactly the paused months and a skip pause keeps it, a waiver adds no prepayment when written nor covers its own month, and the
 /// past-month comparison (invariant 6) stays exact with pauses, each against an independent month-by-month walk.
 /// </summary>
 public class PauseAndWaiverPropertyTests
@@ -135,27 +135,65 @@ public class PauseAndWaiverPropertyTests
         });
 
     [Fact]
-    public void AWaiver_NeverCreatesAPrepayment_NorCoversItsOwnMonth() =>
-        Gen.Select(Shapes, Gen.Long[0, 300], Gen.Select(Gen.Int[-24, 0], Gen.Long[1, 300]).Array[0, 4], Gen.Int[0, 6])
-            .Sample((shape, contributed, waivers, later) =>
+    public void AWaiver_IsNotVoidedLater_PrepaysNothingByItself_NorCoversItsOwnMonth() =>
+        Gen.Select(Shapes, Gen.Long[0, 300], Gen.Select(Gen.Int[-24, 0], Gen.Long[1, 300], Gen.Long[0, 100]).Array[0, 4], Gen.Int[0, 6])
+            .Sample((shape, paidLast, waivers, later) =>
             {
+                // In replay order, so by month; before each waiver a further contribution arrives, and one after the last.
+                var paid = 0L;
+                var written = waivers.OrderBy(waiver => waiver.Item1)
+                    .Select(waiver => new PlanWaiver(Current.AddMonths(waiver.Item1), Pln(waiver.Item2), Pln(paid += waiver.Item3)))
+                    .ToList();
+                var contributed = paid + paidLast;
+                var beforeFirst = written.Count == 0 ? contributed : written[0].ContributedBefore.Amount;
                 var plan = Build(shape, PauseMode.Skip, withEnd: shape.Months % 2 == 0) with
                 {
                     Contributed = Pln(contributed),
-                    Waivers = [.. waivers.Select(waiver => new PlanWaiver(Current.AddMonths(waiver.Item1), Pln(waiver.Item2)))],
+                    Waivers = written,
                 };
                 var current = Current.AddMonths(later);
                 var standing = PlanSchedule.Standing(plan, current);
                 var without = PlanSchedule.Standing(plan with { Waivers = [] }, current);
 
-                // Never more than the months before the latest waiver lacked, never a prepayment, never more than written.
+                // Never more than the months before the latest waiver lacked, never more than written, a prepayment only out of what was
+                // contributed after the first waiver, and nothing changed by contributing more after the last one.
+                var more = PlanSchedule.Standing(plan with { Contributed = Pln(contributed + 1000) }, current);
                 var latest = plan.Waivers.Count == 0 ? plan.ValidFrom : plan.Waivers.Max(waiver => waiver.Month);
                 var before = Enumerable.Range(0, Math.Max(0, YearMonth.MonthsBetween(plan.ValidFrom, latest)))
                     .Sum(offset => PlanSchedule.Accrual(plan, plan.ValidFrom.AddMonths(offset)).Amount);
-                return standing.Prepaid == without.Prepaid
-                    && standing.Waived.Amount <= Math.Max(0m, before - contributed)
+                return standing.Prepaid >= without.Prepaid
+                    && standing.Prepaid.Amount <= without.Prepaid.Amount + (contributed - beforeFirst)
+                    && more.Waived == standing.Waived
+                    && standing.Waived.Amount <= Math.Max(0m, before - beforeFirst)
                     && standing.Waived.Amount <= plan.Waivers.Sum(waiver => waiver.Amount.Amount)
                     && standing.DueNow.Amount == Math.Max(0m, without.DueNow.Amount - standing.Waived.Amount);
+            });
+
+    [Fact]
+    public void AWaiverWithinTheShortfallAtItsDate_IsFullyEffective_AndAddsNoPrepayment_WhereverItIsDated() =>
+        Gen.Select(
+                Gen.Select(Gen.Bool, Gen.Int[-300, 0], Gen.Int[1, 2000]).Array[0, 8],
+                Gen.Int[-300, 0],
+                Gen.Int[1, 3000])
+            .Sample((history, day, wanted) =>
+            {
+                var journal = new PlanJournal(new DateOnly(2026, 3, 15));
+                var plan = journal.Create(journal.Cushion, 500m, Current.AddMonths(-10), day: -300);
+                var entries = new List<JournalEntry> { plan };
+                entries.AddRange(history.Select(entry => entry.Item1
+                    ? (JournalEntry)journal.Waive(plan, entry.Item3, entry.Item2)
+                    : journal.Pay(journal.Cushion, entry.Item3, plan, entry.Item2)));
+                var found = journal.Replay([.. entries]).Plans.Single();
+                var amount = Math.Min(wanted, PlanSchedule.ShortfallAt(found, YearMonth.FromDate(journal.Today.AddDays(day))).Amount);
+                if (amount <= 0m)
+                {
+                    return true;
+                }
+
+                var before = PlanSchedule.Standing(found, Current);
+                var after = PlanSchedule.Standing(journal.Replay([.. entries, journal.Waive(plan, amount, day)]).Plans.Single(), Current);
+
+                return after.Waived.Amount == before.Waived.Amount + amount && after.Prepaid == before.Prepaid;
             });
 
     private enum Change

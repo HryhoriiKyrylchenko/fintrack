@@ -49,7 +49,7 @@ public class PlanPeriodTableTests
     {
         var plan = journal.Create(journal.Cushion, 100m, January, day: -70);
 
-        // 50 paid, then a waiver of 100 in March: credit 150, contributions first, oldest first.
+        // 50 paid, then a waiver of 100 in March: credit 150, in replay order, oldest month first.
         var rows = Periods(journal.Replay(plan, journal.Pay(journal.Cushion, 50m, plan, day: -60), journal.Waive(plan, 100m)), plan.PlanId);
 
         rows.ShouldBe(

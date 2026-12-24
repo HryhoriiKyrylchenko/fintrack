@@ -10,7 +10,7 @@ namespace FinTrack.Budget.Domain.Tests.State;
 
 /// <summary>
 /// Property-based tests of a plan's period table (plan 1b B19, step 13) against an independent month walk written here: the months
-/// listed, what each accrued and settled, the part waivers settled (contributions first, oldest month first) and each month's state;
+/// listed, what each accrued and settled, the part waivers settled (credit in replay order, oldest month first) and each month's state;
 /// that the rows through the current month agree with the standing; that a waiver never settles its own month or a later one (B11);
 /// and, under a limit, that the rows follow the capped accrual.
 /// </summary>
@@ -27,9 +27,9 @@ public class PlanPeriodTablePropertyTests
             Gen.Select(Gen.Int[0, 30], Gen.Int[1, 300]).Array[0, 3],
             Gen.Select(Gen.Int[0, 6], Gen.Int[1, 5], Gen.Bool).Array[0, 3],
             Gen.Bool,
-            Gen.Int[0, 3000],
-            Gen.Select(Gen.Int[-24, 0], Gen.Int[1, 300]).Array[0, 4])
-        .Select((start, months, versions, pauses, openLast, contributed, waivers) =>
+            Gen.Int[0, 2000],
+            Gen.Select(Gen.Int[-24, 0], Gen.Int[1, 300], Gen.Int[0, 800]).Array[0, 4])
+        .Select((start, months, versions, pauses, openLast, paidLast, waivers) =>
         {
             var from = Current.AddMonths(start);
             var built = new List<PlanPause>();
@@ -50,10 +50,10 @@ public class PlanPeriodTablePropertyTests
                 months is { } count ? from.AddMonths(count - 1) : null,
                 new DateOnly(2024, 1, 1),
                 [Version(from, 100m), .. versions.Select(version => Version(from.AddMonths(version.Item1), version.Item2))],
-                Pln(contributed))
+                Pln(paidLast + waivers.Sum(waiver => waiver.Item3)))
             {
                 Pauses = built,
-                Waivers = [.. waivers.Select(waiver => new PlanWaiver(Current.AddMonths(waiver.Item1), Pln(waiver.Item2)))],
+                Waivers = [.. InReplayOrder(waivers)],
             };
         });
 
@@ -135,30 +135,58 @@ public class PlanPeriodTablePropertyTests
                     && rows.Count == (plan.ValidTo is { } end ? YearMonth.MonthsBetween(from, end) + 1 : YearMonth.MonthsBetween(from, current) + 1);
             });
 
-    // The independent walk: the listed months with their accrual and pause, then the credit spent oldest month first from two pools,
-    // the contributions and then each effective waiver in order.
+    // Waivers as they replay: by month, each after the contributions that arrived before it.
+    private static IEnumerable<PlanWaiver> InReplayOrder((int Month, int Amount, int PaidBefore)[] waivers)
+    {
+        var paid = 0;
+        foreach (var (month, amount, paidBefore) in waivers.OrderBy(waiver => waiver.Month))
+        {
+            paid += paidBefore;
+            yield return new PlanWaiver(Current.AddMonths(month), Pln(amount), Pln(paid));
+        }
+    }
+
+    // The independent walk: the listed months with their accrual and pause, then the credit spent oldest month first, in the order it
+    // arrived: the contributions before a waiver, the waiver's effective part, and so on, then the contributions after the last one.
     private static (List<(YearMonth Month, decimal Accrued, decimal Settled, decimal Waived, PlanPeriodState State)> Rows, List<decimal> EffectiveWaivers) Walk(Plan plan, YearMonth current)
     {
         var months = Months(plan, current);
 
         var effective = new List<decimal>();
+        var credit = new Queue<(decimal Amount, bool IsWaiver)>();
+        var paid = 0m;
         foreach (var waiver in plan.Waivers)
         {
+            credit.Enqueue((waiver.ContributedBefore.Amount - paid, false));
+            paid = waiver.ContributedBefore.Amount;
+
             var before = months.Where(month => month.Month < waiver.Month).Sum(month => month.Accrued);
-            var room = Math.Max(0m, before - plan.Contributed.Amount - effective.Sum());
+            var room = Math.Max(0m, before - paid - effective.Sum());
             effective.Add(Math.Min(waiver.Amount.Amount, room));
+            credit.Enqueue((effective[^1], true));
         }
 
-        var contributions = plan.Contributed.Amount;
-        var waivers = effective.Sum();
+        credit.Enqueue((plan.Contributed.Amount - paid, false));
+
+        var piece = (Amount: 0m, IsWaiver: false);
         var rows = new List<(YearMonth, decimal, decimal, decimal, PlanPeriodState)>();
         foreach (var (month, accrued, pause) in months)
         {
-            var fromContributions = Math.Min(contributions, accrued);
-            contributions -= fromContributions;
-            var fromWaivers = Math.Min(waivers, accrued - fromContributions);
-            waivers -= fromWaivers;
-            var settled = fromContributions + fromWaivers;
+            var settled = 0m;
+            var fromWaivers = 0m;
+            while (settled < accrued && (piece.Amount > 0m || credit.Count > 0))
+            {
+                if (piece.Amount == 0m)
+                {
+                    piece = credit.Dequeue();
+                    continue;
+                }
+
+                var take = Math.Min(piece.Amount, accrued - settled);
+                piece.Amount -= take;
+                settled += take;
+                fromWaivers += piece.IsWaiver ? take : 0m;
+            }
 
             var state = pause == PauseMode.Shift ? PlanPeriodState.Paused
                 : pause == PauseMode.Skip ? PlanPeriodState.Skipped

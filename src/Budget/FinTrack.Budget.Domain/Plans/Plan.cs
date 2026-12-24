@@ -102,4 +102,5 @@ public sealed record PlanContribution(DateOnly OccurredOn, Money Amount);
 /// <summary>A waiver of a plan's shortfall as written (plan 1b B11).</summary>
 /// <param name="Month">The month of its date: it settles only months before this one.</param>
 /// <param name="Amount">The amount written, above zero.</param>
-public sealed record PlanWaiver(YearMonth Month, Money Amount);
+/// <param name="ContributedBefore">The plan's contributions before the waiver in replay order: a later contribution never voids it.</param>
+public sealed record PlanWaiver(YearMonth Month, Money Amount, Money ContributedBefore);
