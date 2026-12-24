@@ -145,6 +145,10 @@ public sealed class ReadFunctionTests(ApiFixture fixture)
     private static async Task StoreRatesAsync(ServiceProvider services)
     {
         await services.GetRequiredService<MongoIndexRunner>().EnsureCreatedAsync(Cancellation);
+
+        // This write bypasses ReferenceCollection, which registers the mapping. Unregistered, the driver would map
+        // the type by itself, and the registration would then fail, here and in every later test that needs rates.
+        FxRateSet.RegisterMapping();
         var rates = new Dictionary<string, decimal>(StringComparer.Ordinal) { ["PLN"] = 4.2735m, ["USD"] = 1.1m };
         var set = new FxRateSet(Guid.CreateVersion7(), FxRateSet.CurrentSchemaVersion, Currency.Eur, StoredRateDate, rates, new DateTimeOffset(2026, 1, 14, 16, 0, 0, TimeSpan.Zero));
         await services.GetRequiredService<IMongoDatabase>().GetCollection<FxRateSet>(FxRateSet.CollectionName).InsertOneAsync(set, cancellationToken: Cancellation);
