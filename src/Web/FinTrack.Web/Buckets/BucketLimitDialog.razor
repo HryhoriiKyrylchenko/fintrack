@@ -60,9 +60,9 @@
             }
         }
 
-        @if (Form.PartialSuccessKey is { } partialSuccess)
+        @if (Form.GoalFailureKey is { } goalFailure)
         {
-            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4" role="alert">@L[partialSuccess]</MudAlert>
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4" role="alert">@L[goalFailure]</MudAlert>
         }
 
         @if (error is not null)

@@ -120,16 +120,20 @@ public sealed class BucketLimitForm
     public bool LimitSavedWithoutGoal { get; private set; }
 
     /// <summary>
-    /// The resource key of what the dialog says when <see cref="LimitSavedWithoutGoal"/>: the goal date is not saved, or, after a lost
-    /// answer, that this is not known. <c>null</c> otherwise, and for the unknown one while <see cref="NoLimit"/>: then the goal date is
-    /// not sent again, and <see cref="SummaryNote"/> says what is known.
+    /// The resource key of what the dialog says about a goal date that failed: it is not saved although the limit is, or, after a lost
+    /// answer, this is not known and whether it is sent again (a month that has passed is not). <c>null</c> when there is nothing to say,
+    /// and after a lost answer while <see cref="NoLimit"/>: then <see cref="SummaryNote"/> says it.
     /// </summary>
-    public string? PartialSuccessKey => (LimitSavedWithoutGoal, goalUnknown) switch
+    public string? GoalFailureKey => (goalUnknown, LimitSavedWithoutGoal) switch
     {
-        (false, _) => null,
-        (true, false) => "Buckets.Limit.GoalNotSaved",
-        (true, true) => NoLimit ? null : "Buckets.Limit.GoalUnknown",
+        (true, _) when NoLimit => null,
+        (true, _) when GoalPassed => "Buckets.Limit.GoalUnknownPassed",
+        (true, true) => "Buckets.Limit.GoalUnknown",
+        (false, true) => "Buckets.Limit.GoalNotSaved",
+        _ => null,
     };
+
+    private bool GoalPassed => GoalMonth is { } month && month < CurrentMonth;
 
     /// <summary>What is wrong, by field; empty when the form can be sent.</summary>
     public IReadOnlyDictionary<string, ErrorInfo> Errors => Check().Errors;
@@ -147,7 +151,7 @@ public sealed class BucketLimitForm
     public PlanFormCheck<BucketLimitChanges> Check()
     {
         var errors = new Dictionary<string, ErrorInfo>(StringComparer.Ordinal);
-        var passed = GoalMonth is { } month && month < CurrentMonth;
+        var passed = GoalPassed;
         var goalChanged = !NoLimit && (GoalMonth != storedGoal || (goalUnknown && !passed));
         var limitChanged = false;
         Money? limit = null;

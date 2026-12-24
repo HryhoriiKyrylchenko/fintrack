@@ -1681,6 +1681,9 @@
   <data name="Buckets.Limit.GoalUnknown" xml:space="preserve">
     <value>The limit is saved. It is not known whether the goal date was saved. Save again to send it once more.</value>
   </data>
+  <data name="Buckets.Limit.GoalUnknownPassed" xml:space="preserve">
+    <value>It is not known whether the goal date was saved. The month chosen now has passed, so it is not sent; choose another month to send it.</value>
+  </data>
   <data name="Buckets.Limit.GoalUnknownKept" xml:space="preserve">
     <value>It is not known whether the goal date was saved, and it is not sent now. A stored goal date stays and counts again when a limit is set.</value>
   </data>
