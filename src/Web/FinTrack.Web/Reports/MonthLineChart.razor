@@ -1,0 +1,58 @@
+@* One line over months (plan 2 step 24, C8, DESIGN 12): a gap where a value is missing, a marker on every point (an isolated one is else
+   invisible), the month and amount in the tooltip (also on tap) and fewer X labels on phones. Drawn twice, one of them shown per width. *@
+
+<MudHidden Breakpoint="Breakpoint.SmAndDown">
+    @Chart(false)
+</MudHidden>
+<MudHidden Breakpoint="Breakpoint.MdAndUp">
+    @Chart(true)
+</MudHidden>
+
+@code {
+    /// <summary>The X labels, unique.</summary>
+    [Parameter, EditorRequired]
+    public string[] Labels { get; set; } = default!;
+
+    /// <summary>The values for drawing, <c>null</c> for a gap.</summary>
+    [Parameter, EditorRequired]
+    public double?[] Values { get; set; } = default!;
+
+    /// <summary>The tooltip of each point.</summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Tooltips { get; set; } = default!;
+
+    /// <summary>The line's name.</summary>
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = default!;
+
+    /// <summary>The line's colour: a theme variable or a category colour.</summary>
+    [Parameter, EditorRequired]
+    public string Colour { get; set; } = default!;
+
+    /// <summary>The chart's text alternative.</summary>
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = default!;
+
+    private RenderFragment Chart(bool narrow) => __builder =>
+    {
+        var series = new List<ChartSeries<double>> { new() { Name = Name, Data = Values } };
+        var options = new LineChartOptions
+        {
+            ChartPalette = [Colour],
+            ShowDataMarkers = true,
+            ShowLegend = false,
+            ConnectNullPoints = false,
+            ShowToolTipsOnTouch = true,
+            YAxisToStringFunc = value => ChartText.Axis(value, CultureInfo.CurrentCulture),
+            XAxisLabelInterval = ChartText.LabelInterval(Labels.Length, narrow),
+        };
+        IReadOnlyList<IReadOnlyList<string>> titles = [Tooltips];
+
+        <MudChart T="double" ChartType="ChartType.Line" ChartSeries="series" ChartLabels="Labels" ChartOptions="options"
+                  Width="100%" Height="300px" MatchBoundsToSize="true" role="img" aria-label="@Description">
+            <TooltipTemplate Context="point">
+                <ChartPointTooltip Path="point.Item1" Titles="titles" Labels="Labels" />
+            </TooltipTemplate>
+        </MudChart>
+    };
+}

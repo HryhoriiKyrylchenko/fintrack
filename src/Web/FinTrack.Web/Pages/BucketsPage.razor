@@ -1,6 +1,7 @@
 @page "/buckets"
 @using FinTrack.Budget.Contracts.V1.Buckets
 @using FinTrack.Web.Formatting
+@using FinTrack.Web.Reports
 @inject BucketsClient Buckets
 @inject OverviewClient Overview
 @inject NavigationManager Navigation
@@ -88,6 +89,9 @@
                                     }
                                 </td>
                                 <td class="fintrack-actions-column">
+                                    <MudTooltip Text="@L["Buckets.History"]">
+                                        <MudIconButton Icon="@Icons.Material.Outlined.ShowChart" aria-label="@L["Buckets.HistoryNamed", name]" Href="@ReportsLinks.BucketHistory(row.Bucket.Id, ReportPeriod.OneYear)" />
+                                    </MudTooltip>
                                     @if (row.IsSystem)
                                     {
                                         <MudTooltip Text="@L["Buckets.SystemHint"]">
@@ -149,9 +153,12 @@
                                     <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-1">@L["Buckets.SystemHint"]</MudText>
                                 }
                             </MudCardContent>
-                            @if (row.CanRename || row.CanArchive || row.CanSetHomeAccounts)
-                            {
-                                <MudCardActions Class="flex-wrap">
+                            <MudCardActions Class="flex-wrap">
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.ShowChart" aria-label="@L["Buckets.HistoryNamed", name]" Href="@ReportsLinks.BucketHistory(row.Bucket.Id, ReportPeriod.OneYear)">
+                                    @L["Buckets.History"]
+                                </MudButton>
+                                @if (row.CanRename || row.CanArchive || row.CanSetHomeAccounts)
+                                {
                                     @if (row.CanRename)
                                     {
                                         <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)">
@@ -176,16 +183,14 @@
                                             @L["Buckets.HomeAccounts"]
                                         </MudButton>
                                     }
-                                </MudCardActions>
-                            }
-                            else if (row.CanUnarchive)
-                            {
-                                <MudCardActions>
+                                }
+                                else if (row.CanUnarchive)
+                                {
                                     <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Unarchive" aria-label="@L["Buckets.UnarchiveNamed", name]" OnClick="() => UnarchiveAsync(row)">
                                         @L["Buckets.Unarchive"]
                                     </MudButton>
-                                </MudCardActions>
-                            }
+                                }
+                            </MudCardActions>
                         </MudCard>
                     }
                 </MudStack>

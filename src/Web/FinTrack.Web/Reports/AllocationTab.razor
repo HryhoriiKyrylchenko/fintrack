@@ -1,0 +1,205 @@
+@using FinTrack.Web.Formatting
+@implements IDisposable
+@inject ReportsClient Reports
+@inject IStringLocalizer<SharedResource> L
+
+@* Allocation between buckets today (plan 2 step 24): a donut of the amounts above zero in the reporting currency, or the table of every
+   bucket. Every figure is the Api's (GetAllocationShares); AllocationView names, colours and groups the slices. *@
+
+<div class="fintrack-report-bar mb-4">
+    @if (view is { IsEmpty: false, IsRateMissing: false })
+    {
+        <TableSwitch @bind-Value="showTable" />
+    }
+    <MudSpacer />
+    @if (view is { IsEmpty: false } && csvHref is not null)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@csvHref" download="@csvFileName" StartIcon="@Icons.Material.Outlined.Download"
+                   aria-label="@L["Reports.Allocation.ExportNamed"]" Class="fintrack-touch-target">
+            @L["Reports.Monthly.Export"]
+        </MudButton>
+    }
+</div>
+
+@if (loadError is not null)
+{
+    <ErrorAlert Error="loadError" Class="mb-4" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+}
+else if (view is null)
+{
+    <TableSkeleton Rows="6" />
+}
+else if (view.IsEmpty)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.DonutLarge" Title="@L["Reports.Allocation.Empty.Title"]" Text="@L["Reports.Allocation.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+            @L["Reports.Monthly.Empty.AddEntry"]
+        </MudButton>
+    </EmptyState>
+}
+else
+{
+    var currency = view.Report.ReportingCurrency.Code;
+    var slices = view.Slices(L);
+    var negative = view.Negative(L);
+
+    <MudText Typo="Typo.h6" HtmlTag="h2">@L["Reports.Allocation.Title", currency]</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@ReportText.KnownOn(view.Report.KnownOn, L, Culture)</MudText>
+    @if (view.Report.Total.Amount is { } total)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@L["Reports.Allocation.Total", MoneyFormatter.Format(total, Culture)]</MudText>
+        @if (view.Report.Total.RateDate is { } rateDate)
+        {
+            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.Monthly.RatesOf", rateDate.ToString("d", Culture)]</MudText>
+        }
+    }
+    @if (negative.Count > 0 && !view.IsRateMissing)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.Allocation.Negative", string.Join(", ", negative)]</MudText>
+    }
+
+    @if (view.IsRateMissing)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">@L["Reports.Allocation.NoRate"]</MudAlert>
+        @Table(view)
+    }
+    else if (showTable)
+    {
+        @Table(view)
+    }
+    else if (slices.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">@L["Reports.Allocation.NothingToDraw"]</MudAlert>
+    }
+    else
+    {
+        var series = new List<ChartSeries<double>> { new() { Name = L["Reports.Allocation.Title", currency], Data = slices.Select(slice => (double?)slice.Amount.Amount).ToArray() } };
+        var options = new DonutChartOptions { ChartPalette = [.. slices.Select(slice => slice.Colour)] };
+        IReadOnlyList<IReadOnlyList<string>> titles = [view.Tooltips(L, Culture)];
+
+        <div class="mt-4">
+            <MudChart T="double" ChartType="ChartType.Donut" ChartSeries="series" ChartLabels="@(slices.Select(slice => slice.Name).ToArray())" ChartOptions="options"
+                      Width="100%" Height="300px" MatchBoundsToSize="true" role="img" aria-label="@L["Reports.Allocation.Description", currency]">
+                <TooltipTemplate Context="point">
+                    <ChartPointTooltip Path="point.Item1" Titles="titles" />
+                </TooltipTemplate>
+            </MudChart>
+        </div>
+    }
+}
+
+@code {
+    private AllocationView? view;
+    private ErrorInfo? loadError;
+    private string? csvHref;
+    private string? csvFileName;
+    private bool showTable;
+    private readonly LatestLoad loads = new();
+
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
+    public void Dispose() => loads.End();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        view = null;
+        loadError = null;
+        csvHref = null;
+        csvFileName = null;
+
+        var load = loads.Begin();
+        var answer = await Reports.GetAllocationAsync(CancellationToken.None);
+
+        // A later load (retry) shows its own answer.
+        if (!loads.IsLatest(load))
+        {
+            return;
+        }
+
+        if (answer.Value is not { } report)
+        {
+            loadError = ErrorInfo.From(answer);
+            return;
+        }
+
+        view = new AllocationView(report);
+        if (!view.IsEmpty)
+        {
+            csvFileName = AllocationCsv.FileName(view);
+            csvHref = AllocationCsv.DataUrl(view, L, Culture);
+        }
+    }
+
+    private RenderFragment Table(AllocationView loaded) => __builder =>
+    {
+        var rows = loaded.Rows(L);
+        var currency = loaded.Report.ReportingCurrency.Code;
+
+        <div class="mt-4">
+            <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Reports.Allocation.Column.Bucket"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Reports.Allocation.Column.Own"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Reports.Allocation.Column.Converted", currency]</th>
+                            <th scope="col">@L["Reports.Allocation.Column.RateDate"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Reports.Allocation.Column.Share"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                <th scope="row"><span class="fintrack-category-mark" style="background-color:@row.Colour" aria-hidden="true"></span>@row.Name</th>
+                                <td class="fintrack-amount-column"><Amount Value="row.Own" /></td>
+                                <td class="fintrack-amount-column">
+                                    @if (row.Converted is { } converted)
+                                    {
+                                        <Amount Value="converted" />
+                                    }
+                                </td>
+                                <td>@row.RateDate?.ToString("d", Culture)</td>
+                                <td class="fintrack-amount-column">@Share(row)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudHidden>
+            <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                @foreach (var row in rows)
+                {
+                    <div class="fintrack-period-card">
+                        <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mb-1">
+                            <span class="fintrack-category-mark" style="background-color:@row.Colour" aria-hidden="true"></span>@row.Name
+                        </MudText>
+                        <dl class="fintrack-report-lines">
+                            <dt>@L["Reports.Allocation.Column.Own"]</dt>
+                            <dd><Amount Value="row.Own" /></dd>
+                            @if (row.Converted is { } converted)
+                            {
+                                <dt>@L["Reports.Allocation.Column.Converted", currency]</dt>
+                                <dd><Amount Value="converted" /></dd>
+                            }
+                            @if (row.RateDate is { } rateDate)
+                            {
+                                <dt>@L["Reports.Allocation.Column.RateDate"]</dt>
+                                <dd>@rateDate.ToString("d", Culture)</dd>
+                            }
+                            @if (row.Share is not null)
+                            {
+                                <dt>@L["Reports.Allocation.Column.Share"]</dt>
+                                <dd class="fintrack-figures">@Share(row)</dd>
+                            }
+                        </dl>
+                    </div>
+                }
+            </MudHidden>
+        </div>
+    };
+
+    private static string Share(AllocationRow row) => row.Share is { } share ? AllocationView.Percent(share, Culture) : string.Empty;
+}

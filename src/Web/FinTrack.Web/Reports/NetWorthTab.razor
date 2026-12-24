@@ -1,0 +1,204 @@
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+@implements IDisposable
+@inject ReportsClient Reports
+@inject OwnerSettingsState Settings
+@inject IStringLocalizer<SharedResource> L
+
+@* Net worth over time (plan 2 step 24): a line in the reporting currency, or the table with each currency's own amounts. Every figure is
+   the Api's (GetNetWorthHistory); NetWorthView words and places them and the CSV renders the same months (NetWorthCsv). *@
+
+<div class="fintrack-report-bar mb-4">
+    <PeriodSelector Value="Period" ValueChanged="PeriodChanged" />
+    @if (view is not { IsEmpty: true })
+    {
+        <TableSwitch @bind-Value="showTable" />
+    }
+    <MudSpacer />
+    @if (view is { IsEmpty: false } loaded && csvHref is not null)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@csvHref" download="@csvFileName" StartIcon="@Icons.Material.Outlined.Download"
+                   aria-label="@loaded.ExportName(L, Culture)" Class="fintrack-touch-target">
+            @L["Reports.Monthly.Export"]
+        </MudButton>
+    }
+</div>
+
+@if (loadError is not null)
+{
+    <ErrorAlert Error="loadError" Class="mb-4" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+}
+else if (view is null)
+{
+    <TableSkeleton Rows="6" />
+}
+else if (view.IsEmpty)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.ShowChart" Title="@L["Reports.NetWorth.Empty.Title"]" Text="@L["Reports.NetWorth.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+            @L["Reports.Monthly.Empty.AddEntry"]
+        </MudButton>
+    </EmptyState>
+}
+else
+{
+    var currency = view.Report.ReportingCurrency.Code;
+
+    <MudText Typo="Typo.h6" HtmlTag="h2">@L["Reports.NetWorth.Title", currency]</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@ReportText.KnownOn(view.Report.KnownOn, L, Culture)</MudText>
+    @if (view.HasGap)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.NetWorth.Gap"]</MudText>
+    }
+    @if (view.HasCurrentGap)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.NetWorth.CurrentGap"]</MudText>
+    }
+
+    @if (showTable)
+    {
+        var rows = view.Rows(L, Culture);
+
+        <div class="mt-4">
+            <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Reports.Column.Month"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Reports.NetWorth.Column.Total", currency]</th>
+                            <th scope="col">@L["Reports.NetWorth.Column.Note"]</th>
+                            @foreach (var own in view.Report.Currencies)
+                            {
+                                <th scope="col" class="fintrack-amount-column">@L["Reports.NetWorth.Column.Own", own.Code]</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                <th scope="row">@row.Month</th>
+                                <td class="fintrack-amount-column">@Total(row)</td>
+                                <td>@row.Note</td>
+                                @foreach (var amount in row.Own)
+                                {
+                                    <td class="fintrack-amount-column"><Amount Value="amount" /></td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudHidden>
+            <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                @foreach (var row in rows)
+                {
+                    <div class="fintrack-period-card">
+                        <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mb-1">@row.Month</MudText>
+                        <dl class="fintrack-report-lines">
+                            <dt>@L["Reports.NetWorth.Column.Total", currency]</dt>
+                            <dd>@Total(row)</dd>
+                            @foreach (var amount in row.Own)
+                            {
+                                <dt>@L["Reports.NetWorth.Column.Own", amount.Currency.Code]</dt>
+                                <dd><Amount Value="amount" /></dd>
+                            }
+                        </dl>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@row.Note</MudText>
+                    </div>
+                }
+            </MudHidden>
+        </div>
+    }
+    else if (view.HasChartValues)
+    {
+        <div class="mt-4">
+            <MonthLineChart Labels="view.Labels(L, Culture)" Values="view.ChartValues" Tooltips="view.Tooltips(L, Culture)"
+                            Name="@L["Reports.NetWorth.Title", currency]" Colour="var(--mud-palette-primary)" Description="@view.Description(L, Culture)" />
+        </div>
+    }
+    else
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">@L["Reports.NetWorth.NothingToDraw"]</MudAlert>
+    }
+}
+
+@code {
+    private readonly LatestLoad loads = new();
+    private (YearMonth From, YearMonth To)? range;
+    private NetWorthView? view;
+    private ErrorInfo? loadError;
+    private string? csvHref;
+    private string? csvFileName;
+    private bool showTable;
+
+    /// <summary>The period shown, from the address.</summary>
+    [Parameter, EditorRequired]
+    public ReportPeriod Period { get; set; } = default!;
+
+    /// <summary>Another period was chosen: the page puts it in the address.</summary>
+    [Parameter]
+    public EventCallback<ReportPeriod> PeriodChanged { get; set; }
+
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
+    public void Dispose() => loads.End();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The layout shows pages only with saved settings.
+        var asked = Period.Range(OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone));
+        if (asked == range)
+        {
+            return;
+        }
+
+        range = asked;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        view = null;
+        loadError = null;
+        csvHref = null;
+        csvFileName = null;
+
+        var load = loads.Begin();
+        var asked = range!.Value;
+        var answer = await Reports.GetNetWorthAsync(asked.From, asked.To, CancellationToken.None);
+
+        // A later load shows its own answer, and a tab that was left changes nothing.
+        if (!loads.IsLatest(load))
+        {
+            return;
+        }
+
+        if (answer.Value is not { } report)
+        {
+            loadError = ErrorInfo.From(answer);
+            return;
+        }
+
+        view = new NetWorthView(report);
+        if (!view.IsEmpty)
+        {
+            csvFileName = NetWorthCsv.FileName(view);
+            csvHref = NetWorthCsv.DataUrl(view, L, Culture);
+        }
+    }
+
+    private RenderFragment Total(NetWorthRow row) => @<text>
+        @if (row.Total is { } total)
+        {
+            <Amount Value="total" />
+        }
+        else
+        {
+            <span class="fintrack-icon-text">
+                <MudIcon Icon="@Icons.Material.Outlined.WarningAmber" Color="Color.Warning" Size="Size.Small" aria-hidden="true" />
+                <span>@L["Reports.Monthly.NotAvailable"]</span>
+            </span>
+        }
+    </text>;
+}

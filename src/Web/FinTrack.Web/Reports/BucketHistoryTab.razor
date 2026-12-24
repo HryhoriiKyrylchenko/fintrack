@@ -1,0 +1,283 @@
+@using FinTrack.Budget.Contracts.V1.Buckets
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Buckets
+@using FinTrack.Web.Formatting
+@implements IDisposable
+@inject ReportsClient Reports
+@inject BucketsClient Buckets
+@inject OwnerSettingsState Settings
+@inject IStringLocalizer<SharedResource> L
+
+@* One bucket's history (plan 2 step 24): a line of Available ("Invested" for an investment bucket) in the bucket's colour, or the tables with every figure of each month. Every
+   figure is the Api's (GetBucketHistory); the choice lists every bucket, archived ones too. *@
+
+<div class="fintrack-report-bar mb-4">
+    @if (choices is not null && shown is not null)
+    {
+        <div class="fintrack-report-bar__series">
+            <MudSelect T="Guid" Label="@L["Reports.Bucket.Label"]" Value="shown.Id" ValueChanged="BucketPicked"
+                       ToStringFunc="@(id => choices.All.FirstOrDefault(choice => choice.Id == id)?.Name(L) ?? string.Empty)" Variant="Variant.Outlined">
+                @foreach (var choice in choices.All)
+                {
+                    <MudSelectItem T="Guid" Value="choice.Id">@choice.Name(L)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+    }
+    <PeriodSelector Value="Period" ValueChanged="PeriodChanged" />
+    @if (view is not { IsEmpty: true })
+    {
+        <TableSwitch @bind-Value="showTable" />
+    }
+    <MudSpacer />
+    @if (view is { IsEmpty: false } loaded && csvHref is not null)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@csvHref" download="@csvFileName" StartIcon="@Icons.Material.Outlined.Download"
+                   aria-label="@loaded.ExportName(L, Culture)" Class="fintrack-touch-target">
+            @L["Reports.Monthly.Export"]
+        </MudButton>
+    }
+</div>
+
+@if (loadError is not null)
+{
+    <ErrorAlert Error="loadError" Class="mb-4" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="RetryAsync">@L["Common.Retry"]</MudButton>
+}
+else if (choices is not null && shown is null)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.Savings" Title="@L["Buckets.Empty.Title"]" Text="@L["Buckets.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="buckets" StartIcon="@Icons.Material.Outlined.Add">
+            @L["Overview.Empty.Action"]
+        </MudButton>
+    </EmptyState>
+}
+else if (view is null || shown is null || choices is null)
+{
+    <TableSkeleton Rows="6" />
+}
+else if (view.IsEmpty)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.ShowChart" Title="@L["Reports.Bucket.Empty.Title"]" Text="@L["Reports.Bucket.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+            @L["Reports.Monthly.Empty.AddEntry"]
+        </MudButton>
+    </EmptyState>
+}
+else
+{
+    var name = shown.Name(L);
+
+    <MudText Typo="Typo.h6" HtmlTag="h2">@L[view.TitleKey, name, view.Report.Currency.Code]</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@ReportText.KnownOn(view.Report.KnownOn, L, Culture)</MudText>
+
+    @if (showTable)
+    {
+        @Tables(view)
+    }
+    else
+    {
+        <div class="mt-4">
+            <MonthLineChart Labels="view.Labels(L, Culture)" Values="view.ChartValues" Tooltips="view.Tooltips(L, Culture)"
+                            Name="@L[view.BalanceKey]" Colour="@choices.Colours.Of(shown.Id)" Description="@view.Description(name, L, Culture)" />
+        </div>
+    }
+}
+
+@code {
+    private Task<ApiResult<IReadOnlyList<BucketDto>>>? listing;
+    private BucketChoices? choices;
+    private BucketChoice? shown;
+    private (Guid Bucket, YearMonth From, YearMonth To)? range;
+    private BucketHistoryView? view;
+    private ErrorInfo? loadError;
+    private string? csvHref;
+    private string? csvFileName;
+    private bool showTable;
+    private bool disposed;
+    private readonly LatestLoad loads = new();
+
+    /// <summary>The bucket asked for by the address; the first choice when absent or unknown.</summary>
+    [Parameter]
+    public Guid? Bucket { get; set; }
+
+    /// <summary>Another bucket is shown than the address names: the page puts it in the address.</summary>
+    [Parameter]
+    public EventCallback<Guid> BucketChanged { get; set; }
+
+    /// <summary>The period shown, from the address.</summary>
+    [Parameter, EditorRequired]
+    public ReportPeriod Period { get; set; } = default!;
+
+    /// <summary>Another period was chosen: the page puts it in the address.</summary>
+    [Parameter]
+    public EventCallback<ReportPeriod> PeriodChanged { get; set; }
+
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
+    public void Dispose()
+    {
+        disposed = true;
+        loads.End();
+    }
+
+    protected override Task OnParametersSetAsync() => ShowAsync();
+
+    private async Task ShowAsync()
+    {
+        if (choices is null)
+        {
+            // Parameters can change while the buckets load: the list is read once.
+            listing ??= Buckets.ListAsync(includeArchived: true, CancellationToken.None);
+            var listed = await listing;
+
+            // A tab left while loading must not change the address.
+            if (disposed)
+            {
+                return;
+            }
+
+            if (listed.Value is not { } buckets)
+            {
+                loadError = ErrorInfo.From(listed);
+                return;
+            }
+
+            choices ??= BucketChoices.From(buckets);
+        }
+
+        shown = choices.Resolve(Bucket);
+        if (shown is null)
+        {
+            return;
+        }
+
+        // The layout shows pages only with saved settings.
+        var (from, to) = Period.Range(OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone));
+        var asked = (shown.Id, from, to);
+        var changed = asked != range;
+        range = asked;
+        if (Bucket != shown.Id)
+        {
+            await BucketChanged.InvokeAsync(shown.Id);
+        }
+
+        if (changed)
+        {
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        view = null;
+        loadError = null;
+        csvHref = null;
+        csvFileName = null;
+
+        var load = loads.Begin();
+        var asked = range!.Value;
+        var answer = await Reports.GetBucketHistoryAsync(asked.Bucket, asked.From, asked.To, CancellationToken.None);
+
+        // A later load shows its own answer, and a tab that was left changes nothing.
+        if (!loads.IsLatest(load))
+        {
+            return;
+        }
+
+        if (answer.Value is not { } report)
+        {
+            loadError = ErrorInfo.From(answer);
+            return;
+        }
+
+        view = new BucketHistoryView(report, shown!.Bucket.Kind);
+        if (!view.IsEmpty)
+        {
+            csvFileName = BucketHistoryCsv.FileName(view);
+            csvHref = BucketHistoryCsv.DataUrl(view, shown!.Name(L), L, Culture);
+        }
+    }
+
+    // Reads again whatever failed: the bucket list, or the history.
+    private async Task RetryAsync()
+    {
+        loadError = null;
+        if (choices is null)
+        {
+            listing = null;
+            await ShowAsync();
+        }
+        else
+        {
+            await LoadAsync();
+        }
+    }
+
+    private Task BucketPicked(Guid id) => BucketChanged.InvokeAsync(id);
+
+    private RenderFragment Tables(BucketHistoryView loaded) => __builder =>
+    {
+        <div class="mt-4">
+            <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                @foreach (var group in loaded.ColumnGroups)
+                {
+                    <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mt-4 mb-1">@L[group.TitleKey]</MudText>
+                    <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
+                        <thead>
+                            <tr>
+                                <th scope="col">@L["Reports.Column.Month"]</th>
+                                @foreach (var column in group.Columns)
+                                {
+                                    <th scope="col" class="fintrack-amount-heading">@L[column.LabelKey]</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var point in loaded.Points)
+                            {
+                                <tr>
+                                    <th scope="row">@loaded.MonthName(point, L, Culture)</th>
+                                    @foreach (var column in group.Columns)
+                                    {
+                                        <td class="fintrack-amount-column"><Amount Value="column.Of(point)" /></td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudHidden>
+            <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                @* Five years of full cards is too long to scroll: a month is one row with the charted figure and opens to all of them. *@
+                <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mb-2">@L[loaded.RowsHintKey]</MudText>
+                <MudExpansionPanels MultiExpansion="true" Elevation="0" Outlined="true" Dense="true">
+                    @foreach (var point in loaded.Points)
+                    {
+                        <MudExpansionPanel @key="point.Month" KeepContentAlive="false">
+                            <TitleContent>
+                                <div class="fintrack-month-row">
+                                    <span>@loaded.MonthName(point, L, Culture)</span>
+                                    <Amount Value="point.Available" />
+                                </div>
+                            </TitleContent>
+                            <ChildContent>
+                                @foreach (var group in loaded.ColumnGroups)
+                                {
+                                    <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mt-2 mb-1">@L[group.TitleKey]</MudText>
+                                    <dl class="fintrack-report-lines">
+                                        @foreach (var column in group.Columns)
+                                        {
+                                            <dt>@L[column.LabelKey]</dt>
+                                            <dd><Amount Value="column.Of(point)" /></dd>
+                                        }
+                                    </dl>
+                                }
+                            </ChildContent>
+                        </MudExpansionPanel>
+                    }
+                </MudExpansionPanels>
+            </MudHidden>
+        </div>
+    };
+}

@@ -51,6 +51,40 @@ public class ReportsClientTests
     }
 
     [Fact]
+    public async Task GetNetWorth_SendsBothMonths_AndReadsAGapAsNoAmount()
+    {
+        const string History =
+            "{\"knownOn\":\"2026-01-15\",\"from\":\"2025-12\",\"to\":\"2026-01\",\"reportingCurrency\":\"PLN\",\"currencies\":[\"EUR\"],"
+            + "\"points\":[{\"month\":\"2026-01\",\"day\":\"2026-01-15\",\"currencies\":[{\"amount\":" + Eur2 + ",\"conversion\":null}],"
+            + "\"reporting\":{\"amount\":null,\"rateDate\":null,\"unavailableReason\":\"fx.rate_unavailable\"}}],\"firstEntryMonth\":\"2025-12\"}";
+        var client = new ReportsClient(RecordingApi(sent, History));
+
+        var report = (await client.GetNetWorthAsync(new YearMonth(2025, 12), new YearMonth(2026, 1), Cancellation)).Value!;
+
+        sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Get, Base + "v1/reports/net-worth?from=2025-12&to=2026-01", null));
+        report.FirstEntryMonth.ShouldBe(new YearMonth(2025, 12));
+        report.Points.ShouldHaveSingleItem().Reporting.Amount.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TheOtherReports_AskTheirOwnRoutes()
+    {
+        var client = new ReportsClient(RecordingApi(sent, "{}"));
+        var bucket = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b");
+
+        await client.GetPlanVersusActualAsync(new YearMonth(2025, 12), new YearMonth(2026, 1), Cancellation);
+        await client.GetAllocationAsync(Cancellation);
+        await client.GetBucketHistoryAsync(bucket, new YearMonth(2025, 12), new YearMonth(2026, 1), Cancellation);
+
+        sent.Select(call => call.Uri).ShouldBe(
+        [
+            Base + "v1/reports/plan-versus-actual?from=2025-12&to=2026-01",
+            Base + "v1/reports/allocation",
+            Base + "v1/reports/buckets/0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b/history?from=2025-12&to=2026-01",
+        ]);
+    }
+
+    [Fact]
     public async Task GetMonthly_ReadsTheReport_WithItsDays_Sections_PlansAndSummary()
     {
         var client = new ReportsClient(RecordingApi(sent, Answer));

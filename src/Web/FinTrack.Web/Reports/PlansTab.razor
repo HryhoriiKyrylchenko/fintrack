@@ -1,0 +1,230 @@
+@using FinTrack.Shared.Kernel.Time
+@using FinTrack.Web.Formatting
+@implements IDisposable
+@inject ReportsClient Reports
+@inject OwnerSettingsState Settings
+@inject IStringLocalizer<SharedResource> L
+
+@* Plan versus actual (plan 2 step 24): paired bars per month for one series (a currency's total or one bucket), or its table. A phone
+   shows the table for more than 12 months. Every figure is the Api's (GetPlanVersusActual). *@
+
+<div class="fintrack-report-bar mb-4">
+    <PeriodSelector Value="Period" ValueChanged="PeriodChanged" />
+    @if (view is { IsEmpty: false } choosing)
+    {
+        <div class="fintrack-report-bar__series">
+            <MudSelect T="PlanSeriesChoice" Label="@L["Reports.Plans.Series.Label"]" Value="shown" ValueChanged="SeriesPicked"
+                       ToStringFunc="@(choice => choice is null ? string.Empty : choosing.ChoiceName(choice, L))" Variant="Variant.Outlined">
+                @foreach (var choice in choosing.Choices)
+                {
+                    <MudSelectItem T="PlanSeriesChoice" Value="choice">@choosing.ChoiceName(choice, L)</MudSelectItem>
+                }
+            </MudSelect>
+        </div>
+        @if (choosing.IsTooLongForPhone)
+        {
+            <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                <TableSwitch @bind-Value="showTable" />
+            </MudHidden>
+        }
+        else
+        {
+            <TableSwitch @bind-Value="showTable" />
+        }
+    }
+    <MudSpacer />
+    @if (view is { IsEmpty: false } loaded && csvHref is not null)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@csvHref" download="@csvFileName" StartIcon="@Icons.Material.Outlined.Download"
+                   aria-label="@loaded.ExportName(L, Culture)" Class="fintrack-touch-target">
+            @L["Reports.Monthly.Export"]
+        </MudButton>
+    }
+</div>
+
+@if (loadError is not null)
+{
+    <ErrorAlert Error="loadError" Class="mb-4" />
+    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
+}
+else if (view is null)
+{
+    <TableSkeleton Rows="6" />
+}
+else if (view.IsEmpty)
+{
+    <EmptyState Icon="@Icons.Material.Outlined.EventRepeat" Title="@L["Reports.Plans.Empty.Title"]" Text="@L["Reports.Plans.Empty.Text"]">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="plans" StartIcon="@Icons.Material.Outlined.EventRepeat">
+            @L["Reports.Plans.Empty.Action"]
+        </MudButton>
+    </EmptyState>
+}
+else if (shown is not null)
+{
+    <MudText Typo="Typo.h6" HtmlTag="h2">@L["Reports.Plans.Title", view.ChoiceName(shown, L)]</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@ReportText.KnownOn(view.Report.KnownOn, L, Culture)</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.Plans.Unlinked"]</MudText>
+    <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.Plans.WholeMonth"]</MudText>
+
+    @if (view.IsTooLongForPhone)
+    {
+        <MudHidden Breakpoint="Breakpoint.MdAndUp">
+            <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@L["Reports.Plans.TooLong"]</MudText>
+            @Table(view, shown)
+        </MudHidden>
+        <MudHidden Breakpoint="Breakpoint.SmAndDown">
+            @ChartOrTable(view, shown)
+        </MudHidden>
+    }
+    else
+    {
+        @ChartOrTable(view, shown)
+    }
+}
+
+@code {
+    private readonly LatestLoad loads = new();
+    private (YearMonth From, YearMonth To)? range;
+    private PlanVersusActualView? view;
+    private PlanSeriesChoice? shown;
+    private ErrorInfo? loadError;
+    private string? csvHref;
+    private string? csvFileName;
+    private bool showTable;
+
+    /// <summary>The period shown, from the address.</summary>
+    [Parameter, EditorRequired]
+    public ReportPeriod Period { get; set; } = default!;
+
+    /// <summary>Another period was chosen: the page puts it in the address.</summary>
+    [Parameter]
+    public EventCallback<ReportPeriod> PeriodChanged { get; set; }
+
+    /// <summary>The series chosen last; the page keeps it while other tabs are shown.</summary>
+    [Parameter]
+    public PlanSeriesChoice? Series { get; set; }
+
+    /// <summary>Another series is shown.</summary>
+    [Parameter]
+    public EventCallback<PlanSeriesChoice> SeriesChanged { get; set; }
+
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
+    public void Dispose() => loads.End();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // The layout shows pages only with saved settings.
+        var asked = Period.Range(OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone));
+        if (asked == range)
+        {
+            return;
+        }
+
+        range = asked;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        view = null;
+        loadError = null;
+        csvHref = null;
+        csvFileName = null;
+
+        var load = loads.Begin();
+        var asked = range!.Value;
+        var answer = await Reports.GetPlanVersusActualAsync(asked.From, asked.To, CancellationToken.None);
+
+        // A later load shows its own answer, and a tab that was left changes nothing.
+        if (!loads.IsLatest(load))
+        {
+            return;
+        }
+
+        if (answer.Value is not { } report)
+        {
+            loadError = ErrorInfo.From(answer);
+            return;
+        }
+
+        view = new PlanVersusActualView(report);
+        if (!view.IsEmpty)
+        {
+            csvFileName = PlanVersusActualCsv.FileName(view);
+            csvHref = PlanVersusActualCsv.DataUrl(view, L, Culture);
+            shown = view.Resolve(Series);
+            await SeriesChanged.InvokeAsync(shown);
+        }
+    }
+
+    private Task SeriesPicked(PlanSeriesChoice? choice)
+    {
+        if (choice is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        shown = choice;
+        return SeriesChanged.InvokeAsync(choice);
+    }
+
+    private RenderFragment ChartOrTable(PlanVersusActualView loaded, PlanSeriesChoice choice) => __builder =>
+    {
+        if (showTable)
+        {
+            @Table(loaded, choice)
+        }
+        else
+        {
+            <div class="mt-4">
+                <MonthBarChart Labels="loaded.Labels(choice, L, Culture)" PlannedName="@L["Reports.Plans.Planned"]" Planned="loaded.PlannedValues(choice)"
+                               ContributedName="@L["Reports.Plans.Contributed"]" Contributed="loaded.ContributedValues(choice)"
+                               Tooltips="loaded.Tooltips(choice, L, Culture)" Description="@loaded.Description(choice, L, Culture)" />
+            </div>
+        }
+    };
+
+    private RenderFragment Table(PlanVersusActualView loaded, PlanSeriesChoice choice) => __builder =>
+    {
+        var rows = loaded.Rows(choice, L, Culture);
+
+        <div class="mt-4">
+            <MudHidden Breakpoint="Breakpoint.SmAndDown">
+                <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
+                    <thead>
+                        <tr>
+                            <th scope="col">@L["Reports.Column.Month"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Reports.Plans.Planned"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Reports.Plans.Contributed"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            <tr>
+                                <th scope="row">@row.Month</th>
+                                <td class="fintrack-amount-column"><Amount Value="row.Planned" /></td>
+                                <td class="fintrack-amount-column"><Amount Value="row.Contributed" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            </MudHidden>
+            <MudHidden Breakpoint="Breakpoint.MdAndUp">
+                @foreach (var row in rows)
+                {
+                    <div class="fintrack-period-card">
+                        <MudText Typo="Typo.subtitle2" HtmlTag="h3" Class="mb-1">@row.Month</MudText>
+                        <dl class="fintrack-report-lines">
+                            <dt>@L["Reports.Plans.Planned"]</dt>
+                            <dd><Amount Value="row.Planned" /></dd>
+                            <dt>@L["Reports.Plans.Contributed"]</dt>
+                            <dd><Amount Value="row.Contributed" /></dd>
+                        </dl>
+                    </div>
+                }
+            </MudHidden>
+        </div>
+    };
+}

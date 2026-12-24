@@ -286,6 +286,19 @@ h1:focus {
     min-width: 0;
 }
 
+/* The bar of a report over time (plan 2 step 24): period, table switch and export, wrapping on phones. */
+.fintrack-report-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+}
+
+.fintrack-report-bar__period {
+    flex: 0 1 180px;
+    min-width: 140px;
+}
+
 /* Before .NET starts: a thin bar that fills with the download progress, in the text colour. */
 .fintrack-boot {
     position: fixed;
@@ -327,6 +340,21 @@ h1:focus {
 
 .fintrack-period-card:last-child {
     border-bottom: 0;
+}
+
+/* The "show as table" switch is a touch target of at least 44 px (DESIGN 10). */
+.fintrack-table-switch .mud-switch {
+    min-height: 44px;
+}
+
+/* A month of the bucket history on phones: the month and its available amount on the row that opens (at least 44 px high). */
+.fintrack-month-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    min-height: 44px;
 }
 
 .fintrack-plain-list {
@@ -504,4 +532,25 @@ h1:focus {
     margin-top: 8px;
     padding-inline-start: 16px;
     border-inline-start: 2px solid var(--mud-palette-divider);
+}
+
+/* The choice of a series or bucket in a report's bar (plan 2 step 24). */
+.fintrack-report-bar__series {
+    flex: 0 1 280px;
+    min-width: 200px;
+}
+
+/* A money column's heading may wrap; its figures do not. */
+.fintrack-amount-heading,
+.mud-simple-table table th.fintrack-amount-heading {
+    text-align: end;
+}
+
+/* The mark in a bucket's category colour (DESIGN 4), beside its name. */
+.fintrack-category-mark {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    margin-inline-end: 8px;
+    border-radius: 50%;
 }

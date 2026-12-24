@@ -53,7 +53,7 @@ public sealed class MonthlyReportView(MonthlyReportDto report)
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(culture);
 
-        var knownOn = localizer["Reports.Monthly.KnownOn", Day(report.KnownOn, culture)].Value;
+        var knownOn = ReportText.KnownOn(report.KnownOn, localizer, culture);
         return IsCurrentMonth
             ? [knownOn, localizer["Reports.Monthly.SoFar", Day(report.Month.FirstDay, culture), Day(report.KnownOn, culture)]]
             : [knownOn];

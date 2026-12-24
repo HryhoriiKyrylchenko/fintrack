@@ -190,7 +190,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 22 | [Web: home accounts, purpose and group reconciliation](stage-2/22-group-reconciliation-web.md) | C | `frontend-implementer` | 19, 21 | done |
 | | **Stage 2b: charts, goals, automatic allocation** | | | | |
 | 23 | [Report queries over time](stage-2/23-report-queries.md) | M | `implementer` | 22 | done |
-| 24 | [Web: charts and category colours](stage-2/24-charts-web.md) | C | `frontend-implementer` | 23 | todo |
+| 24 | [Web: charts and category colours](stage-2/24-charts-web.md) | C | `frontend-implementer` | 23 | done |
 | 25 | [Goals with a date, back end](stage-2/25-goals.md) | M | `ledger` | 22 | todo |
 | 26 | [Web: goals](stage-2/26-goals-web.md) | M | `frontend-implementer` | 25 | todo |
 | 27 | [`Priority` and `RemainderPolicy`, back end](stage-2/27-priority-remainder-policy.md) | M | `ledger` | 22 | todo |

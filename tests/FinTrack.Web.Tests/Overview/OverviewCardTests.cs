@@ -25,7 +25,7 @@ public sealed class OverviewCardTests
         BucketSystemRole role = BucketSystemRole.None) =>
         new(new BucketSummaryDto(Guid.CreateVersion7(), role == BucketSystemRole.None ? "Holiday" : null, Currency.Pln, BucketKind.Savings, null, role,
             Pln(net - lent), Pln(net), Pln(lent), loans, limit is null ? null : Pln(limit.Value), reached)
-        { DueByPlans = Pln(due), Shortfall = Pln(shortfall) });
+        { DueByPlans = Pln(due), Shortfall = Pln(shortfall) }, "#999999");
 
     [Fact]
     public void ACardWithoutAnyExtra_ShowsNone()
