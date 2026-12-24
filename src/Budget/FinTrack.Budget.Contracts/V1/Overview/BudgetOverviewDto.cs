@@ -114,4 +114,7 @@ public sealed record BucketSummaryDto(
     /// the current one; zero without plans. Required when reading; added in plan 1b step 13.
     /// </summary>
     public required Money Shortfall { get; init; }
+
+    /// <summary>The bucket's goal and its computed figures (plan 2 C16), as in the bucket list; <c>null</c> without a target month. Added in step 25.</summary>
+    public GoalDto? Goal { get; init; }
 }

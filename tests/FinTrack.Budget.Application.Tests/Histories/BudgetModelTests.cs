@@ -33,7 +33,7 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// with and without fee and across currencies, contribution plans with versions and ends and deposits and transfers linked to them
 /// (step 9), pauses, their changes and waivers (step 10), bulk pauses and their changes in one group (plan 2 step 10), bucket limits and deposits with a limit raise (step 11), repayment plans of
 /// loans (step 12), allocations of new money and from a bucket with their raises (step 17), reversals, archiving,
-/// unarchiving (plan 1b step 2), renaming, backdating,
+/// unarchiving (plan 1b step 2), renaming, goals (plan 2 step 25), backdating,
 /// and repeats of earlier commands) run through
 /// the real handlers. After every command and at the end, invariants 1, 2, 4, 5, 6, 10, 11 and 13 must hold, and after every
 /// accepted command no entry it wrote left a bucket above the limit of the entry's date (B12). At the
@@ -100,6 +100,7 @@ public class BudgetModelTests
         Unarchive,
         Rename,
         SetHomeAccounts,
+        SetGoal,
         Repeat,
     }
 
@@ -139,7 +140,8 @@ public class BudgetModelTests
         (10, Gen.OneOf(Gen.Const(Kind.Borrow), Gen.Const(Kind.Repay), Gen.Const(Kind.SetRepaymentPlan))),
         (4, Gen.Const(Kind.Allocate)),
         (8, Gen.Const(Kind.AllocateLoans)),
-        (3, Gen.Const(Kind.SetHomeAccounts)));
+        (3, Gen.Const(Kind.SetHomeAccounts)),
+        (4, Gen.Const(Kind.SetGoal)));
 
     private static readonly Gen<Operation> Operations =
         Gen.Select(
@@ -283,6 +285,11 @@ public class BudgetModelTests
                 {
                     CheckHomeAccounts(homeAccounts, buckets, version);
                 }
+
+                if (command is SetBucketGoal goal)
+                {
+                    CheckGoalSet(goal, buckets, version);
+                }
             }
 
             return (operation.Kind, result);
@@ -316,6 +323,77 @@ public class BudgetModelTests
             }
 
             return new SetBucketHomeAccounts(bucket.Id, ids);
+        }
+
+        // Usually (Fee 0 to 2) an active bucket, one with a limit today when there is one; otherwise any bucket or an unknown one. The
+        // month lies from two before the current one to 37 after it, and every fourth command clears the goal.
+        private SetBucketGoal GoalCommand(Operation operation, List<Bucket> active, IReadOnlyList<Bucket> all)
+        {
+            var state = BudgetState.Replay(all, budget.Journal, Today);
+            var limited = active.Where(bucket => state.LimitOn(bucket.BucketId, Today) is not null).ToList();
+            var bucket = operation.Fee < 3 && limited.Count > 0 ? limited[operation.A % limited.Count]
+                : all.Count == 0 ? null
+                : all[operation.A % all.Count];
+            YearMonth? target = operation.OtherUnits % 4 == 0 ? null : CurrentMonth.AddMonths((operation.B % 40) - 2);
+            return new SetBucketGoal(bucket?.Id ?? Guid.CreateVersion7(), target);
+        }
+
+        // Checked without the handler's code: an accepted command left the bucket active with exactly the month named; a month set is not
+        // before the current one and the bucket has a limit today; and a month that did not change wrote nothing.
+        private void CheckGoalSet(SetBucketGoal command, List<Bucket> bucketsBefore, long versionBefore)
+        {
+            var bucket = budget.Buckets.Single(candidate => candidate.Id == command.Id);
+            bucket.Status.ShouldBe(BucketStatus.Active);
+            bucket.TargetMonth.ShouldBe(command.TargetMonth);
+            if (command.TargetMonth is { } target)
+            {
+                (target >= CurrentMonth).ShouldBeTrue("a goal in the past was accepted");
+                BudgetState.Replay(budget.Buckets, budget.Journal, Today).LimitOn(bucket.BucketId, Today).ShouldNotBeNull();
+            }
+
+            var changed = bucketsBefore.Single(candidate => candidate.Id == command.Id).TargetMonth != command.TargetMonth;
+            budget.Version.ShouldBe(changed ? versionBefore + 1 : versionBefore);
+        }
+
+        // Every goal the overview shows, against figures worked out without BudgetState.GoalOf: the missing amount over the months left,
+        // rounded up, and a forecast that is the current month exactly when what is held and due reaches the limit, never earlier.
+        // The bucket list shows the same goals.
+        private void CheckGoals(BudgetState state, List<Bucket> bucketList, Contracts.V1.Overview.BudgetOverviewDto overview)
+        {
+            var listed = new GetBucketsHandler(new BudgetStateLoader(budget, budget), clock)
+                .Handle(new Contract.GetBuckets(IncludeArchived: true), TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult().Value;
+            listed.Where(bucket => bucket.Goal is not null).Select(bucket => bucket.Id)
+                .ShouldBe(bucketList.Where(bucket => bucket.TargetMonth is not null).Select(bucket => bucket.Id), ignoreOrder: true);
+
+            foreach (var summary in overview.Buckets)
+            {
+                var bucket = bucketList.Single(candidate => candidate.Id == summary.Id);
+                summary.Goal.ShouldBe(listed.Single(candidate => candidate.Id == summary.Id).Goal);
+                (summary.Goal is not null).ShouldBe(bucket.TargetMonth is not null);
+                if (summary.Goal is not { } goal)
+                {
+                    continue;
+                }
+
+                goal.TargetMonth.ShouldBe(bucket.TargetMonth!.Value);
+                var held = state.BalanceOf(bucket.BucketId).NetContributed.Amount;
+                var limit = state.LimitOn(bucket.BucketId, Today)?.Amount;
+                decimal? required = limit is not { } wanted ? null
+                    : held >= wanted ? 0m
+                    : goal.TargetMonth < CurrentMonth ? null
+                    : decimal.Round((wanted - held) / (YearMonth.MonthsBetween(CurrentMonth, goal.TargetMonth) + 1), 2, MidpointRounding.ToPositiveInfinity);
+                (goal.RequiredMonthly?.Amount).ShouldBe(required);
+
+                if (limit is not { } goalAmount)
+                {
+                    goal.ForecastMonth.ShouldBeNull();
+                    continue;
+                }
+
+                var due = state.Plans.Where(plan => plan.BucketId == bucket.BucketId).Sum(plan => state.StandingOf(plan).DueNow.Amount);
+                (goal.ForecastMonth == CurrentMonth).ShouldBe(held + due >= goalAmount);
+                (goal.ForecastMonth < CurrentMonth).ShouldBeFalse();
+            }
         }
 
         // Checked without the handler's code: an accepted command left the bucket active and savings, with exactly the distinct accounts
@@ -998,6 +1076,7 @@ public class BudgetModelTests
             overview.ReportingTotal.Amount.ShouldBe(Money.From(converted, Currency.Pln));
             overview.ReportingTotal.RateDate.ShouldBe(used.Count > 0 ? used.Min() : null);
             overview.ReportingTotal.UnavailableReason.ShouldBeNull();
+            CheckGoals(state, bucketList, overview);
         }
 
         // The loan list is the state's loans, field by field, open ones alone by default; and each loan's journal filter is
@@ -1500,6 +1579,9 @@ public class BudgetModelTests
                 case Kind.SetHomeAccounts:
                     return HomeAccountsCommand(operation, all);
 
+                case Kind.SetGoal:
+                    return GoalCommand(operation, active, all);
+
                 case Kind.Rename:
                     return new RenameBucket(all.Count == 0 ? Guid.CreateVersion7() : all[operation.A % all.Count].Id, $"Bucket {operation.B % 6}");
 
@@ -1981,6 +2063,7 @@ public class BudgetModelTests
                 CreateBucket create => new CreateBucketHandler(loader, budget, owner).Handle(create, cancellation),
                 RenameBucket rename => new RenameBucketHandler(loader, budget).Handle(rename, cancellation),
                 SetBucketHomeAccounts homeAccounts => new SetBucketHomeAccountsHandler(loader, budget, budget.Accounts).Handle(homeAccounts, cancellation),
+                SetBucketGoal goal => new SetBucketGoalHandler(loader, budget, clock).Handle(goal, cancellation),
                 ArchiveBucket archive => new ArchiveBucketHandler(loader, budget, clock).Handle(archive, cancellation),
                 UnarchiveBucket unarchive => new UnarchiveBucketHandler(loader, budget).Handle(unarchive, cancellation),
                 AddOpeningBalance opening => new AddOpeningBalanceHandler(entries).Handle(opening, cancellation),

@@ -4,6 +4,7 @@ using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
@@ -109,6 +110,87 @@ public sealed class BucketStorageTests(BudgetFixture fixture)
         await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
 
         await Should.ThrowAsync<Exception>(() => ReadAsync(owner));
+    }
+
+    [Fact]
+    public async Task ATargetMonth_IsWrittenAsYearAndMonth_AfterTheHomeAccounts_AndReadBack()
+    {
+        var owner = BudgetFixture.NewOwner();
+        var account = Guid.Parse("0190a1b2-0000-7000-8000-000000000001");
+        var bucket = Bucket.Create(NewId(), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value
+            .WithHomeAccounts([account])
+            .WithTargetMonth(new YearMonth(2027, 3));
+        await CommitAsync(owner, bucket);
+
+        var stored = await RawAsync(owner, bucket.Id);
+
+        stored.Names.ShouldBe(["_id", "ownerId", "schemaVersion", "version", "createdAt", "updatedAt", "name", "currency", "kind", "status", "systemRole", "homeAccountIds", "targetMonth"]);
+        stored["targetMonth"].ShouldBe(new BsonString("2027-03"));
+        (await ReadAsync(owner)).ShouldHaveSingleItem().TargetMonth.ShouldBe(new YearMonth(2027, 3));
+    }
+
+    [Fact]
+    public async Task AClearedGoal_RemovesTheElement()
+    {
+        var owner = BudgetFixture.NewOwner();
+        var bucket = Bucket.Create(NewId(), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value.WithTargetMonth(new YearMonth(2027, 3));
+        await CommitAsync(owner, bucket);
+        var stored = (await ReadAsync(owner)).Single();
+
+        await CommitAsync(owner, stored.WithTargetMonth(null));
+
+        (await RawAsync(owner, bucket.Id)).Contains("targetMonth").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABucketWithoutAGoal_ReadsAndIsWrittenBackUnchanged(bool withHomeAccounts)
+    {
+        // A document as steps 1a, 1b and 2a wrote it, and as step 20 wrote it (homeAccountIds).
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        if (withHomeAccounts)
+        {
+            document["homeAccountIds"] = new BsonArray { Uuid(Guid.CreateVersion7()) };
+        }
+
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+        var bucket = (await ReadAsync(owner)).ShouldHaveSingleItem();
+        bucket.TargetMonth.ShouldBeNull();
+
+        await CommitAsync(owner, bucket);
+
+        var expected = (BsonDocument)document.DeepClone();
+        expected["version"] = 2L;
+        (await RawAsync(owner, bucket.Id)).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task ATargetMonth_StoredAsNull_ReadsAsNoGoal()
+    {
+        // Like every optional element (MapOptional), an explicit null is the same as no element.
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["targetMonth"] = BsonNull.Value;
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        (await ReadAsync(owner)).ShouldHaveSingleItem().TargetMonth.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("2027-13")]
+    [InlineData("2027-3")]
+    [InlineData("2027-03-01")]
+    [InlineData(202703)]
+    public async Task ATargetMonth_OfAnotherShape_FailsToRead(object value)
+    {
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["targetMonth"] = BsonValue.Create(value);
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        await Should.ThrowAsync<FormatException>(() => ReadAsync(owner));
     }
 
     [Fact]

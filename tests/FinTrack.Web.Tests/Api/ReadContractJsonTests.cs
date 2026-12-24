@@ -4,6 +4,7 @@ using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Shared.Kernel.Json;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 
 namespace FinTrack.Web.Tests.Api;
 
@@ -88,5 +89,39 @@ public class ReadContractJsonTests
 
         JsonSerializer.Deserialize<BucketDto>(Old, FinTrackJson.Options)!.HomeAccountIds.ShouldBeEmpty();
         JsonSerializer.Deserialize<BucketDto>(New, FinTrackJson.Options)!.HomeAccountIds.ShouldBe([Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c")]);
+    }
+
+    [Fact]
+    public void Bucket_IsRead_WithAGoal_WithANullOne_AndWithoutTheProperty()
+    {
+        const string Old = """{"id":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","name":"Cushion","currency":"PLN","kind":"Savings","profile":null,"status":"Active","systemRole":"None","homeAccountIds":[]}""";
+        var none = Old[..^1] + ",\"goal\":null}";
+        var set = Old[..^1] + ""","goal":{"targetMonth":"2026-12","requiredMonthly":{"amount":"41.67","currency":"PLN"},"forecastMonth":"2027-02"}}""";
+        var unknown = Old[..^1] + ""","goal":{"targetMonth":"2025-12","requiredMonthly":null,"forecastMonth":null}}""";
+
+        JsonSerializer.Deserialize<BucketDto>(Old, FinTrackJson.Options)!.Goal.ShouldBeNull();
+        JsonSerializer.Deserialize<BucketDto>(none, FinTrackJson.Options)!.Goal.ShouldBeNull();
+        var goal = JsonSerializer.Deserialize<BucketDto>(set, FinTrackJson.Options)!.Goal;
+        goal.ShouldBe(new GoalDto(new YearMonth(2026, 12), Money.From(41.67m, Currency.Pln), new YearMonth(2027, 2)));
+        goal!.RequiredMonthly!.Amount.Scale.ShouldBe((byte)2);
+        JsonSerializer.Deserialize<BucketDto>(unknown, FinTrackJson.Options)!.Goal.ShouldBe(new GoalDto(new YearMonth(2025, 12)));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(",\"goal\":null", false)]
+    [InlineData(",\"goal\":{\"targetMonth\":\"2026-12\",\"requiredMonthly\":{\"amount\":\"41.67\",\"currency\":\"PLN\"},\"forecastMonth\":null}", true)]
+    public void OverviewBucket_IsRead_WithAndWithoutAGoal(string goal, bool set)
+    {
+        var json =
+            "{\"reportingCurrency\":\"PLN\",\"asOf\":\"2026-01-15\",\"totals\":[],"
+            + "\"reportingTotal\":{\"amount\":null,\"rateDate\":null,\"unavailableReason\":\"fx.rate_unavailable\"},"
+            + "\"buckets\":[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":\"Holiday\",\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"systemRole\":\"None\","
+            + "\"available\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"netContributed\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"outstandingPrincipal\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},"
+            + "\"dueByPlans\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"shortfall\":{\"amount\":\"0.00\",\"currency\":\"PLN\"}" + goal + "}]}";
+
+        var read = JsonSerializer.Deserialize<BudgetOverviewDto>(json, FinTrackJson.Options)!.Buckets.ShouldHaveSingleItem().Goal;
+
+        read.ShouldBe(set ? new GoalDto(new YearMonth(2026, 12), Money.From(41.67m, Currency.Pln)) : null);
     }
 }

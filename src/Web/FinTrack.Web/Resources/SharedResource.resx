@@ -214,6 +214,12 @@
   <data name="Error.bucket.home_accounts_not_allowed" xml:space="preserve">
     <value>An investment bucket cannot have home accounts. Only savings buckets can.</value>
   </data>
+  <data name="Error.goal.month_past" xml:space="preserve">
+    <value>A goal cannot be for a month that has already passed. Choose this month or a later one.</value>
+  </data>
+  <data name="Error.goal.limit_required" xml:space="preserve">
+    <value>A goal needs a limit, which is the amount to reach. Set a limit for this bucket first.</value>
+  </data>
   <data name="Error.bucket.spend_not_allowed" xml:space="preserve">
     <value>Money cannot be spent from an investment bucket. Transfer it to a savings bucket first.</value>
   </data>

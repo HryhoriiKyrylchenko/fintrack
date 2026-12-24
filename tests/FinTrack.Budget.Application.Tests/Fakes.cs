@@ -104,11 +104,12 @@ internal static class StoredBuckets
         InvestmentProfile? profile,
         BucketSystemRole role,
         long version = 1,
-        IReadOnlyList<Guid>? homeAccountIds = null)
+        IReadOnlyList<Guid>? homeAccountIds = null,
+        Shared.Kernel.Time.YearMonth? targetMonth = null)
     {
         var constructor = typeof(Bucket).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Bucket)constructor.Invoke(
-            [id, FakeOwnerContext.Owner, Bucket.CurrentSchemaVersion, version, createdAt, createdAt, name, currency, kind, profile, status, role, homeAccountIds]);
+            [id, FakeOwnerContext.Owner, Bucket.CurrentSchemaVersion, version, createdAt, createdAt, name, currency, kind, profile, status, role, homeAccountIds, targetMonth]);
     }
 }
 

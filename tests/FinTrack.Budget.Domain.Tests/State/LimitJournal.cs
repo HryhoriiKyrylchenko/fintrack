@@ -72,6 +72,19 @@ internal sealed class LimitJournal(DateOnly today)
     public PlanPaused Pause(PlanCreated plan, YearMonth from, YearMonth? to, PauseMode mode) =>
         PlanPaused.Create(NewId(), Owner, plan.PlanId, from, to, mode, Today, Today, EntryInfo.None, NextRecordedAt()).Value;
 
+    public PlanAmountChanged Change(PlanCreated plan, decimal amount, YearMonth from) =>
+        PlanAmountChanged.Create(NewId(), Owner, plan.PlanId, Pln(amount), from, Today, Today, EntryInfo.None, NextRecordedAt()).Value;
+
+    public PlanEndChanged End(PlanCreated plan, YearMonth? to) =>
+        PlanEndChanged.Create(NewId(), Owner, plan.PlanId, to, Today, Today, EntryInfo.None, NextRecordedAt()).Value;
+
+    public ShortfallWaived Waive(PlanCreated plan, decimal amount) =>
+        ShortfallWaived.Create(NewId(), Owner, plan.PlanId, Pln(amount), Today, Today, new EntryInfo("Agreed", [], EntrySource.Manual), NextRecordedAt()).Value;
+
+    // A payment of a plan on a later day, as made on that day (the replayed oracle of a goal's forecast moves today forward).
+    public DepositEntry Pay(Bucket bucket, Money amount, DateOnly on, PlanId plan) =>
+        DepositEntry.Create(NewId(), Owner, bucket.BucketId, amount, on, on, EntryInfo.None, NextRecordedAt(), plan).Value;
+
     public Reversal Reverse(JournalEntry entry) =>
         Reversal.Create(NewId(), Owner, entry.EntryId, Today, Today, EntryInfo.None, NextRecordedAt()).Value;
 

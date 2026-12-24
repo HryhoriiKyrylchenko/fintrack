@@ -340,6 +340,28 @@ public sealed class BudgetState
     public PlanStanding StandingOf(Plan plan) => PlanSchedule.Standing(plan, CurrentMonth);
 
     /// <summary>
+    /// Where the goal of <paramref name="bucket"/> stands today (plan 2 C16), from the limit in force today, its <c>NetContributed</c> and
+    /// its plans; <c>null</c> without a target month.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The bucket is unknown (a bug).</exception>
+    public GoalStanding? GoalOf(Bucket bucket)
+    {
+        ArgumentNullException.ThrowIfNull(bucket);
+        if (bucket.TargetMonth is not { } target)
+        {
+            return null;
+        }
+
+        var netContributed = BalanceOf(bucket.BucketId).NetContributed;
+        var limit = LimitOn(bucket.BucketId, Today);
+        var forecast = limit is null
+            ? null
+            : PlanSchedule.FirstMonthReaching([.. Plans.Where(plan => plan.BucketId == bucket.BucketId)], netContributed, limit, CurrentMonth);
+
+        return new GoalStanding(target, Goal.RequiredMonthly(limit, netContributed, target, CurrentMonth), forecast);
+    }
+
+    /// <summary>
     /// The first month before <see cref="CurrentMonth"/> in which a plan of this state accrues differently in
     /// <paramref name="after"/>, or a loan's repayment plan expects a different figure by its end, or <c>null</c> (invariant 6,
     /// plan 1b B8, B13). A plan only in <paramref name="after"/> is new and has no periods to change; a plan missing there accrues

@@ -48,7 +48,7 @@ public class StateKeepsChangingTests
     public static TheoryData<string> Handlers =>
     [
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
-        "CreateBucket", "RenameBucket", "SetBucketHomeAccounts", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
+        "CreateBucket", "RenameBucket", "SetBucketHomeAccounts", "SetBucketGoal", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "PausePlans", "ChangePlanPauses", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
         "GetReconciliation", "GetMonthlyReport", "GetNetWorthHistory", "GetBucketHistory", "GetPlanVersusActual", "GetAllocationShares",
     ];
@@ -73,7 +73,7 @@ public class StateKeepsChangingTests
 
         return handler switch
         {
-            "GetBuckets" => await new GetBucketsHandler(loader).Handle(new GetBuckets(), Cancellation),
+            "GetBuckets" => await new GetBucketsHandler(loader, clock).Handle(new GetBuckets(), Cancellation),
             "GetOwnerSettings" => await new GetOwnerSettingsHandler(loader).Handle(new GetOwnerSettings(), Cancellation),
             "GetBudgetOverview" => await new GetBudgetOverviewHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetBudgetOverview(), Cancellation),
             "GetJournal" => await new GetJournalHandler(loader).Handle(new GetJournal(), Cancellation),
@@ -84,6 +84,7 @@ public class StateKeepsChangingTests
                 new CreateBucket(Guid.CreateVersion7(), "Cushion", Currency.Pln, BucketKind.Savings, null), Cancellation),
             "RenameBucket" => await new RenameBucketHandler(loader, ledger).Handle(new RenameBucket(Guid.CreateVersion7(), "Safety net"), Cancellation),
             "SetBucketHomeAccounts" => await new SetBucketHomeAccountsHandler(loader, ledger, new AccountsSide()).Handle(new SetBucketHomeAccounts(Guid.CreateVersion7(), []), Cancellation),
+            "SetBucketGoal" => await new SetBucketGoalHandler(loader, ledger, clock).Handle(new SetBucketGoal(Guid.CreateVersion7(), null), Cancellation),
             "ArchiveBucket" => await new ArchiveBucketHandler(loader, ledger, clock).Handle(new ArchiveBucket(Guid.CreateVersion7()), Cancellation),
             "UnarchiveBucket" => await new UnarchiveBucketHandler(loader, ledger).Handle(new UnarchiveBucket(Guid.CreateVersion7()), Cancellation),
             "SaveOwnerSettings" => await new SaveOwnerSettingsHandler(loader, ledger, owner, clock).Handle(

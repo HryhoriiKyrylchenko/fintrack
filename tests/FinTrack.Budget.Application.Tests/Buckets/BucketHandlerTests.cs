@@ -246,7 +246,7 @@ public class BucketHandlerTests
         new RenameBucketHandler(new BudgetStateLoader(ledger, store), ledger).Handle(command, Cancellation).AsTask();
 
     private Task<FluentResults.Result<IReadOnlyList<BucketDto>>> Get(GetBuckets query) =>
-        new GetBucketsHandler(new BudgetStateLoader(ledger, store)).Handle(query, Cancellation).AsTask();
+        new GetBucketsHandler(new BudgetStateLoader(ledger, store), new FakeClock()).Handle(query, Cancellation).AsTask();
 
     private static (Guid Low, Guid High) OrderedIds()
     {

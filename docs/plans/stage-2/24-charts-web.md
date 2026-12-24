@@ -73,3 +73,4 @@ Interpretations of C8, C11, C18 and DESIGN 4, 10 and 12; no new package, contrac
   - Hand mutations, all killed: a gap drawn as zero; the eighth bucket left out of "Other"; empty months in the middle dropped; the phone limit off by one; every load the latest; `Unallocated` taking a colour; an investment bucket named "Available".
 - **Not verified:** CI (runs on the pull request); a real touch device (emulation only); a screen reader.
 - **Follow-up (not from this step):** `ReadFunctionTests.Overview_Offline_ConvertsWithTheNewestStoredRate` stores an `FxRateSet` before its BSON mapping is registered. It fails when run alone, and when it runs first it makes the other tests that need rates fail (22 in one full run). Fixed on its own branch, `fix/rates-test-mapping`.
+- *Merged as PR #115 (`759b388`); CI green on the pull request and on `main` (4650 tests, 3 explicit skipped).* The follow-up is PR #116 (`87b91d7`).
