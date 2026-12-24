@@ -107,6 +107,7 @@ public sealed class ErrorTextTests : IDisposable
         "input.reason_required",
         "input.resume_unchanged",
         "input.limit_unchanged",
+        "input.note_without_limit",
         "input.repayment_plan_unchanged",
         "currency.unknown",
         "input.balances_empty",
@@ -209,7 +210,7 @@ public sealed class ErrorTextTests : IDisposable
         var error = new ErrorInfo("bucket.limit_exceeded", new Dictionary<string, string> { ["date"] = "2026-11-20" });
 
         SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldContain("11/20/2026");
-        SharedResource.ErrorText(Localizer, "input.limit_unchanged").ShouldContain("Enter another amount");
+        SharedResource.ErrorText(Localizer, "input.limit_unchanged").ShouldContain("Change the limit or the goal date");
         SharedResource.ErrorText(Localizer, "input.repayment_plan_unchanged").ShouldContain("Change the amount or choose another month");
     }
 

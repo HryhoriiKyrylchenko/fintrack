@@ -22,7 +22,7 @@ public sealed record BulkRefusal(ErrorInfo Error)
     public Guid? PlanId => Error.Parameters.TryGetValue(PlanIdParameter, out var text) && Guid.TryParse(text, out var id) ? id : null;
 
     /// <summary>Whether the failure says nothing about the write: the Api could not be reached or answered something unexpected.</summary>
-    public bool IsTransportFailure => Error.Code is ApiClient.ApiUnreachable or ApiClient.UnexpectedResponse or ApiClient.ServerError;
+    public bool IsTransportFailure => ApiClient.IsAnswerLost(Error.Code);
 
     /// <summary>
     /// Whether Confirm stays available: after a failure of the connection, or a <c>concurrency.conflict</c> (nothing was written, the same

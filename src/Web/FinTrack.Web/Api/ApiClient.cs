@@ -27,6 +27,9 @@ public sealed class ApiClient(HttpClient http)
     /// <summary>The Api's code for an unexpected failure on its side (HTTP 500); whether anything was written is unknown.</summary>
     public const string ServerError = "server.error";
 
+    /// <summary>Whether a failure with <paramref name="code"/> says nothing about whether the server wrote: the answer was lost.</summary>
+    public static bool IsAnswerLost(string? code) => code is ApiUnreachable or UnexpectedResponse or ServerError;
+
     private const string JsonMediaType = "application/json";
     private const string ProblemMediaType = "application/problem+json";
 

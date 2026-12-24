@@ -124,6 +124,16 @@ public class ApiClientTests
         result.ErrorParams.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(ApiClient.ApiUnreachable, true)]
+    [InlineData(ApiClient.UnexpectedResponse, true)]
+    [InlineData(ApiClient.ServerError, true)]
+    [InlineData("concurrency.conflict", false)]
+    [InlineData("entry.id_reused", false)]
+    [InlineData(null, false)]
+    public void TheAnswerIsLost_OnlyWhenTheCodeSaysNothingAboutTheWrite(string? code, bool lost) =>
+        ApiClient.IsAnswerLost(code).ShouldBe(lost);
+
     // --- Calls that send a body (commands: POST and PUT, answered with 204) ---
 
     private static readonly PaymentProbe Payment = new(Money.From(1.10m, Currency.Pln), new DateOnly(2026, 1, 15));

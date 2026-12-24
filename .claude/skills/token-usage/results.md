@@ -189,3 +189,20 @@ A spike on the MudBlazor charts, then two slices (colours and net worth; the oth
 | **total** | | 242 | | | 33.9M | 394.4k |
 
 Lesson: more than the other C Web step, 22 (33.9M against 25.4M). The two `test-writer` runs cost the same as there (12.0M, 35 %); the growth is in the main session (12.6M, 37 %; step 22: 8.7M), which peaked at 268.7k, and in the spike and slices (8.2M; step 22: 2.8M).
+
+### Step 25 (back end, M), session `9bbba970`
+
+Two slices (Domain and Application, then storage, function and docs), each a fresh `ledger` call on Sonnet. The session also made the waiver fix (PR #118).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 64 | 127.6k | 184.3k | 8.5M | 48.1k |
+| ledger (slice 1: Domain and Application) | Sonnet | 23 | - | 211.5k | 3.4M | 66.7k |
+| ledger (slice 2: storage, function, docs) | Sonnet | 15 | - | 130.5k | 1.4M | 23.5k |
+| test-writer (verification run) | Sonnet | 19 | - | 101.8k | 1.4M | 23.1k |
+| code-reviewer (review) | Opus | 5 | - | 178.9k | 0.4M | 10.1k |
+| ledger (waiver fix) | Sonnet | 22 | - | 204.2k | 3.2M | 41.7k |
+| code-reviewer (waiver fix) | Opus | 6 | - | 188.2k | 0.5M | 12.6k |
+| **total** | | 154 | | | 18.7M | 225.7k |
+
+Lesson: cheaper than the other M back-end step, 20 (18.7M against 23.3M), although it includes the waiver fix (3.7M for its two agents). The two slices took 4.8M (step 20: 11.4M) in far fewer turns. The main session was 45 % (8.5M; step 20: 30 %) and held 127.6k before the first delegation, so the reading before the brief is again the cost to cut.

@@ -1,6 +1,7 @@
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Web.Overview;
 using static FinTrack.Web.Tests.Plans.PlanTestSupport;
 
@@ -22,10 +23,11 @@ public sealed class OverviewCardTests
         decimal shortfall = 0m,
         int loans = 0,
         decimal lent = 0m,
-        BucketSystemRole role = BucketSystemRole.None) =>
+        BucketSystemRole role = BucketSystemRole.None,
+        GoalDto? goal = null) =>
         new(new BucketSummaryDto(Guid.CreateVersion7(), role == BucketSystemRole.None ? "Holiday" : null, Currency.Pln, BucketKind.Savings, null, role,
             Pln(net - lent), Pln(net), Pln(lent), loans, limit is null ? null : Pln(limit.Value), reached)
-        { DueByPlans = Pln(due), Shortfall = Pln(shortfall) }, "#999999");
+        { DueByPlans = Pln(due), Shortfall = Pln(shortfall), Goal = goal }, "#999999");
 
     [Fact]
     public void ACardWithoutAnyExtra_ShowsNone()
@@ -114,6 +116,81 @@ public sealed class OverviewCardTests
         card.ShowShortfall.ShouldBeFalse();
         card.ShowLentOut.ShouldBeFalse();
         card.HasExtras.ShouldBeFalse();
+    }
+
+    private static readonly YearMonth Target = new(2027, 6);
+
+    private static GoalDto Goal(decimal? monthly = 125m, YearMonth? forecast = null) =>
+        new(Target, monthly is { } amount ? Pln(amount) : null, forecast);
+
+    [Fact]
+    public void AGoal_ShowsOnlyWithALimitThatIsNotReached()
+    {
+        Card(net: 250m, limit: 1000m, goal: Goal()).ShowGoal.ShouldBeTrue();
+        Card(net: 250m, limit: 1000m).ShowGoal.ShouldBeFalse();
+        Card(net: 250m, goal: Goal(monthly: null)).ShowGoal.ShouldBeFalse();
+        Card(net: 1000m, limit: 1000m, reached: true, goal: Goal(monthly: 0m)).ShowGoal.ShouldBeFalse();
+        Card(net: 250m, limit: 1000m, role: BucketSystemRole.Unallocated, goal: Goal()).ShowGoal.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void TheGoalLine_SaysWhatAMonthReachesTheLimitByTheMonth() =>
+        Card(limit: 1000m, goal: Goal(monthly: 125m)).GoalText(L, English)
+            .ShouldBe("PLN\u00A0125.00 a month to reach PLN\u00A01,000.00 by June 2027");
+
+    [Fact]
+    public void WithoutAMonthlyFigure_TheGoalDateHasPassed() =>
+        Card(limit: 1000m, goal: Goal(monthly: null)).GoalText(L, English).ShouldBe("The goal date, June 2027, has passed");
+
+    [Theory]
+    [InlineData(2027, 5, "On track for May 2027", false)]
+    [InlineData(2027, 6, "On track for June 2027", false)]
+    [InlineData(2027, 7, "Expected in July 2027, after the goal date", true)]
+    public void TheForecast_WarnsOnlyWhenItIsAfterTheGoalDate(int year, int month, string text, bool warns)
+    {
+        var card = Card(limit: 1000m, goal: Goal(forecast: new YearMonth(year, month)));
+
+        card.GoalForecastText(L, English).ShouldBe(text);
+        card.GoalForecastWarns.ShouldBe(warns);
+    }
+
+    [Fact]
+    public void WithoutAForecast_TheLimitIsNotReached_AndItWarns()
+    {
+        var card = Card(limit: 1000m, goal: Goal(forecast: null));
+
+        card.GoalForecastText(L, English).ShouldBe("Not reached with the current plans");
+        card.GoalForecastWarns.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void APassedGoalDateWithALaterForecast_SaysBoth_AndWarns()
+    {
+        var card = Card(limit: 1000m, goal: Goal(monthly: null, forecast: new YearMonth(2027, 8)));
+
+        card.GoalText(L, English).ShouldBe("The goal date, June 2027, has passed");
+        card.GoalForecastText(L, English).ShouldBe("Expected in August 2027, after the goal date");
+        card.GoalForecastWarns.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void WithoutAGoalToShow_TheGoalLinesAreEmpty()
+    {
+        var card = Card(net: 1000m, limit: 1000m, reached: true, goal: Goal(forecast: Target));
+
+        card.GoalText(L, English).ShouldBeEmpty();
+        card.GoalForecastText(L, English).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TheGoalLines_UseTheOwnersLocale()
+    {
+        var card = Card(limit: 1000m, goal: Goal(monthly: 1250.5m, forecast: Target));
+        var month = new DateOnly(2027, 6, 1).ToString("Y", Polish);
+
+        card.GoalText(L, Polish).ShouldBe("1\u00A0250,50\u00A0PLN a month to reach 1\u00A0000,00\u00A0PLN by " + month);
+        card.GoalForecastText(L, Polish).ShouldBe("On track for " + month);
+        month.ShouldContain("czerwiec");
     }
 
     [Fact]

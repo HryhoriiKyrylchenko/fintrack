@@ -1604,7 +1604,7 @@
     <value>The pause already ends in the month before. Choose an earlier month to pay again, or reverse the pause in the Journal to remove it.</value>
   </data>
   <data name="Error.input.limit_unchanged" xml:space="preserve">
-    <value>This is the limit the bucket already has, or there is no limit to remove. Enter another amount.</value>
+    <value>Nothing would change: the bucket already has this limit and goal date, or has no limit to remove. Change the limit or the goal date.</value>
   </data>
   <data name="Error.input.repayment_plan_unchanged" xml:space="preserve">
     <value>The loan already has this amount a month from this month. Change the amount or choose another month.</value>
@@ -1631,10 +1631,10 @@
     <value>Set the limit of {0}</value>
   </data>
   <data name="Buckets.LimitDone" xml:space="preserve">
-    <value>The limit of {0} is saved.</value>
+    <value>Your changes to {0} are saved.</value>
   </data>
   <data name="Buckets.Limit.Intro" xml:space="preserve">
-    <value>A limit is the most the bucket should hold. Money added beyond it (deposits, transfers in, loans into it) is refused, and plans stop asking for money at it. The limit applies from today.</value>
+    <value>A limit is the most the bucket should hold. Money added beyond it (deposits, transfers in, loans into it) is refused, and plans stop asking for money at it. The limit applies from today. A goal date is the month by which you want to reach the limit; it does not change what plans ask.</value>
   </data>
   <data name="Buckets.Limit.NoLimit" xml:space="preserve">
     <value>No limit</value>
@@ -1649,13 +1649,49 @@
     <value>Note (optional)</value>
   </data>
   <data name="Buckets.Limit.SummaryIntro" xml:space="preserve">
-    <value>Check the limit. Nothing is saved until you confirm.</value>
+    <value>Check the changes. Nothing is saved until you confirm.</value>
   </data>
   <data name="Buckets.Limit.Confirm" xml:space="preserve">
-    <value>Save limit</value>
+    <value>Save changes</value>
   </data>
   <data name="Buckets.Limit.None" xml:space="preserve">
     <value>No limit</value>
+  </data>
+  <data name="Error.input.note_without_limit" xml:space="preserve">
+    <value>A note is saved with a change of the limit. Change the limit, or clear the note.</value>
+  </data>
+  <data name="Buckets.Limit.Goal" xml:space="preserve">
+    <value>Goal date</value>
+  </data>
+  <data name="Buckets.Limit.Goal.Help" xml:space="preserve">
+    <value>The month by which you want to reach the limit.</value>
+  </data>
+  <data name="Buckets.Limit.NoGoal" xml:space="preserve">
+    <value>No goal date</value>
+  </data>
+  <data name="Buckets.Limit.GoalKept" xml:space="preserve">
+    <value>The goal date, {0}, stays and counts again when a limit is set.</value>
+  </data>
+  <data name="Buckets.Limit.GoalNotSaved" xml:space="preserve">
+    <value>The limit is saved, but the goal date is not.</value>
+  </data>
+  <data name="Buckets.Limit.GoalUnknown" xml:space="preserve">
+    <value>The limit is saved. It is not known whether the goal date was saved. Save again to send it once more.</value>
+  </data>
+  <data name="Buckets.Limit.GoalUnknownKept" xml:space="preserve">
+    <value>It is not known whether the goal date was saved, and it is not sent now. A stored goal date stays and counts again when a limit is set.</value>
+  </data>
+  <data name="Buckets.Limit.GoalNotSent" xml:space="preserve">
+    <value>The goal date change is not saved, because a goal date needs a limit.</value>
+  </data>
+  <data name="Buckets.Limit.GoalNotSentKept" xml:space="preserve">
+    <value>The goal date change is not saved, because a goal date needs a limit. The stored goal date, {0}, stays and counts again when a limit is set.</value>
+  </data>
+  <data name="Buckets.Limit.Summary.GoalCurrent" xml:space="preserve">
+    <value>Goal date now</value>
+  </data>
+  <data name="Buckets.Limit.Summary.GoalNew" xml:space="preserve">
+    <value>New goal date</value>
   </data>
   <data name="Buckets.Limit.AlreadyReached" xml:space="preserve">
     <value>The bucket already holds {0}, so the goal counts as reached: its plans stop asking for money and new deposits are refused until the limit is raised or removed.</value>
@@ -1773,6 +1809,21 @@
   </data>
   <data name="Overview.Limit.Progress" xml:space="preserve">
     <value>{0} of {1}</value>
+  </data>
+  <data name="Overview.Goal.Monthly" xml:space="preserve">
+    <value>{0} a month to reach {1} by {2}</value>
+  </data>
+  <data name="Overview.Goal.Passed" xml:space="preserve">
+    <value>The goal date, {0}, has passed</value>
+  </data>
+  <data name="Overview.Goal.OnTrack" xml:space="preserve">
+    <value>On track for {0}</value>
+  </data>
+  <data name="Overview.Goal.Late" xml:space="preserve">
+    <value>Expected in {0}, after the goal date</value>
+  </data>
+  <data name="Overview.Goal.Never" xml:space="preserve">
+    <value>Not reached with the current plans</value>
   </data>
   <data name="Overview.DueByPlans" xml:space="preserve">
     <value>Due by plans: {0}</value>

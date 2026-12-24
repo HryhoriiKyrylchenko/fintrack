@@ -1,6 +1,8 @@
-@* Sets, changes or removes a bucket's limit (plan 1b step 15, B12). Two stages (DESIGN 1.6): the fields, then a summary with
-   Confirm. The rules and the request are the form model's (BucketLimitForm); a refusal from the Api is explained from its code and
-   stays visible (DESIGN 9). Closes with true when the Api accepted the write. *@
+@* Sets, changes or removes a bucket's limit and its goal date (plan 1b step 15, B12; plan 2 step 26). Two stages (DESIGN 1.6): the
+   fields, then a summary with Confirm. The rules, the requests and what a partial success leaves are the form model's
+   (BucketLimitForm); a refusal from the Api is explained from its code and stays visible (DESIGN 9). Closes with true when the Api
+   accepted every write; after a cancel the caller asks the form whether anything was sent. *@
+@using FinTrack.Web.Plans
 @inject BucketsClient Buckets
 @inject IStringLocalizer<SharedResource> L
 
@@ -27,6 +29,12 @@
                 {
                     <MudText Typo="Typo.caption" Color="Color.Error" HtmlTag="p">@removeError</MudText>
                 }
+                @if (!Form.NoLimit)
+                {
+                    <MonthField Label="@L["Buckets.Limit.Goal"]" @bind-Value="Form.GoalMonth" AllowNone="true" NoneLabel="@L["Buckets.Limit.NoGoal"]"
+                                WhenSet="Form.DefaultGoalMonth" Min="Form.CurrentMonth" HelperText="@L["Buckets.Limit.Goal.Help"]" Disabled="busy"
+                                ErrorText="@FieldError(BucketLimitForm.GoalField)" />
+                }
                 <MudTextField T="string" @bind-Value="Form.Note" Immediate="true" Variant="Variant.Outlined" Lines="2" Sizing="InputSizing.Auto" Disabled="busy"
                               Label="@L["Buckets.Limit.Note"]"
                               Error="@(FieldError(BucketLimitForm.NoteField) is not null)" ErrorText="@FieldError(BucketLimitForm.NoteField)" />
@@ -44,8 +52,13 @@
             </dl>
             @if (Form.SummaryNote(L) is { } summaryNote)
             {
-                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true" Class="mt-4">@summaryNote</MudAlert>
+                <MudAlert Severity="@(Form.NoLimit ? Severity.Info : Severity.Warning)" Variant="Variant.Outlined" Dense="true" Class="mt-4">@summaryNote</MudAlert>
             }
+        }
+
+        @if (Form.PartialSuccessKey is { } partialSuccess)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4" role="alert">@L[partialSuccess]</MudAlert>
         }
 
         @if (error is not null)
@@ -61,7 +74,7 @@
         }
         else
         {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || error is not null)" OnClick="ConfirmAsync">@L["Buckets.Limit.Confirm"]</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || (error is not null && !Form.CanRetry(error.Code)))" OnClick="ConfirmAsync">@L["Buckets.Limit.Confirm"]</MudButton>
         }
     </DialogActions>
 </MudDialog>

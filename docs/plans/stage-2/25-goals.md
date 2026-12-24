@@ -40,3 +40,4 @@ Interpretations of C16, reported to the developer with the step's plan (none cha
 - **Review:** approved, no critical or major finding. Fixed: the spec and `BucketDto` still said the bucket list holds definitions only; an archived bucket's figures were not pinned; remarks on `GoalDto`, `Bucket` and `PlanSchedule`; a test that the bucket list replays only for a goal.
 - **Left open (nit):** rounding up is tested only with two decimal places, the only scale today's currencies have; another scale can be defined only in the kernel's own tests.
 - **Not verified:** CI (runs on the pull request).
+- *Merged as PR #117 (`67ae57b`); CI green on the pull request and on `main` (4730 tests, 3 explicit skipped).*
