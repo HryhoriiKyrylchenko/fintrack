@@ -109,7 +109,7 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 | `GetAllocationShares` | `GET /v1/reports/allocation` | each active bucket converted at the current rate and its share today |
 | `PausePlans`, `ChangePlanPauses` | `POST /v1/plans/pauses`, `POST /v1/plans/pauses/changes` | C12 |
 | `SetBucketPriority`, `SetBucketGoal` | `POST /v1/buckets/{id}/priority`, `POST /v1/buckets/{id}/goal` | C14, C16 |
-| `PreviewAllocation` (changed) | as in 1b | line kind `LoansOfBucket`: a fifth target `loansOfBucketId`, answered with a `loans` list (C13, step 12); `mode` (`Manual` default, `Automatic`) and the `ask` item (C15) |
+| `PreviewAllocation` (changed) | as in 1b | line kind `LoansOfBucket`: a fifth target `loansOfBucketId`, answered with a `loans` list (C13, step 12); `mode` (`Manual` default, `Automatic`) and the `ask` item (C15); `preselected`, in both modes (C14) |
 | `SaveOwnerSettings` (changed) | `PUT /v1/settings` | optional `remainderPolicy`, default `Ask` |
 | `GetJournal` (changed) | as in 1a | optional `types`; database-side paging (C19); no `BalanceObserved` from step 17 (C22) |
 | `GetBudgetOverview`, `GetBuckets`, `GetPlan` (changed) | as before | `priority`, `goal` (`targetMonth`, `requiredMonthly`, `forecastMonth`); `PlanVersionDto.supersededInSameMonth` |
@@ -194,7 +194,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 25 | [Goals with a date, back end](stage-2/25-goals.md) | M | `ledger` | 22 | done |
 | 26 | [Web: goals](stage-2/26-goals-web.md) | M | `frontend-implementer` | 25 | done |
 | 27 | [`Priority` and `RemainderPolicy`, back end](stage-2/27-priority-remainder-policy.md) | M | `ledger` | 22 | done |
-| 28 | [Automatic and semi-automatic allocation, back end](stage-2/28-automatic-allocation.md) | C | `ledger` | 12, 27 | todo |
+| 28 | [Automatic and semi-automatic allocation, back end](stage-2/28-automatic-allocation.md) | C | `ledger` | 12, 27 | done |
 | 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | todo |
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | todo |
 | 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | todo |

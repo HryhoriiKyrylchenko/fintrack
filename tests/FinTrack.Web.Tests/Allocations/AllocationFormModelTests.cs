@@ -220,8 +220,9 @@ public class AllocationFormModelTests
     public void ALineIsAddedWithItsOwnVersion7Id_UpToTheMostTheApiAllows_AndRemovedByItself()
     {
         var model = Model();
-        while (model.AddLine())
+        while (model.CanAddLine)
         {
+            model.AddLine().ShouldBeTrue();
         }
 
         model.Lines.Count.ShouldBe(PreviewAllocation.MaxLines);
@@ -393,7 +394,7 @@ public class AllocationFormModelTests
             + "{\"amount\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":\"" + CushionLoan.Id + "\",\"bucketId\":null,\"unallocated\":null,\"loansOfBucketId\":null},"
             + "{\"amount\":{\"amount\":\"5.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":\"" + Car.Id + "\",\"unallocated\":null,\"loansOfBucketId\":null},"
             + "{\"amount\":{\"amount\":\"1.00\",\"currency\":\"PLN\"},\"planId\":null,\"loanId\":null,\"bucketId\":null,\"unallocated\":\"PLN\",\"loansOfBucketId\":null}],"
-            + "\"fromBucketId\":null,\"fromUnallocated\":null}");
+            + "\"fromBucketId\":null,\"fromUnallocated\":null,\"mode\":\"Manual\"}");
     }
 
     [Fact]

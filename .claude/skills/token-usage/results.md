@@ -224,3 +224,19 @@ One `frontend-implementer` call on Sonnet. The session also made the dialog clos
 | **total** | | 165 | | | 19.2M | 220.2k |
 
 Lesson: about the same as the other M Web step, 19 (19.2M against 18.0M), although it includes two follow-up fixes. The main session was 57 % (11.0M; step 19: 56 %) and held 119.4k before the first delegation; the verification run was 27 % (5.2M).
+
+### Step 27 (back end, M), session `843fcffb`
+
+One `ledger` call on Sonnet. The session also made the two model coverage fixes (PRs #124 and #125).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 72 | 109.1k | 192.1k | 10.8M | 70.5k |
+| ledger (priority, remainder policy) | Sonnet | 32 | - | 254.6k | 5.9M | 70.3k |
+| test-writer (verification run) | Sonnet | 24 | - | 125.7k | 1.9M | 27.7k |
+| code-reviewer (review) | Opus | 7 | - | 148.4k | 0.6M | 11.8k |
+| code-reviewer (Budget coverage fix) | Opus | 5 | - | 142.0k | 0.3M | 10.4k |
+| code-reviewer (Accounts coverage fix) | Opus | 5 | - | 70.9k | 0.2M | 4.8k |
+| **total** | | 145 | | | 19.6M | 195.4k |
+
+Lesson: about the same as the other M back-end step, 25 (19.6M against 18.7M), with two follow-up fixes included. One `ledger` call for the whole step took 5.9M and peaked at 254.6k, more than step 25's two slices together (4.8M). The main session was 55 % (10.8M; step 25: 45 %).

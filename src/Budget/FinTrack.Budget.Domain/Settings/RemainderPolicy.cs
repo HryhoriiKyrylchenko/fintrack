@@ -1,7 +1,7 @@
 namespace FinTrack.Budget.Domain.Settings;
 
 /// <summary>
-/// What an automatic allocation preselects for the rest of a payment (plan 2 C14). It shapes only a proposal. The names are stored
+/// What an allocation preview preselects for the rest of a payment (plan 2 C14). It shapes only a proposal. The names are stored
 /// (<see cref="Ask"/> as an absent element), so they never change.
 /// </summary>
 public enum RemainderPolicy

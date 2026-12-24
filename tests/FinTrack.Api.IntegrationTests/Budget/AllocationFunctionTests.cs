@@ -23,8 +23,9 @@ namespace FinTrack.Api.IntegrationTests.Budget;
 /// <summary>
 /// <c>POST /api/v1/allocations/preview</c> and <c>POST /api/v1/allocations</c> (plan 1b step 17) through the Api's own container: the
 /// prepared scenario's rows 12 and 13 (the preview's JSON, the allocation written once, the journal's JSON of its group), repeats,
-/// the codes and statuses of the refusals, and the bodies the Api cannot take. Neither function has a route value, so there is no
-/// <c>RouteFormat</c> case. The owner's time zone is UTC.
+/// the codes and statuses of the refusals, and the bodies the Api cannot take; and the automatic preview from the stored priorities and
+/// remainder policy (plan 2 step 28: its <c>ask</c> and <c>preselected</c> JSON, <c>mode</c> and empty <c>lines</c>, nothing written).
+/// Neither function has a route value, so there is no <c>RouteFormat</c> case. The owner's time zone is UTC.
 /// </summary>
 public sealed class AllocationFunctionTests(ApiFixture fixture)
 {
@@ -47,7 +48,7 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
             + "\"proposed\":{\"amount\":\"700.00\",\"currency\":\"PLN\"},\"cappedBy\":\"PlanDue\",\"loansOfBucketId\":null,\"loans\":null},"
             + "{\"planId\":null,\"loanId\":\"" + loan + "\",\"bucketId\":null,\"unallocated\":null,\"requested\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},"
             + "\"proposed\":{\"amount\":\"1000.00\",\"currency\":\"PLN\"},\"cappedBy\":null,\"loansOfBucketId\":null,\"loans\":null}],"
-            + "\"remainder\":{\"amount\":\"300.00\",\"currency\":\"PLN\"}}");
+            + "\"remainder\":{\"amount\":\"300.00\",\"currency\":\"PLN\"},\"ask\":null,\"preselected\":null}");
 
         var (group, toPlan, toLoan, rest) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
         var body = $$"""
@@ -101,7 +102,7 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
             + "\"proposed\":{\"amount\":\"800.00\",\"currency\":\"PLN\"},\"cappedBy\":\"PaymentUsedUp\",\"loansOfBucketId\":\"" + cushion + "\",\"loans\":["
             + "{\"loanId\":\"" + large + "\",\"proposed\":{\"amount\":\"550.00\",\"currency\":\"PLN\"}},"
             + "{\"loanId\":\"" + small + "\",\"proposed\":{\"amount\":\"250.00\",\"currency\":\"PLN\"}}]}],"
-            + "\"remainder\":{\"amount\":\"0.00\",\"currency\":\"PLN\"}}");
+            + "\"remainder\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"ask\":null,\"preselected\":null}");
 
         var group = Guid.CreateVersion7();
         var body = $$"""
@@ -146,6 +147,114 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
         lacking.Extensions["code"].ShouldBe("bucket.insufficient_funds");
         Params(lacking)["date"].ShouldBe(Day(0));
         (await StateAsync()).Journal.Count.ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task AnAutomaticPreview_PlansByTheStoredPriorities_AsksOnATie_AndItsAnswerUsesThePaymentUp_WritingNothing()
+    {
+        var (car, plan, loan) = await PreparedAsync();
+        var cushion = (await StateAsync()).Buckets.Single(bucket => bucket.Name == "Cushion").Id;
+        var (trip, tripPlan) = await TripAsync();
+        await SetPriorityAsync(cushion, 1);
+        await SetPriorityAsync(car, 1);
+        await SetPriorityAsync(trip, 1);
+        await SaveSettingsAsync("ExtraDeposit");
+        var before = await StateAsync();
+
+        // Car's shortfall of 200 and the loan's 1 100 are served; the two dues (500 and 400) do not fit in the 400 left.
+        JsonOf(await PreviewAsync("""{"amount":{"amount":"1700","currency":"PLN"},"lines":[],"mode":"Automatic"}""")).ShouldBe(
+            "{\"amount\":{\"amount\":\"1700.00\",\"currency\":\"PLN\"},\"lines\":["
+            + PlanLine(plan, "200.00", "200.00") + "," + LoanLine(loan, "1100.00") + "],"
+            + "\"remainder\":{\"amount\":\"400.00\",\"currency\":\"PLN\"},"
+            + "\"ask\":{\"priority\":1,\"stage\":\"Due\",\"targets\":["
+            + "{\"planId\":\"" + plan + "\",\"loanId\":null,\"bucketId\":\"" + car + "\",\"amount\":{\"amount\":\"500.00\",\"currency\":\"PLN\"}},"
+            + "{\"planId\":\"" + tripPlan + "\",\"loanId\":null,\"bucketId\":\"" + trip + "\",\"amount\":{\"amount\":\"400.00\",\"currency\":\"PLN\"}}]},"
+            + "\"preselected\":null}");
+
+        // The owner's answer, Trip then Car: the proposed lines stay, Trip takes the whole remainder, and Car's due gets no more.
+        var answered = (await PreviewAsync($$"""{"amount":{"amount":"1700","currency":"PLN"},"mode":"Automatic","lines":[{"amount":{"amount":"200","currency":"PLN"},"planId":"{{plan}}"},{"amount":{"amount":"1100","currency":"PLN"},"loanId":"{{loan}}"},{"amount":{"amount":"400","currency":"PLN"},"planId":"{{tripPlan}}"}]}"""))
+            .ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<AllocationPreviewDto>();
+        answered.Ask.ShouldBeNull();
+        answered.Lines.Select(line => line.Proposed.Amount).ShouldBe([200m, 1100m, 400m]);
+        answered.Remainder.Amount.ShouldBe(0m);
+
+        var after = await StateAsync();
+        (after.Version, after.Journal.Count).ShouldBe((before.Version, before.Journal.Count));
+    }
+
+    [Fact]
+    public async Task ThePreselection_FollowsTheStoredPolicy_InBothModes()
+    {
+        var (car, plan, loan) = await PreparedAsync();
+        var cushion = (await StateAsync()).Buckets.Single(bucket => bucket.Name == "Cushion").Id;
+        var (trip, tripPlan) = await TripAsync();
+        await SetPriorityAsync(cushion, 1);
+        await SetPriorityAsync(car, 2);
+        await SetPriorityAsync(trip, 2);
+        await SaveSettingsAsync("ExtraDeposit");
+
+        // The loan first (priority 1), then Car's shortfall and due in one line and Trip's due; the best priority takes the rest.
+        JsonOf(await PreviewAsync("""{"amount":{"amount":"2500","currency":"PLN"},"lines":[],"mode":"Automatic"}""")).ShouldBe(
+            "{\"amount\":{\"amount\":\"2500.00\",\"currency\":\"PLN\"},\"lines\":["
+            + LoanLine(loan, "1100.00") + "," + PlanLine(plan, "700.00", "700.00") + "," + PlanLine(tripPlan, "400.00", "400.00") + "],"
+            + "\"remainder\":{\"amount\":\"300.00\",\"currency\":\"PLN\"},\"ask\":null,"
+            + "\"preselected\":{\"planId\":null,\"loanId\":null,\"bucketId\":\"" + cushion + "\",\"amount\":{\"amount\":\"300.00\",\"currency\":\"PLN\"}}}");
+
+        const string Manual = """{"amount":{"amount":"100","currency":"PLN"},"lines":[{"amount":{"amount":"40","currency":"PLN"},"unallocated":"PLN"}]}""";
+        await SaveSettingsAsync("RepayLoan");
+        JsonOf(await PreviewAsync(Manual)).ShouldEndWith(
+            "\"ask\":null,\"preselected\":{\"planId\":null,\"loanId\":\"" + loan + "\",\"bucketId\":null,\"amount\":{\"amount\":\"60.00\",\"currency\":\"PLN\"}}}");
+
+        await SaveSettingsAsync("Prepay");
+        await SetPriorityAsync(car, 1);
+        JsonOf(await PreviewAsync(Manual)).ShouldEndWith(
+            "\"ask\":null,\"preselected\":{\"planId\":\"" + plan + "\",\"loanId\":null,\"bucketId\":null,\"amount\":{\"amount\":\"60.00\",\"currency\":\"PLN\"}}}");
+    }
+
+    [Fact]
+    public async Task APreviewWithoutAMode_IsManual_AlsoWithPrioritiesSet()
+    {
+        var (car, plan, _) = await PreparedAsync();
+        await SetPriorityAsync(car, 1);
+        var body = $$"""{"amount":{"amount":"2000","currency":"PLN"},"lines":[{"amount":{"amount":"800","currency":"PLN"},"planId":"{{plan}}"}]""";
+
+        var without = JsonOf(await PreviewAsync(body + "}"));
+
+        without.ShouldBe(
+            "{\"amount\":{\"amount\":\"2000.00\",\"currency\":\"PLN\"},\"lines\":[" + PlanLine(plan, "800.00", "700.00", "\"PlanDue\"") + "],"
+            + "\"remainder\":{\"amount\":\"1300.00\",\"currency\":\"PLN\"},\"ask\":null,\"preselected\":null}");
+        JsonOf(await PreviewAsync(body + ",\"mode\":\"Manual\"}")).ShouldBe(without);
+    }
+
+    [Theory]
+    [InlineData(",\"lines\":[],\"mode\":\"automatic\"", "mode")]
+    [InlineData(",\"lines\":[],\"mode\":\"Auto\"", "mode")]
+    [InlineData(",\"lines\":[],\"mode\":\"1\"", "mode")]
+    [InlineData(",\"lines\":[],\"mode\":1", "mode")]
+    [InlineData(",\"lines\":[],\"mode\":null", "mode")]
+    [InlineData(",\"mode\":\"Manual\"", null)]
+    [InlineData(",\"mode\":\"Automatic\"", null)]
+    [InlineData(",\"lines\":null", "lines")]
+    [InlineData(",\"lines\":null,\"mode\":\"Automatic\"", "lines")]
+    public async Task AModeOrLines_ThatCannotBeRead_Is400JsonFormat(string rest, string? field)
+    {
+        await SaveSettingsAsync();
+
+        var problem = Problem(await PreviewAsync("{\"amount\":{\"amount\":\"1\",\"currency\":\"PLN\"}" + rest + "}"), 400);
+
+        problem.Extensions["code"].ShouldBe(ErrorCodes.ValidationFailed);
+        Params(problem)["rule"].ShouldBe(RequestBody.UnreadableRule);
+        Params(problem).GetValueOrDefault("field").ShouldBe(field);
+    }
+
+    [Fact]
+    public async Task EmptyLines_AreRefusedInManualMode_AndProposeNothingInAutomaticWithoutPriorities()
+    {
+        await SaveSettingsAsync();
+
+        Rule(await PreviewAsync("""{"amount":{"amount":"1","currency":"PLN"},"lines":[],"mode":"Manual"}""")).ShouldBe(("lines", "NotEmptyValidator"));
+        JsonOf(await PreviewAsync("""{"amount":{"amount":"1","currency":"PLN"},"lines":[],"mode":"Automatic"}""")).ShouldBe(
+            "{\"amount\":{\"amount\":\"1.00\",\"currency\":\"PLN\"},\"lines\":[],\"remainder\":{\"amount\":\"1.00\",\"currency\":\"PLN\"},\"ask\":null,\"preselected\":null}");
     }
 
     [Fact]
@@ -246,12 +355,41 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
         return (car, plan, loan);
     }
 
-    private static string Allocation(string amount, params string[] lines) => Allocation(amount, lines, from: string.Empty);
+    // Beside the prepared scenario: Trip with a plan of 400 from the current month.
+    private async Task<(Guid Trip, Guid Plan)> TripAsync()
+    {
+        var trip = await CreateBucketAsync("Trip");
+        var plan = Guid.CreateVersion7();
+        await OkAsync<CreatePlanFunction>($$"""{"id":"{{plan}}","bucketId":"{{trip}}","amount":{"amount":"400","currency":"PLN"},"validFrom":"{{CurrentMonth}}","occurredOn":"{{Day(0)}}"}""");
+        return (trip, plan);
+    }
 
-    private static string AllocationFrom(string amount, string line, string from) => Allocation(amount, [line], from);
+    private async Task SetPriorityAsync(Guid bucket, int priority)
+    {
+        await using var scope = await ScopeAsync();
+        var function = ActivatorUtilities.CreateInstance<SetBucketPriorityFunction>(scope.ServiceProvider);
+        (await function.Run(JsonRequest($$"""{"priority":{{priority}}}"""), bucket.ToString(), Cancellation)).ShouldBeOfType<NoContentResult>();
+    }
+
+    private static string JsonOf(IActionResult result) =>
+        JsonSerializer.Serialize(result.ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<AllocationPreviewDto>(), FinTrackJson.Options);
+
+    private static string PlanLine(Guid plan, string requested, string proposed, string cappedBy = "null") =>
+        PreviewLine("\"" + plan + "\"", "null", requested, proposed, cappedBy);
+
+    private static string LoanLine(Guid loan, string amount) => PreviewLine("null", "\"" + loan + "\"", amount, amount, "null");
+
+    private static string PreviewLine(string planId, string loanId, string requested, string proposed, string cappedBy) =>
+        "{\"planId\":" + planId + ",\"loanId\":" + loanId + ",\"bucketId\":null,\"unallocated\":null,"
+        + "\"requested\":{\"amount\":\"" + requested + "\",\"currency\":\"PLN\"},\"proposed\":{\"amount\":\"" + proposed + "\",\"currency\":\"PLN\"},"
+        + "\"cappedBy\":" + cappedBy + ",\"loansOfBucketId\":null,\"loans\":null}";
+
+    private static string Allocation(string amount, params string[] lines) => Allocation(amount, lines, from: string.Empty);
 
     private static string Allocation(string amount, string[] lines, string from) =>
         $$"""{"groupId":"{{Guid.CreateVersion7()}}","amount":{"amount":"{{amount}}","currency":"PLN"},"occurredOn":"{{Day(0)}}","lines":[{{string.Join(",", lines)}}]{{from}}}""";
+
+    private static string AllocationFrom(string amount, string line, string from) => Allocation(amount, [line], from);
 
     private static string Line(string amount, string target) =>
         $$"""{"id":"{{Guid.CreateVersion7()}}","amount":{"amount":"{{amount}}","currency":"PLN"}{{(target.Length == 0 ? string.Empty : "," + target)}}}""";
@@ -268,8 +406,8 @@ public sealed class AllocationFunctionTests(ApiFixture fixture)
         return node.ToJsonString();
     }
 
-    private async Task SaveSettingsAsync() =>
-        await OkAsync<SaveOwnerSettingsFunction>("""{"reportingCurrency":"PLN","timeZone":"Etc/UTC","locale":"pl-PL"}""");
+    private async Task SaveSettingsAsync(string remainderPolicy = "Ask") =>
+        await OkAsync<SaveOwnerSettingsFunction>($$"""{"reportingCurrency":"PLN","timeZone":"Etc/UTC","locale":"pl-PL","remainderPolicy":"{{remainderPolicy}}"}""");
 
     private async Task<Guid> CreateBucketAsync(string name)
     {

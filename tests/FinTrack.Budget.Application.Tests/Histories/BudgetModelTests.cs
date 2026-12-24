@@ -18,6 +18,7 @@ using FinTrack.Tests.Common;
 using FluentResults;
 using Codes = FinTrack.Budget.Domain.BudgetErrorCodes;
 using Contract = FinTrack.Budget.Contracts.V1.Buckets;
+using AllocationMode = FinTrack.Budget.Contracts.V1.Allocations.AllocationMode;
 using GetBudgetOverview = FinTrack.Budget.Contracts.V1.Overview.GetBudgetOverview;
 using GetJournal = FinTrack.Budget.Contracts.V1.Journal.GetJournal;
 using GetLoans = FinTrack.Budget.Contracts.V1.Loans.GetLoans;
@@ -48,13 +49,15 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// Every allocation (step 17) is previewed first, so invariant 9 is checked on every answer (the same answer twice, the split summing
 /// exactly to the payment, no line above its request, its loan's outstanding principal or its bucket's room); a request the preview
 /// refuses is refused by the command with the same code (their rules are shared); and an accepted allocation's entries are checked
-/// against its lines. Accounts and their balances belong to the Accounts context (plan 2 step 17, C22; its own model test is
+/// against its lines. Every previewed request is also previewed in the automatic mode (plan 2 step 28), with its lines fixed and without
+/// lines, and the planned lines, the ask and the preselected remainder are worked out a second time from the journal; some allocations
+/// confirm such a proposal. Accounts and their balances belong to the Accounts context (plan 2 step 17, C22; its own model test is
 /// <c>AccountsModelTests</c>): no Budget command writes there, and the journal never shows an observation or names an account. The
 /// month-end checkpoints (plan 2 step 6) are checked on every history: each equals a replay of the entries dated through its day plus
 /// every reversal, and each plan's monthly contributions add up to its own. A few
 /// fixed histories prove that the model can have every command accepted and refused.
 /// </summary>
-public class BudgetModelTests
+public partial class BudgetModelTests
 {
     private static readonly Currency[] Currencies = [Currency.Pln, Currency.Eur, Currency.Usd];
 
@@ -134,7 +137,7 @@ public class BudgetModelTests
     // together in many histories), an accepted SetPlanEnd or ChangePlanPause(s) was missing from about 3 runs in 20 of the coverage
     // check, which counted random histories until it got the fixed ones below. Plan 2 step 27 doubled the weight of the bulk pauses,
     // after an accepted ChangePlanPauses was missing once. Priorities and settings need no more than their share of
-    // all kinds.
+    // all kinds: the histories that need them together with plans and loans are in BudgetModelTests.AutomaticAllocation.cs.
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
@@ -150,9 +153,11 @@ public class BudgetModelTests
         (3, Gen.Const(Kind.SetHomeAccounts)),
         (4, Gen.Const(Kind.SetGoal)));
 
-    private static readonly Gen<Operation> Operations =
+    private static readonly Gen<Operation> Operations = OperationsOf(Kinds);
+
+    private static Gen<Operation> OperationsOf(Gen<Kind> kinds) =>
         Gen.Select(
-            Gen.Select(Kinds, Gen.Int[0, 50], Gen.Int[0, 50], Gen.Long[1, 30_000], Gen.Long[1, 30_000], Gen.Int[-1, 60], Gen.Int[0, 3], Gen.Bool,
+            Gen.Select(kinds, Gen.Int[0, 50], Gen.Int[0, 50], Gen.Long[1, 30_000], Gen.Long[1, 30_000], Gen.Int[-1, 60], Gen.Int[0, 3], Gen.Bool,
                 (kind, a, b, units, otherUnits, daysBack, fee, unallocated) => (kind, a, b, units, otherUnits, daysBack, fee, unallocated)),
             Gen.Guid,
             (parts, id) => new Operation(parts.kind, parts.a, parts.b, parts.units, parts.otherUnits, parts.daysBack, parts.fee, parts.unallocated, id));
@@ -183,6 +188,7 @@ public class BudgetModelTests
     {
         var accepted = new HashSet<Kind>();
         var rejected = new HashSet<Kind>();
+        var confirmedProposal = false;
 
         foreach (var (name, steps) in FixedHistories)
         {
@@ -203,8 +209,10 @@ public class BudgetModelTests
             }
 
             run.CheckInvariants();
+            confirmedProposal |= run.ConfirmedAProposal;
         }
 
+        confirmedProposal.ShouldBeTrue("no fixed history confirms an automatic proposal");
         accepted.ShouldBe(Enum.GetValues<Kind>(), ignoreOrder: true);
         rejected.ShouldBe(Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat), ignoreOrder: true);
     }
@@ -262,6 +270,9 @@ public class BudgetModelTests
             Accepted(Kind.Allocate, units: 1_000, otherUnits: 4),
             // The payment is a cent above the sum of its lines.
             Refused(Kind.Allocate, Codes.AllocationSumMismatch, otherUnits: 4, fee: 3),
+            // Proposed automatically (otherUnits: 1) and confirmed: the lender now has a priority, and 40.00 of its loan is repaid.
+            Accepted(Kind.SetPriority),
+            Accepted(Kind.Allocate, units: 4_000, otherUnits: 1),
         ]),
         ("plans",
         [
@@ -318,7 +329,7 @@ public class BudgetModelTests
     ];
 
     /// <summary>One owner's history, run through the real handlers against <see cref="InMemoryBudget"/>.</summary>
-    private sealed class ModelRun
+    private sealed partial class ModelRun
     {
         private readonly InMemoryBudget budget = new();
         private readonly FakeClock clock = new();
@@ -366,6 +377,11 @@ public class BudgetModelTests
             if (preview is { IsFailed: true } && command is AllocatePayment refused)
             {
                 CheckSameRefusal(refused, preview, result);
+            }
+
+            if (!isRepeat && command is AllocatePayment proposed && confirmedAsProposed.Contains(proposed.GroupId))
+            {
+                result.Errors.Select(error => error.Message).ShouldBeEmpty("an allocation confirmed as proposed was refused");
             }
 
             if (isRepeat)
@@ -1812,7 +1828,9 @@ public class BudgetModelTests
         // user buckets and its Unallocated, never the source; the first line is usually a loan or a plan when there is one. Fee 3 adds
         // unknown plans and loans, every loan ever opened, every bucket and Unallocated of another currency, and may repeat a target.
         // Fee 0 and 1 send what the preview proposes for a payment within the source's money (lines it brings to zero dropped) and the
-        // remainder to Unallocated when it is not a target yet, so they are accepted often; Fee 2 sends the requests as they are
+        // remainder to Unallocated when it is not a target yet, so they are accepted often. Every second one of them (OtherUnits odd) takes
+        // the automatic proposal instead, half of the time without lines of its own, with what it preselects, dated today and without a
+        // raise: it must be accepted. Fee 2 sends the requests as they are
         // (prepayments, repayments above what is outstanding, lines above a limit); Fee 3 may also miss the sum by a cent either way. A third of
         // the plan and bucket lines carry a raise to what their bucket holds plus its lines (one per bucket).
         private AllocatePayment Allocation(Operation operation, DateOnly occurredOn, List<Bucket> active, IReadOnlyList<Bucket> all)
@@ -1908,6 +1926,7 @@ public class BudgetModelTests
             }
 
             var requested = picks.Select((target, index) => (Target: target, Amount: ((operation.OtherUnits * (index + 1)) % 30_000 + 1) / 100m)).ToList();
+            var asProposed = false;
             if (operation.Fee <= 1)
             {
                 var payment = operation.Units / 100m;
@@ -1916,12 +1935,20 @@ public class BudgetModelTests
                     payment = Math.Max(0.01m, held);
                 }
 
-                var proposal = Preview(new PreviewAllocation(
+                var query = new PreviewAllocation(
                     Money.From(payment, currency),
                     [.. requested.Select(line => new PreviewAllocationLine(Money.From(line.Amount, currency), line.Target.Plan, line.Target.Loan, line.Target.Bucket, line.Target.Unallocated))],
                     fromBucket,
-                    fromUnallocated));
-                if (proposal.IsSuccess)
+                    fromUnallocated);
+                var proposal = Preview(query);
+                if (operation.OtherUnits % 2 == 1
+                    && Ask(query with { Mode = AllocationMode.Automatic, Lines = operation.OtherUnits % 4 == 1 ? [] : query.Lines }) is { IsSuccess: true } automatic
+                    && AsProposed(automatic.Value) is { Count: > 0 } proposedLines)
+                {
+                    requested = proposedLines;
+                    asProposed = true;
+                }
+                else if (proposal.IsSuccess)
                 {
                     var proposed = requested.Zip(proposal.Value.Lines, (line, dto) => (line.Target, dto.Proposed.Amount)).Where(line => line.Amount > 0m).ToList();
                     var remainder = proposal.Value.Remainder.Amount;
@@ -1943,7 +1970,7 @@ public class BudgetModelTests
             {
                 RaiseLimit? raise = null;
                 var bucket = line.Target.Bucket ?? (line.Target.Plan is { } plan ? state.FindPlan(PlanId.From(plan))?.BucketId.Value : null);
-                if (operation.Fee < 3 && (operation.OtherUnits + index) % 3 == 0 && bucket is { } raisedBucket && all.Any(candidate => candidate.Id == raisedBucket && candidate.SystemRole == BucketSystemRole.None)
+                if (operation.Fee < 3 && !asProposed && (operation.OtherUnits + index) % 3 == 0 && bucket is { } raisedBucket && all.Any(candidate => candidate.Id == raisedBucket && candidate.SystemRole == BucketSystemRole.None)
                     && raised.Add(raisedBucket))
                 {
                     var into = requested.Where(other => (other.Target.Bucket ?? (other.Target.Plan is { } otherPlan ? state.FindPlan(PlanId.From(otherPlan))?.BucketId.Value : null)) == raisedBucket).Sum(other => other.Amount);
@@ -1955,7 +1982,12 @@ public class BudgetModelTests
 
             var sum = lines.Sum(line => line.Amount.Amount);
             var amount = operation.Fee != 3 ? sum : operation.B % 4 == 0 ? sum + 0.01m : operation.B % 4 == 1 && sum > 0.01m ? sum - 0.01m : sum;
-            return new AllocatePayment(Derived(operation.IdSeed, 1), Money.From(amount, currency), operation.Fee == 0 ? Today : occurredOn, lines, fromBucket, fromUnallocated, null, []);
+            if (asProposed)
+            {
+                confirmedAsProposed.Add(Derived(operation.IdSeed, 1));
+            }
+
+            return new AllocatePayment(Derived(operation.IdSeed, 1), Money.From(amount, currency), operation.Fee == 0 || asProposed ? Today : occurredOn, lines, fromBucket, fromUnallocated, null, []);
         }
 
         // The preview of the very request a command sends (its lines without raises).
@@ -1969,12 +2001,12 @@ public class BudgetModelTests
         // The preview of an allocation, with invariant 9 checked on every answer: asked twice, the same answer; the lines and the
         // remainder sum exactly to the payment; no line above what it asked, a plan line not above the plan's due now, a loan line not above
         // the loan's outstanding principal, and the lines to a limited bucket not above its room today, the last three computed here
-        // from the journal.
+        // from the journal. The same request is then previewed automatically (CheckAutomatic).
         private Result<Contracts.V1.Allocations.AllocationPreviewDto> Preview(PreviewAllocation query)
         {
-            var handler = new PreviewAllocationHandler(new BudgetStateLoader(budget, budget), clock);
-            var answer = Wait(handler.Handle(query, TestContext.Current.CancellationToken));
-            var again = Wait(handler.Handle(query, TestContext.Current.CancellationToken));
+            var answer = Ask(query);
+            var again = Ask(query);
+            CheckAutomatic(query, answer);
             if (answer.IsFailed)
             {
                 again.Errors.Select(error => error.Message).ShouldBe(answer.Errors.Select(error => error.Message));

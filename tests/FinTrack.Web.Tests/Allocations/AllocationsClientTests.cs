@@ -32,7 +32,7 @@ public class AllocationsClientTests
         result.Value!.Remainder.ShouldBe(Pln(1300m));
         result.Value.Lines.ShouldHaveSingleItem().CappedBy.ShouldBe(AllocationCap.PlanDue);
         sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Post, Base + "v1/allocations/preview",
-            """{"amount":{"amount":"2000.00","currency":"PLN"},"lines":[{"amount":{"amount":"800.00","currency":"PLN"},"planId":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","loanId":null,"bucketId":null,"unallocated":null,"loansOfBucketId":null}],"fromBucketId":null,"fromUnallocated":null}"""));
+            """{"amount":{"amount":"2000.00","currency":"PLN"},"lines":[{"amount":{"amount":"800.00","currency":"PLN"},"planId":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","loanId":null,"bucketId":null,"unallocated":null,"loansOfBucketId":null}],"fromBucketId":null,"fromUnallocated":null,"mode":"Manual"}"""));
     }
 
     [Fact]
@@ -46,6 +46,20 @@ public class AllocationsClientTests
         result.IsSuccess.ShouldBeFalse();
         result.ErrorCode.ShouldBe("bucket.insufficient_funds");
         result.ErrorParams["date"].GetString().ShouldBe("2026-11-29");
+    }
+
+    // A stored remainder policy preselects in Manual mode too (plan 2 step 28); the Web reads it and, until step 29, does not use it.
+    [Fact]
+    public async Task Preview_ReadsAnAnswerWithAPreselectedRemainder()
+    {
+        var client = Client(answer:
+            """{"amount":{"amount":"2000.00","currency":"PLN"},"lines":[],"remainder":{"amount":"2000.00","currency":"PLN"},"ask":null,"preselected":{"planId":null,"loanId":null,"bucketId":"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b","amount":{"amount":"2000.00","currency":"PLN"}}}""");
+
+        var result = await client.PreviewAsync(Request(), Cancellation);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value!.Ask.ShouldBeNull();
+        result.Value.Preselected.ShouldBe(new AllocationPreselectedDto(PlanId: null, LoanId: null, BucketId: Plan, Pln(2000m)));
     }
 
     [Fact]

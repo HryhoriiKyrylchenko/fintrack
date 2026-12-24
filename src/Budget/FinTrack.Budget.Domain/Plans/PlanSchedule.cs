@@ -93,6 +93,65 @@ public static class PlanSchedule
     }
 
     /// <summary>
+    /// Whether <paramref name="plan"/> accrues in some month after <paramref name="month"/> under today's definitions, before the limit cap:
+    /// it has a later month (it has not started yet, has no end, or ends later) that no pause covers. A plan paused until further notice
+    /// does not.
+    /// </summary>
+    public static bool AccruesAfter(Plan plan, YearMonth month)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (month == YearMonth.MaxValue)
+        {
+            return false;
+        }
+
+        var end = EffectiveEnd(plan) ?? YearMonth.MaxValue;
+        var next = month.Next() > plan.ValidFrom ? month.Next() : plan.ValidFrom;
+        while (next <= end)
+        {
+            if (plan.PauseIn(next) is not { } pause)
+            {
+                return true;
+            }
+
+            if (pause.To is not { } last || last == YearMonth.MaxValue)
+            {
+                return false;
+            }
+
+            next = last.Next();
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The most that <paramref name="plan"/> can still settle after its credit: what it accrued through <paramref name="currentMonth"/> and will
+    /// accrue in the later months through its effective end under today's definitions, less the credit, never below zero. More than that would
+    /// settle nothing. <c>null</c> without a known end (<see cref="EffectiveEnd"/>): there is no such bound.
+    /// </summary>
+    /// <remarks>The later months count before the limit cap: the caller holds the money to the bucket's room.</remarks>
+    public static Money? LeftToSettle(Plan plan, YearMonth currentMonth)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (EffectiveEnd(plan) is not { } end)
+        {
+            return null;
+        }
+
+        var standing = Standing(plan, currentMonth);
+        var left = standing.Accrued - standing.Credit;
+        var month = currentMonth;
+        while (month < end)
+        {
+            month = month.Next();
+            left += UncappedUntil(plan, month, end);
+        }
+
+        return Max(left, Money.Zero(plan.Currency));
+    }
+
+    /// <summary>
     /// The first month in which a bucket holds at least <paramref name="limit"/> when the owner pays exactly what its plans ask for and
     /// nothing else changes (plan 2 C16, a goal's forecast); <c>null</c> when the plans never get there, or not within
     /// <see cref="ProjectionMonths"/> months after the current one.
@@ -553,7 +612,21 @@ public sealed record PlanStanding(
     PlanStatus Status,
     bool IsActive,
     YearMonth? EffectiveEnd,
-    IReadOnlyList<PlanPeriod> Periods);
+    IReadOnlyList<PlanPeriod> Periods)
+{
+    /// <summary>
+    /// The oldest month before the current one that is not fully settled, or <c>null</c> without a <see cref="Shortfall"/>. Credit settles
+    /// oldest first, so every accruing month from it on is unpaid.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There is a shortfall but no unsettled month before the current one (a bug).</exception>
+    public YearMonth? ShortfallSince => Shortfall.Amount <= 0m
+        ? null
+        : Periods
+            .Where(row => row.Month < CurrentMonth && row.Settled < row.Accrued)
+            .Select(row => (YearMonth?)row.Month)
+            .FirstOrDefault()
+            ?? throw new InvalidOperationException("A plan with a shortfall has no unsettled month before the current one (a bug).");
+}
 
 /// <summary>What a plan did in one month (<see cref="PlanSchedule.StandingAt"/>, plan 2 C6). Every amount is in the plan's currency.</summary>
 /// <param name="Month">The month.</param>
