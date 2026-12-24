@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    Imported only by scripts/dev/sonar-check.ps1 (through CustomAfterMicrosoftCommonTargets), never by
+    a normal build. Adds the Sonar analyzer to the compiler and writes its findings to a file per project.
+    The analyzer is a local tool, not a dependency of FinTrack: its licence (Sonar Source-Available
+    License) is not permissive, so it must not become a PackageReference.
+  -->
+  <PropertyGroup>
+    <!-- The findings are reported by the script; they must not stop the build before all projects are read. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <Analyzer Include="$(SonarAnalyzerDll)" />
+  </ItemGroup>
+
+  <!-- In a target, because IntermediateOutputPath is not final while this file is evaluated. -->
+  <Target Name="SonarErrorLog" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <ErrorLog>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)', '$(MSBuildProjectDirectory)'))sonar.sarif,version=2.1</ErrorLog>
+    </PropertyGroup>
+  </Target>
+</Project>

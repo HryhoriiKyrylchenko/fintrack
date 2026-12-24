@@ -42,6 +42,6 @@ public class FinTrackJsonPropertyTests
 
                 var read = JsonSerializer.Deserialize<Money>(JsonSerializer.Serialize(money, FinTrackJson.Options), FinTrackJson.Options);
 
-                return read == money && read!.Amount.Scale == money.Amount.Scale;
+                return read == money && read.Amount.Scale == money.Amount.Scale;
             });
 }

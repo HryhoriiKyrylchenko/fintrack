@@ -45,6 +45,11 @@ pwsh scripts/backup-local.ps1 -Restore <backup folder> [-TargetDatabase <name>]
                                 # default: into a new <db>_restored_<time>; an existing target only after typing its name, Api stopped
 dotnet run                      # from src/Api/FinTrack.Api: builds and starts the Functions host on :7071 (Core Tools' recommended way for .NET isolated); needs local.settings.json (copy local.settings.example.json) and Azurite
 dotnet run                      # from src/Web/FinTrack.Web; http://localhost:5180 (the Api allows this origin)
+pwsh scripts/dev/sonar-check.ps1 [-All] [-Summary] [-Rule S3358,S6966] [-Base main] [-Download]
+                                # Sonar's C# rules on the files that differ from main (-All: every file); part of the skill finish-step.
+                                # Only the rules the analyzer enables by default run.
+                                # Builds into its own folder under the temp folder. The analyzer is a local tool taken from the NuGet cache
+                                # (-Download fetches it), never a package reference: its licence is not permissive
 dotnet tool restore             # once: installs the local tools of dotnet-tools.json (Stryker.NET)
                                 # mutation testing and replay timing: skill mutation-testing; results in docs/testing/test-audit.md
 ```

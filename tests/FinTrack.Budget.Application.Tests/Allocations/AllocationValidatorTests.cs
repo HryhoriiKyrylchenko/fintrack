@@ -132,7 +132,7 @@ public class AllocationValidatorTests
     public void TwoRaises_ForDifferentBuckets_OrAfterALineWithoutARaise_AreValid()
     {
         var other = Guid.CreateVersion7();
-        RaiseLimit NewRaise() => new(Guid.CreateVersion7(), Pln(1m));
+        static RaiseLimit NewRaise() => new(Guid.CreateVersion7(), Pln(1m));
 
         Failures(Allocate([Line(bucket: Car, raise: NewRaise()), Line(bucket: other, raise: NewRaise())])).ShouldBeEmpty();
         Failures(Allocate([Line(bucket: Car), Line(bucket: Car, raise: NewRaise())])).ShouldBeEmpty();

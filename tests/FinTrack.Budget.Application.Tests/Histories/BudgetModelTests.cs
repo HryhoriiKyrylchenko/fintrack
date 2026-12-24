@@ -1239,7 +1239,7 @@ public class BudgetModelTests
                         investment ? Contract.InvestmentProfile.Crypto : null);
 
                 case Kind.OpeningBalance or Kind.Deposit or Kind.Spend:
-                    var (bucketId, unallocated, currency) = Target(operation.Unallocated, operation.A, active, all);
+                    var (bucketId, unallocated, currency) = Target(operation.Unallocated, operation.A, active);
 
                     // A deposit pays a plan: usually (Fee 1) into the plan's own active bucket, sometimes (Fee 2) naming a plan
                     // ever created, reversed ones included, at the generated target.
@@ -1266,7 +1266,7 @@ public class BudgetModelTests
                 case Kind.Adjust:
                     // Up or down on any active bucket or Unallocated, always with its reason (the handlers run without the
                     // validator, which rejects a missing note before the domain sees it).
-                    var adjusted = Target(operation.Unallocated, operation.A, active, all);
+                    var adjusted = Target(operation.Unallocated, operation.A, active);
                     return new AddAdjustment(id, Money.From(operation.Units / 100m, adjusted.Currency),
                         operation.B % 2 == 0 ? Contracts.V1.Journal.AdjustmentDirection.Increase : Contracts.V1.Journal.AdjustmentDirection.Decrease,
                         occurredOn, adjusted.BucketId, adjusted.Unallocated, "Recount", []);
@@ -1293,7 +1293,7 @@ public class BudgetModelTests
                     Currency? toUnallocated = null;
                     if (operation.Fee == 3)
                     {
-                        (toBucket, toUnallocated, _) = Target(operation.Unallocated, operation.B, active, all);
+                        (toBucket, toUnallocated, _) = Target(operation.Unallocated, operation.B, active);
                     }
                     else
                     {
@@ -1342,7 +1342,7 @@ public class BudgetModelTests
                     }
                     else if (operation.B % 3 == 1)
                     {
-                        (fromBucket, fromUnallocated, _) = Target(false, operation.B, active, all);
+                        (fromBucket, fromUnallocated, _) = Target(false, operation.B, active);
                     }
                     else if (operation.B % 3 == 2)
                     {
@@ -1352,8 +1352,8 @@ public class BudgetModelTests
                     return new AddRepayment(id, loan?.Id ?? Guid.CreateVersion7(), Money.From(units, loanCurrency), occurredOn, fromBucket, fromUnallocated, null, []);
 
                 case Kind.Transfer:
-                    var from = Target(operation.Unallocated && operation.A % 2 == 0, operation.A, active, all);
-                    var to = Target(operation.Unallocated && operation.A % 2 == 1, operation.B, active, all);
+                    var from = Target(operation.Unallocated && operation.A % 2 == 0, operation.A, active);
+                    var to = Target(operation.Unallocated && operation.A % 2 == 1, operation.B, active);
 
                     // A quarter of the transfers pay a plan, usually into its own active bucket.
                     var planIds = budget.Journal.OfType<PlanCreated>().ToList();
@@ -1423,16 +1423,16 @@ public class BudgetModelTests
                     var withPauses = BudgetState.Replay(budget.Buckets, budget.Journal, Today).Plans.Where(plan => plan.Pauses.Count > 0).ToList();
                     if (operation.Fee < 3 && withPauses.Count > 0)
                     {
-                        var owner = withPauses[operation.A % withPauses.Count];
-                        var existing = owner.Pauses[operation.B % owner.Pauses.Count];
+                        var paused = withPauses[operation.A % withPauses.Count];
+                        var existing = paused.Pauses[operation.B % paused.Pauses.Count];
                         if (operation.Fee < 2)
                         {
                             var resumeTo = CurrentMonth.AddMonths((operation.B % 3) - 1);
-                            return new ChangePlanPause(id, owner.PlanId.Value, existing.PauseId.Value, existing.From, resumeTo < existing.From ? existing.From : resumeTo,
+                            return new ChangePlanPause(id, paused.PlanId.Value, existing.PauseId.Value, existing.From, resumeTo < existing.From ? existing.From : resumeTo,
                                 existing.Mode == Domain.Plans.PauseMode.Shift ? Contracts.V1.Plans.PauseMode.Shift : Contracts.V1.Plans.PauseMode.Skip, Today, null, []);
                         }
 
-                        return new ChangePlanPause(id, owner.PlanId.Value, existing.PauseId.Value, pauseFrom, pauseTo, pauseMode, Today, null, []);
+                        return new ChangePlanPause(id, paused.PlanId.Value, existing.PauseId.Value, pauseFrom, pauseTo, pauseMode, Today, null, []);
                     }
 
                     var pauses = pausedState?.Pauses ?? [];
@@ -1542,7 +1542,7 @@ public class BudgetModelTests
                     var raisable = active.Where(bucket => bucket.SystemRole == BucketSystemRole.None).ToList();
                     var raised = operation.Fee < 3 && raisable.Count > 0
                         ? (raisable[operation.A % raisable.Count].Id, (Currency?)null, raisable[operation.A % raisable.Count].Currency)
-                        : Target(operation.Unallocated, operation.A, active, all);
+                        : Target(operation.Unallocated, operation.A, active);
                     var deposited = operation.Units / 100m;
                     var holds = raised.Item1 is { } raisedId ? BudgetState.Replay(all, budget.Journal, Today).BalanceOf(BucketId.From(raisedId)).NetContributed.Amount : 0m;
                     var raiseTo = Math.Max(0.01m, holds + deposited - (operation.Fee == 2 ? 0.01m : 0m));
@@ -2049,7 +2049,7 @@ public class BudgetModelTests
         }
 
         // A target: one of the active buckets, or Unallocated of a currency (also when there is no bucket yet).
-        private static (Guid? BucketId, Currency? Unallocated, Currency Currency) Target(bool unallocated, int index, List<Bucket> active, IReadOnlyList<Bucket> all)
+        private static (Guid? BucketId, Currency? Unallocated, Currency Currency) Target(bool unallocated, int index, List<Bucket> active)
         {
             if (unallocated || active.Count == 0)
             {
