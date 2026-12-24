@@ -16,6 +16,7 @@ using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 using FluentResults;
+using Codes = FinTrack.Budget.Domain.BudgetErrorCodes;
 using Contract = FinTrack.Budget.Contracts.V1.Buckets;
 using GetBudgetOverview = FinTrack.Budget.Contracts.V1.Overview.GetBudgetOverview;
 using GetJournal = FinTrack.Budget.Contracts.V1.Journal.GetJournal;
@@ -50,7 +51,8 @@ namespace FinTrack.Budget.Application.Tests.Histories;
 /// against its lines. Accounts and their balances belong to the Accounts context (plan 2 step 17, C22; its own model test is
 /// <c>AccountsModelTests</c>): no Budget command writes there, and the journal never shows an observation or names an account. The
 /// month-end checkpoints (plan 2 step 6) are checked on every history: each equals a replay of the entries dated through its day plus
-/// every reversal, and each plan's monthly contributions add up to its own.
+/// every reversal, and each plan's monthly contributions add up to its own. A few
+/// fixed histories prove that the model can have every command accepted and refused.
 /// </summary>
 public class BudgetModelTests
 {
@@ -130,8 +132,9 @@ public class BudgetModelTests
     // 4 repayments per 300 histories were accepted). Plan amounts and ends are changed, plans paused (alone and together) and pauses
     // changed more often too: once plan 2 step 12 gave AllocateLoans weight 8 (so that lenders with several open loans are repaid
     // together in many histories), an accepted SetPlanEnd or ChangePlanPause(s) was missing from about 3 runs in 20 of the coverage
-    // check below. Plan 2 step 27 doubled the weight of the bulk pauses, after an accepted ChangePlanPauses was missing once.
-    // Priorities and settings need no more than their share of all kinds.
+    // check, which counted random histories until it got the fixed ones below. Plan 2 step 27 doubled the weight of the bulk pauses,
+    // after an accepted ChangePlanPauses was missing once. Priorities and settings need no more than their share of
+    // all kinds.
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
         (20, Gen.Enum<Kind>()),
         (2, Gen.Const(Kind.CreatePlan)),
@@ -156,55 +159,163 @@ public class BudgetModelTests
 
     private static readonly Gen<Operation[]> Histories = Operations.Array[1, 50];
 
+    // 700 histories: the 100 that CsCheck runs by default, and the 600 that the coverage check below ran before it got fixed histories.
     [Fact]
     public void EveryInvariantHolds_AfterAnyHistory() =>
-        Histories.Sample(operations =>
-        {
-            var run = new ModelRun();
-            foreach (var operation in operations)
-            {
-                run.Execute(operation);
-            }
-
-            run.CheckInvariants();
-        });
-
-    [Fact]
-    public void Histories_ExerciseEveryCommand_BothAcceptedAndRejected()
-    {
-        var accepted = new HashSet<Kind>();
-        var rejected = new HashSet<Kind>();
-
         Histories.Sample(
             operations =>
             {
                 var run = new ModelRun();
                 foreach (var operation in operations)
                 {
-                    var (kind, result) = run.Execute(operation);
-                    if (kind is null)
-                    {
-                        // Nothing was sent (a LoansOfBucket preview with nothing to confirm): neither accepted nor refused.
-                        continue;
-                    }
-
-                    // CsCheck runs samples on several threads.
-                    lock (accepted)
-                    {
-                        (result.IsSuccess ? accepted : rejected).Add(kind.Value);
-                    }
+                    run.Execute(operation);
                 }
-            },
-            iter: 600);
 
-        // Every kind is accepted somewhere, and every kind that can break a rule is rejected somewhere,
-        // so the invariants above are checked against real successes and real refusals of each command.
-        // 600 histories, with the weights of Kinds: at 300 an accepted ChangePlanPauses was still missing from about 1 run in 60
-        // (600 cost about 0.8 s more and missed nothing in 60 runs, with the weights before plan 2 step 27).
-        // CsCheck_Time replaces the count: a busy machine then runs fewer (about 470 in 20 s), which the weights must leave room for.
+                run.CheckInvariants();
+            },
+            iter: 700);
+
+    // Fixed histories, not random ones: every kind is accepted, and every kind that can break a rule is refused with the code named here,
+    // on every run and whatever CsCheck_Time says. A new kind needs a step of each sort. It proves that the model can send a command
+    // that is accepted and one that is refused; the weights of Kinds decide how often the random histories do.
+    [Fact]
+    public void Histories_ExerciseEveryCommand_BothAcceptedAndRejected()
+    {
+        var accepted = new HashSet<Kind>();
+        var rejected = new HashSet<Kind>();
+
+        foreach (var (name, steps) in FixedHistories)
+        {
+            var run = new ModelRun();
+            foreach (var (index, step) in steps.Index())
+            {
+                var version = run.Version;
+                var (kind, result) = run.Execute(step.Operation with { IdSeed = new Guid(index + 1, 0, 0, new byte[8]) });
+
+                var because = $"{name}, step {index + 1} ({step.Operation.Kind})";
+                kind.ShouldBe(step.Operation.Kind, because);
+                result.Errors.Select(error => error.Message).ShouldBe(step.RefusedWith is { } code ? [code] : [], because);
+
+                // An accepted step must write, or it would prove nothing (setting a value again succeeds too); a repeat never does.
+                var writes = result.IsSuccess && step.Operation.Kind != Kind.Repeat;
+                run.Version.ShouldBe(version + (writes ? 1 : 0), because);
+                (result.IsSuccess ? accepted : rejected).Add(step.Operation.Kind);
+            }
+
+            run.CheckInvariants();
+        }
+
         accepted.ShouldBe(Enum.GetValues<Kind>(), ignoreOrder: true);
-        Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat).ShouldAllBe(kind => rejected.Contains(kind));
+        rejected.ShouldBe(Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat), ignoreOrder: true);
     }
+
+    /// <summary>One operation of a fixed history, and the only error code it is refused with (null when it is accepted).</summary>
+    private sealed record Step(Operation Operation, string? RefusedWith);
+
+    private static Step Accepted(
+        Kind kind, int a = 0, int b = 0, long units = 10_000, long otherUnits = 1, int daysBack = 0, int fee = 0, bool unallocated = false) =>
+        new(new Operation(kind, a, b, units, otherUnits, daysBack, fee, unallocated, Guid.Empty), null);
+
+    private static Step Refused(
+        Kind kind, string code, int a = 0, int b = 0, long units = 10_000, long otherUnits = 1, int daysBack = 0, int fee = 0, bool unallocated = false) =>
+        new(new Operation(kind, a, b, units, otherUnits, daysBack, fee, unallocated, Guid.Empty), code);
+
+    // What the numbers mean for each kind is in ModelRun.Interpret; amounts are in cents. A bucket created with a = 3 is a savings bucket
+    // in PLN, named after b.
+    private static readonly (string Name, Step[] Steps)[] FixedHistories =
+    [
+        ("entries",
+        [
+            Accepted(Kind.CreateBucket, a: 3, b: 0),
+            Refused(Kind.CreateBucket, Codes.BucketNameTaken, a: 3, b: 0),
+            Accepted(Kind.CreateBucket, a: 3, b: 1),
+            Accepted(Kind.OpeningBalance),
+            Refused(Kind.OpeningBalance, Codes.BucketOpeningBalanceExists),
+            Accepted(Kind.Deposit),
+            Refused(Kind.Deposit, Codes.EntryDateInFuture, daysBack: -1),
+            Accepted(Kind.Spend, units: 1_000),
+            Refused(Kind.Spend, Codes.BucketInsufficientFunds, units: 30_000),
+            Accepted(Kind.Adjust, units: 1_000),
+            Refused(Kind.Adjust, Codes.BucketInsufficientFunds, b: 1, units: 30_000),
+            Accepted(Kind.Transfer, b: 1, units: 1_000),
+            Refused(Kind.Transfer, Codes.TransferSameBucket, b: 0, units: 1_000),
+            // The sixth entry of the journal (a: 5), reversed twice.
+            Accepted(Kind.Deposit, a: 1),
+            Accepted(Kind.Reverse, a: 5),
+            Refused(Kind.Reverse, Codes.EntryAlreadyReversed, a: 5),
+            // The third accepted command: the opening balance.
+            Accepted(Kind.Repeat, a: 2),
+        ]),
+        ("loans and allocations",
+        [
+            Accepted(Kind.CreateBucket, a: 3, b: 0),
+            Accepted(Kind.Deposit),
+            Refused(Kind.Borrow, Codes.BucketInsufficientFunds, units: 30_000, fee: 3, unallocated: true),
+            Accepted(Kind.Borrow, units: 5_000),
+            Accepted(Kind.SetRepaymentPlan, units: 1_000),
+            Refused(Kind.SetRepaymentPlan, Codes.LoanNotFound, b: 1, units: 1_000, fee: 3),
+            Accepted(Kind.Repay, units: 1_000),
+            Refused(Kind.Repay, Codes.LoanRepaymentExceedsOutstanding, units: 30_000, fee: 2),
+            Accepted(Kind.AllocateLoans, b: 1),
+            // Paid from the lender itself; the preview refuses it, so no command is sent.
+            Refused(Kind.AllocateLoans, Codes.RepaymentFromLender, b: 2, units: 1_000, fee: 3),
+            Accepted(Kind.Allocate, units: 1_000, otherUnits: 4),
+            // The payment is a cent above the sum of its lines.
+            Refused(Kind.Allocate, Codes.AllocationSumMismatch, otherUnits: 4, fee: 3),
+        ]),
+        ("plans",
+        [
+            Accepted(Kind.CreateBucket, a: 3, b: 0),
+            // From September 2025 (b: 0), so four past months are unpaid.
+            Accepted(Kind.CreatePlan, b: 0, units: 1_000),
+            Refused(Kind.CreatePlan, Codes.BucketCurrencyMismatch, b: 0, fee: 2),
+            // From this month (b: 2); from two months ago (b: 0) it would change what was due.
+            Accepted(Kind.ChangePlanAmount, b: 2, units: 2_000),
+            Refused(Kind.ChangePlanAmount, Codes.PlanPastPeriodChanged, b: 0, units: 2_000),
+            Accepted(Kind.WaiveShortfall, units: 500),
+            Refused(Kind.WaiveShortfall, Codes.PlanWaiverExceedsShortfall, units: 30_000, fee: 2),
+            // Before the pauses: the model gives an end to an active plan, not to a paused one. It ends in the third month from now (b: 5).
+            Accepted(Kind.SetPlanEnd, b: 5),
+            Refused(Kind.SetPlanEnd, Codes.PlanPastPeriodChanged, b: 0),
+            // This month only (b: 2), then the same again; the pause is then made a month longer (b: 2).
+            Accepted(Kind.PausePlan, b: 2),
+            Refused(Kind.PausePlan, Codes.PlanPauseOverlaps, b: 2),
+            Accepted(Kind.ChangePlanPause, b: 2),
+            Refused(Kind.ChangePlanPause, Codes.PlanPastPeriodChanged, b: 0, fee: 2),
+            // The third month from now (b: 5), clear of the first pause; the first pause then ends this month again (b: 1).
+            Accepted(Kind.PausePlans, b: 5),
+            Refused(Kind.PausePlans, Codes.PlanPauseOverlaps, b: 5),
+            Accepted(Kind.ChangePlanPauses, b: 1),
+            Refused(Kind.ChangePlanPauses, Codes.PlanNotFound, fee: 3),
+        ]),
+        ("buckets and settings",
+        [
+            Accepted(Kind.CreateBucket, a: 3, b: 0),
+            Accepted(Kind.CreateBucket, a: 3, b: 1),
+            Refused(Kind.SetGoal, Codes.GoalLimitRequired, b: 5),
+            Accepted(Kind.SetBucketLimit, units: 5_000),
+            Refused(Kind.SetBucketLimit, Codes.BucketCurrencyMismatch, units: 5_000, fee: 2),
+            Accepted(Kind.SetGoal, b: 5),
+            Accepted(Kind.RaiseLimitDeposit),
+            // Raised to a cent less than the bucket would hold.
+            Refused(Kind.RaiseLimitDeposit, Codes.BucketLimitExceeded, fee: 2),
+            Accepted(Kind.SetHomeAccounts, b: 1),
+            Refused(Kind.SetHomeAccounts, Codes.AccountNotFound, b: 1, fee: 3),
+            Accepted(Kind.Rename, b: 2),
+            Refused(Kind.Rename, Codes.BucketNameTaken, b: 1),
+            Refused(Kind.Archive, Codes.BucketNotEmpty),
+            // The newest bucket, which is empty; its name is taken while it is archived, then given back.
+            Accepted(Kind.Archive, unallocated: true),
+            Accepted(Kind.SetPriority),
+            Refused(Kind.SetPriority, Codes.BucketArchived, a: 1, fee: 2),
+            Accepted(Kind.Rename, b: 1),
+            Refused(Kind.Unarchive, Codes.BucketNameTaken, unallocated: true),
+            Accepted(Kind.Rename, b: 0),
+            Accepted(Kind.Unarchive, unallocated: true),
+            Accepted(Kind.SaveSettings, b: 1),
+            Refused(Kind.SaveSettings, Codes.SettingsTimeZoneUnknown, fee: 3),
+        ]),
+    ];
 
     /// <summary>One owner's history, run through the real handlers against <see cref="InMemoryBudget"/>.</summary>
     private sealed class ModelRun
@@ -213,6 +324,8 @@ public class BudgetModelTests
         private readonly FakeClock clock = new();
         private readonly FakeOwnerContext owner = new();
         private readonly List<object> succeeded = [];
+
+        public long Version => budget.Version;
 
         public ModelRun()
         {
@@ -920,7 +1033,7 @@ public class BudgetModelTests
             }
 
             // GetPlans: every plan with its dues, in creation order; by default those that count (not ended, or money due); by bucket.
-            var all = plansHandler.Handle(new GetPlans(IncludeEnded: true), token).AsTask().GetAwaiter().GetResult().Value;
+            var all = Wait(plansHandler.Handle(new GetPlans(IncludeEnded: true), token)).Value;
             all.Select(dto => dto.Id).ShouldBe(created.Select(plan => plan.Id));
             foreach (var dto in all)
             {
@@ -939,10 +1052,10 @@ public class BudgetModelTests
             }
 
             var counting = all.Where(dto => figures[dto.Id].Standing.Status != Domain.Plans.PlanStatus.Ended || figures[dto.Id].DueNow > 0m).Select(dto => dto.Id).ToList();
-            plansHandler.Handle(new GetPlans(), token).AsTask().GetAwaiter().GetResult().Value.Select(dto => dto.Id).ShouldBe(counting);
+            Wait(plansHandler.Handle(new GetPlans(), token)).Value.Select(dto => dto.Id).ShouldBe(counting);
             foreach (var bucket in bucketList)
             {
-                plansHandler.Handle(new GetPlans(bucket.Id, IncludeEnded: true), token).AsTask().GetAwaiter().GetResult().Value.Select(dto => dto.Id)
+                Wait(plansHandler.Handle(new GetPlans(bucket.Id, IncludeEnded: true), token)).Value.Select(dto => dto.Id)
                     .ShouldBe(all.Where(dto => dto.BucketId == bucket.Id).Select(dto => dto.Id));
             }
 
@@ -1172,8 +1285,8 @@ public class BudgetModelTests
         private void CheckLoans(BudgetState state, List<JournalEntry> journal)
         {
             var handler = new GetLoansHandler(new BudgetStateLoader(budget, budget), clock);
-            var all = handler.Handle(new GetLoans(IncludeClosed: true), TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult().Value;
-            var open = handler.Handle(new GetLoans(), TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult().Value;
+            var all = Wait(handler.Handle(new GetLoans(IncludeClosed: true), TestContext.Current.CancellationToken)).Value;
+            var open = Wait(handler.Handle(new GetLoans(), TestContext.Current.CancellationToken)).Value;
 
             all.Select(loan => loan.Id).ShouldBe(state.Loans.Select(loan => loan.LoanId.Value));
             open.Select(loan => loan.Id).ShouldBe(state.Loans.Where(loan => loan.Status == LoanStatus.Open).Select(loan => loan.LoanId.Value));
@@ -1229,7 +1342,7 @@ public class BudgetModelTests
             string? cursor = null;
             do
             {
-                var page = handler.Handle(new GetJournal(Limit: 3, Cursor: cursor), TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult().Value;
+                var page = Wait(handler.Handle(new GetJournal(Limit: 3, Cursor: cursor), TestContext.Current.CancellationToken)).Value;
                 page.Entries.Count.ShouldBeLessThanOrEqualTo(3);
                 read.AddRange(page.Entries);
                 cursor = page.NextCursor;
@@ -1721,7 +1834,14 @@ public class BudgetModelTests
                 if (funded.Count > 0)
                 {
                     var picked = funded[operation.B % funded.Count];
-                    (fromBucket, fromUnallocated) = picked.SystemRole == BucketSystemRole.Unallocated && operation.B % 2 == 0 ? ((Guid?)null, (Currency?)currency) : (picked.Id, null);
+                    if (picked.SystemRole == BucketSystemRole.Unallocated && operation.B % 2 == 0)
+                    {
+                        fromUnallocated = currency;
+                    }
+                    else
+                    {
+                        fromBucket = picked.Id;
+                    }
                 }
             }
             else if (operation.Fee >= 2 && operation.B % 3 != 0)
@@ -1853,8 +1973,8 @@ public class BudgetModelTests
         private Result<Contracts.V1.Allocations.AllocationPreviewDto> Preview(PreviewAllocation query)
         {
             var handler = new PreviewAllocationHandler(new BudgetStateLoader(budget, budget), clock);
-            var answer = handler.Handle(query, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
-            var again = handler.Handle(query, TestContext.Current.CancellationToken).AsTask().GetAwaiter().GetResult();
+            var answer = Wait(handler.Handle(query, TestContext.Current.CancellationToken));
+            var again = Wait(handler.Handle(query, TestContext.Current.CancellationToken));
             if (answer.IsFailed)
             {
                 again.Errors.Select(error => error.Message).ShouldBe(answer.Errors.Select(error => error.Message));
@@ -2145,6 +2265,9 @@ public class BudgetModelTests
             bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
             return new Guid(bytes, bigEndian: true);
         }
+
+        // The handlers run against memory, so they have finished when they return.
+        private static T Wait<T>(ValueTask<T> answer) => answer.AsTask().GetAwaiter().GetResult();
 
         private Result Send(object command)
         {
