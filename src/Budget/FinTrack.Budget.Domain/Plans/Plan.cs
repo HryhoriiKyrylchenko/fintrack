@@ -34,7 +34,7 @@ public sealed record Plan(
 
     /// <summary>
     /// The effective deposits and transfers in linked to it, each with its date and the amount that reached the bucket, in replay order
-    /// (plan 2 C6): what <see cref="PlanSchedule.StandingAt"/> counts per month. They add up to <see cref="Contributed"/>.
+    /// (plan 2 C6): what <see cref="PlanSchedule.StandingAt"/> and <see cref="PlanSchedule.ActivityIn"/> count per month. They add up to <see cref="Contributed"/>.
     /// </summary>
     public IReadOnlyList<PlanContribution> Contributions { get; init; } = [];
 

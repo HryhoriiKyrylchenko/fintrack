@@ -38,9 +38,9 @@ public class GetMonthlyReportHandlerTests
     ];
 
     // Rows 1 to 7 and 10 of the scenario, through the real handlers (row 6 by PausePlan once per plan, row 7 by AllocatePayment with two repayment lines).
-    private sealed record Scenario(ReportBudget Budget, Guid Cushion, Guid Car, Guid Holiday, Guid CarPlan, Guid HolidayPlan);
+    internal sealed record Scenario(ReportBudget Budget, Guid Cushion, Guid Car, Guid Holiday, Guid CarPlan, Guid HolidayPlan);
 
-    private static Scenario BuildScenario()
+    internal static Scenario BuildScenario()
     {
         var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
         var cushion = budget.Bucket("Cushion", Currency.Pln);

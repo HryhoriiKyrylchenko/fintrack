@@ -103,10 +103,10 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 | `SetBucketHomeAccounts` (step 20) | `POST /v1/buckets/{id}/home-accounts` | `accountIds` (empty clears); `BucketDto.homeAccountIds` (C24) |
 | `GetReconciliation` | `GET /v1/reconciliation?asOf=` | per currency: buckets total, accounts, difference or reason, proposed adjustment (C4); from step 21 `unbudgeted` and `groups` (C24) |
 | `GetMonthlyReport` | `GET /v1/reports/monthly?month=` | C7 |
-| `GetNetWorthHistory` | `GET /v1/reports/net-worth?from=&to=` | month-end points per currency and converted (C5, C6) |
-| `GetBucketHistory` | `GET /v1/reports/buckets/{id}/history?from=&to=` | month-end balance and the month's movements |
-| `GetPlanVersusActual` | `GET /v1/reports/plan-versus-actual?from=&to=&bucketId=` | accrued and contributed per month, per bucket and per currency in total |
-| `GetAllocationShares` | `GET /v1/reports/allocation` | each bucket converted and its share today |
+| `GetNetWorthHistory` | `GET /v1/reports/net-worth?from=&to=` | month-end points per currency and converted (C5, C6); `from` and `to` optional, resolved in the answer, at most 120 months |
+| `GetBucketHistory` | `GET /v1/reports/buckets/{id}/history?from=&to=` | month-end balance and the month's movements; range as net worth |
+| `GetPlanVersusActual` | `GET /v1/reports/plan-versus-actual?from=&to=&bucketId=` | accrued and contributed per month, per bucket and per currency in total; range as net worth |
+| `GetAllocationShares` | `GET /v1/reports/allocation` | each active bucket converted at the current rate and its share today |
 | `PausePlans`, `ChangePlanPauses` | `POST /v1/plans/pauses`, `POST /v1/plans/pauses/changes` | C12 |
 | `SetBucketPriority`, `SetBucketGoal` | `POST /v1/buckets/{id}/priority`, `POST /v1/buckets/{id}/goal` | C14, C16 |
 | `PreviewAllocation` (changed) | as in 1b | line kind `LoansOfBucket`: a fifth target `loansOfBucketId`, answered with a `loans` list (C13, step 12); `mode` (`Manual` default, `Automatic`) and the `ask` item (C15) |
@@ -189,7 +189,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 21 | [Reconciliation by groups of linked accounts](stage-2/21-group-reconciliation.md) | C | `implementer` | 20 | done |
 | 22 | [Web: home accounts, purpose and group reconciliation](stage-2/22-group-reconciliation-web.md) | C | `frontend-implementer` | 19, 21 | done |
 | | **Stage 2b: charts, goals, automatic allocation** | | | | |
-| 23 | [Report queries over time](stage-2/23-report-queries.md) | M | `implementer` | 22 | todo |
+| 23 | [Report queries over time](stage-2/23-report-queries.md) | M | `implementer` | 22 | done |
 | 24 | [Web: charts and category colours](stage-2/24-charts-web.md) | C | `frontend-implementer` | 23 | todo |
 | 25 | [Goals with a date, back end](stage-2/25-goals.md) | M | `ledger` | 22 | todo |
 | 26 | [Web: goals](stage-2/26-goals-web.md) | M | `frontend-implementer` | 25 | todo |

@@ -50,7 +50,7 @@ public class StateKeepsChangingTests
         "GetBuckets", "GetOwnerSettings", "GetBudgetOverview", "GetJournal", "GetLoans", "GetPlans", "GetPlan",
         "CreateBucket", "RenameBucket", "SetBucketHomeAccounts", "ArchiveBucket", "UnarchiveBucket", "SaveOwnerSettings", "AddDeposit", "AddDepositWithRaise", "SetBucketLimit", "AddAdjustment", "AddBorrow", "AddRepayment", "SetRepaymentPlan", "ReverseEntry",
         "CreatePlan", "ChangePlanAmount", "SetPlanEnd", "PausePlan", "ChangePlanPause", "PausePlans", "ChangePlanPauses", "WaiveShortfall", "PreviewAllocation", "AllocatePayment",
-        "GetReconciliation", "GetMonthlyReport",
+        "GetReconciliation", "GetMonthlyReport", "GetNetWorthHistory", "GetBucketHistory", "GetPlanVersusActual", "GetAllocationShares",
     ];
 
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
@@ -129,6 +129,10 @@ public class StateKeepsChangingTests
                 new AllocatePayment(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), today, [new(Guid.CreateVersion7(), Money.From(10m, Currency.Pln), null, null, null, Currency.Pln)], null, null, null, []), Cancellation),
             "GetReconciliation" => await new GetReconciliationHandler(loader, clock, new AccountsSide()).Handle(new GetReconciliation(), Cancellation),
             "GetMonthlyReport" => await new GetMonthlyReportHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetMonthlyReport(), Cancellation),
+            "GetNetWorthHistory" => await new GetNetWorthHistoryHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetNetWorthHistory(), Cancellation),
+            "GetBucketHistory" => await new GetBucketHistoryHandler(loader, clock).Handle(new GetBucketHistory(Guid.CreateVersion7()), Cancellation),
+            "GetPlanVersusActual" => await new GetPlanVersusActualHandler(loader, clock).Handle(new GetPlanVersusActual(), Cancellation),
+            "GetAllocationShares" => await new GetAllocationSharesHandler(loader, new FakeFxRateProvider(), clock).Handle(new GetAllocationShares(), Cancellation),
             _ => await new ReverseEntryHandler(new JournalWriter(loader, ledger, owner, clock), new JournalEntryDependencies()).Handle(
                 new ReverseEntry(Guid.CreateVersion7(), Guid.CreateVersion7(), today, null, []), Cancellation),
         };

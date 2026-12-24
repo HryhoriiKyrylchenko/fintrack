@@ -24,7 +24,7 @@ public class MonthlyReportPropertyTests
     private static readonly DateOnly Today = new(2026, 12, 8);
     private static readonly YearMonth Current = new(2026, 12);
 
-    private enum Kind
+    internal enum Kind
     {
         OpeningBalance,
         Deposit,
@@ -38,7 +38,7 @@ public class MonthlyReportPropertyTests
         Reverse,
     }
 
-    private sealed record Operation(Kind Kind, int A, int B, long Units, long OtherUnits, int DaysBack, bool Fee, bool Unallocated, Guid IdSeed);
+    internal sealed record Operation(Kind Kind, int A, int B, long Units, long OtherUnits, int DaysBack, bool Fee, bool Unallocated, Guid IdSeed);
 
     // Money in, transfers and loans are drawn more often than the rest, so that most months have several kinds of line.
     private static readonly Gen<Kind> Kinds = Gen.Frequency(
@@ -53,7 +53,7 @@ public class MonthlyReportPropertyTests
             Gen.Select(Gen.Int[0, 120], Gen.Bool, Gen.Bool, Gen.Guid, (daysBack, fee, unallocated, id) => (daysBack, fee, unallocated, id)),
             (first, second) => new Operation(first.kind, first.a, first.b, first.units, first.other, second.daysBack, second.fee, second.unallocated, second.id));
 
-    private static readonly Gen<(Operation[] Operations, int MonthsBack)> Histories = Gen.Select(Operations.Array[1, 40], Gen.Int[0, 4], (operations, back) => (operations, back));
+    internal static readonly Gen<(Operation[] Operations, int MonthsBack)> Histories = Gen.Select(Operations.Array[1, 40], Gen.Int[0, 4], (operations, back) => (operations, back));
 
     [Fact]
     public void Income_EqualsTheIndependentSumOfEffectiveDeposits() =>
@@ -102,9 +102,12 @@ public class MonthlyReportPropertyTests
     }
 
     /// <summary>One owner's history, run through the real handlers against <c>InMemoryBudget</c>.</summary>
-    private sealed class Run
+    internal sealed class Run
     {
         private readonly ReportBudget budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+
+        /// <summary>The budget the history is played into.</summary>
+        public ReportBudget Budget => budget;
 
         public Run()
         {

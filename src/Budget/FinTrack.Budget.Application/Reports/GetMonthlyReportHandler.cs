@@ -43,11 +43,7 @@ public sealed class GetMonthlyReportValidator : AbstractValidator<GetMonthlyRepo
 /// today"), and the end point of a past month does not contain a definition dated after it.
 /// </para>
 /// <para>
-/// Conversion to the reporting currency asks <see cref="IFxRateProvider.GetRatesOnAsync"/> once, only for the days that need a rate and the
-/// currencies needed at any of them (never <c>GetRateAsync</c>: a past day must not fall back to the newest rate). A foreign currency whose net
-/// worth at a point is exactly zero needs no rate there; with none needing one the point is the reporting currency's own figure and no call is
-/// made. Each currency is converted once, with banker's rounding, and each point is all or nothing: one missing rate leaves that point without an
-/// amount, with the provider's reason.
+/// Conversion to the reporting currency is <see cref="NetWorthValuation"/>'s, shared with the net worth history.
 /// </para>
 /// </remarks>
 public sealed class GetMonthlyReportHandler(BudgetStateLoader loader, IFxRateProvider rates, IClock clock)
@@ -86,47 +82,29 @@ public sealed class GetMonthlyReportHandler(BudgetStateLoader loader, IFxRatePro
 
         var lines = LinesOf(snapshot, month.FirstDay, end.Day);
         var plans = PlansOf(snapshot, month == current ? end.State : snapshot.StateAsOf(today), month);
-        var worthStart = NetWorth(start.State);
-        var worthEnd = NetWorth(end.State);
+        var worthStart = NetWorthValuation.Of(start.State);
+        var worthEnd = NetWorthValuation.Of(end.State);
 
         var included = lines.Keys.Where(currency => lines[currency].HasFigures)
             .Concat(plans.Rows.Where(row => row.HasFigures).Select(row => row.Currency))
             .Concat(worthStart.Where(worth => worth.Value.Amount != 0m).Select(worth => worth.Key))
             .Concat(worthEnd.Where(worth => worth.Value.Amount != 0m).Select(worth => worth.Key))
             .Distinct()
-            .OrderBy(currency => currency == reporting ? 0 : 1)
-            .ThenBy(currency => currency.Code, StringComparer.Ordinal)
+            .ReportOrder(reporting)
             .ToList();
 
-        // A currency with exactly zero net worth at a point needs no rate there: only the other foreign currencies are converted.
-        var neededAtStart = included.Where(currency => currency != reporting && Worth(worthStart, currency).Amount != 0m).ToList();
-        var neededAtEnd = included.Where(currency => currency != reporting && Worth(worthEnd, currency).Amount != 0m).ToList();
-        var days = new List<DateOnly>();
-        if (neededAtStart.Count > 0)
-        {
-            days.Add(start.Day);
-        }
-
-        if (neededAtEnd.Count > 0)
-        {
-            days.Add(end.Day);
-        }
-
-        IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>? rateSets = null;
-        if (days.Count > 0)
-        {
-            rateSets = await rates.GetRatesOnAsync(days, [reporting, .. neededAtStart.Union(neededAtEnd)], cancellationToken).ConfigureAwait(false);
-        }
-
-        var convertedStart = ToReporting(start.Day, worthStart, neededAtStart, reporting, rateSets);
-        var convertedEnd = ToReporting(end.Day, worthEnd, neededAtEnd, reporting, rateSets);
+        var converted = await NetWorthValuation
+            .ConvertAsync([(start.Day, worthStart), (end.Day, worthEnd)], reporting, rates, cancellationToken)
+            .ConfigureAwait(false);
+        var convertedStart = converted[0];
+        var convertedEnd = converted[1];
 
         IReadOnlyList<MonthlyCurrencySectionDto> sections =
         [
             .. included.Select(currency => Section(
                 currency,
-                Worth(worthStart, currency),
-                Worth(worthEnd, currency),
+                NetWorthValuation.Worth(worthStart, currency),
+                NetWorthValuation.Worth(worthEnd, currency),
                 lines.TryGetValue(currency, out var found) ? found : new Lines(currency),
                 plans.Waived.TryGetValue(currency, out var waived) ? waived : Money.Zero(currency),
                 convertedStart.Conversions.GetValueOrDefault(currency),
@@ -169,27 +147,10 @@ public sealed class GetMonthlyReportHandler(BudgetStateLoader loader, IFxRatePro
             endConversion,
             plans);
 
-    // The sum of Available over every bucket of each currency: savings, Unallocated, investment (net invested) and archived buckets.
-    private static Dictionary<Currency, Money> NetWorth(BudgetState state)
-    {
-        var worth = new Dictionary<Currency, Money>();
-        foreach (var balance in state.Balances)
-        {
-            var available = balance.Available;
-            worth[available.Currency] = worth.TryGetValue(available.Currency, out var sum) ? sum + available : available;
-        }
-
-        return worth;
-    }
-
-    private static Money Worth(Dictionary<Currency, Money> worth, Currency currency) =>
-        worth.TryGetValue(currency, out var found) ? found : Money.Zero(currency);
-
     // The month's lines, from the effective entries (not reversed, never a reversal: over the whole journal) dated from the first day
     // through the end day. A plan's waivers, definitions and recorded balances move no money and give no line.
     private static Dictionary<Currency, Lines> LinesOf(BudgetSnapshot snapshot, DateOnly from, DateOnly through)
     {
-        var reversed = BudgetState.ReversedEntryIds(snapshot.Journal);
         var lines = new Dictionary<Currency, Lines>();
 
         Lines Of(Currency currency)
@@ -202,9 +163,9 @@ public sealed class GetMonthlyReportHandler(BudgetStateLoader loader, IFxRatePro
             return found;
         }
 
-        foreach (var entry in snapshot.Journal)
+        foreach (var entry in snapshot.Effective())
         {
-            if (entry is Reversal || reversed.Contains(entry.Id) || entry.OccurredOn < from || entry.OccurredOn > through)
+            if (entry.OccurredOn < from || entry.OccurredOn > through)
             {
                 continue;
             }
@@ -267,8 +228,7 @@ public sealed class GetMonthlyReportHandler(BudgetStateLoader loader, IFxRatePro
             var currency = plan.Currency;
             waived[currency] = waived.TryGetValue(currency, out var sum) ? sum + standing.Waived : standing.Waived;
 
-            var effectiveEnd = PlanSchedule.EffectiveEnd(plan);
-            var covers = month >= plan.ValidFrom && (effectiveEnd is not { } last || month <= last);
+            var covers = PlanMonths.Covers(plan, month);
             var hasFigures = standing.Accrued.Amount != 0m || standing.Contributed.Amount != 0m || standing.Waived.Amount != 0m || standing.ShortfallCarriedOut.Amount != 0m;
             if (!covers && !hasFigures)
             {
@@ -290,50 +250,9 @@ public sealed class GetMonthlyReportHandler(BudgetStateLoader loader, IFxRatePro
         return new PlanRows(rows, waived);
     }
 
-    // The net worth of a point converted to the reporting currency: nothing to convert (no foreign currency with a non-zero worth at the point)
-    // gives the reporting currency's own figure; otherwise the day's rates, all or nothing.
-    private static ConvertedPoint ToReporting(
-        DateOnly day,
-        Dictionary<Currency, Money> worth,
-        List<Currency> foreign,
-        Currency reporting,
-        IReadOnlyDictionary<DateOnly, Result<FxRatesOn>>? rateSets)
-    {
-        var own = Worth(worth, reporting);
-        if (foreign.Count == 0 || rateSets is null)
-        {
-            return new ConvertedPoint(new ConvertedTotalDto(own, RateDate: null, UnavailableReason: null), new Dictionary<Currency, ConversionDto>());
-        }
-
-        var answer = rateSets[day];
-        if (answer.IsFailed)
-        {
-            return new ConvertedPoint(new ConvertedTotalDto(Amount: null, RateDate: null, ReasonOf(answer)), new Dictionary<Currency, ConversionDto>());
-        }
-
-        var conversions = new Dictionary<Currency, ConversionDto>();
-        var total = own;
-        foreach (var currency in foreign)
-        {
-            var rate = answer.Value.Rate(currency, reporting);
-            var converted = rate.Convert(Worth(worth, currency));
-            conversions[currency] = new ConversionDto(converted, rate.Rate, rate.Date);
-            total += converted;
-        }
-
-        return new ConvertedPoint(new ConvertedTotalDto(total, answer.Value.RateDate, UnavailableReason: null), conversions);
-    }
-
-    // The provider's own code (fx.rate_unavailable); a failure without one is a bug in the provider.
-    private static string ReasonOf(IResultBase failed) =>
-        failed.Errors.OfType<AppError>().FirstOrDefault()?.Code
-        ?? throw new InvalidOperationException("The exchange rate provider failed without an error code.");
-
     private sealed record PlanRow(Currency Currency, bool HasFigures, MonthlyPlanDto Dto);
 
     private sealed record PlanRows(IReadOnlyList<PlanRow> Rows, IReadOnlyDictionary<Currency, Money> Waived);
-
-    private sealed record ConvertedPoint(ConvertedTotalDto Total, IReadOnlyDictionary<Currency, ConversionDto> Conversions);
 
     // One currency's lines of the month, all zero to begin with.
     private sealed class Lines(Currency currency)

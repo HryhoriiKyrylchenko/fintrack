@@ -225,16 +225,7 @@ public static class PlanSchedule
             }
         }
 
-        var all = zero;
-        foreach (var contribution in plan.Contributions)
-        {
-            all += contribution.Amount;
-        }
-
-        if (all != plan.Contributed)
-        {
-            throw new InvalidOperationException($"The contributions of plan {plan.PlanId} add up to {all}, not to its contributed amount {plan.Contributed}.");
-        }
+        CheckContributions(plan);
 
         var end = EffectiveEnd(plan);
         var waivedThrough = zero;
@@ -265,6 +256,31 @@ public static class PlanSchedule
         }
 
         return new PlanMonth(month, AccrualUntil(plan, month, end), contributedIn, waivedIn, Max(accruedThrough - contributedThrough - waivedThrough, zero));
+    }
+
+    /// <summary>
+    /// What <paramref name="plan"/> accrued and what was contributed to it in each of <paramref name="months"/>, in the order given: the
+    /// same two figures as <see cref="StandingAt"/> gives month by month, for a report over many months (plan 2 step 23). It reads the
+    /// contributions and finds the plan's end once, and leaves out the waivers and the carried shortfall, which need every month since
+    /// the plan's start.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The plan's contributions do not add up to its <see cref="Plan.Contributed"/> (a bug).</exception>
+    public static IReadOnlyList<PlanMonthActivity> ActivityIn(Plan plan, IReadOnlyList<YearMonth> months)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(months);
+        CheckContributions(plan);
+
+        var zero = Money.Zero(plan.Currency);
+        var contributed = new Dictionary<YearMonth, Money>();
+        foreach (var contribution in plan.Contributions)
+        {
+            var month = YearMonth.FromDate(contribution.OccurredOn);
+            contributed[month] = contributed.GetValueOrDefault(month, zero) + contribution.Amount;
+        }
+
+        var end = EffectiveEnd(plan);
+        return [.. months.Select(month => new PlanMonthActivity(month, AccrualUntil(plan, month, end), contributed.GetValueOrDefault(month, zero)))];
     }
 
     /// <summary>
@@ -307,6 +323,20 @@ public static class PlanSchedule
         }
 
         return first;
+    }
+
+    private static void CheckContributions(Plan plan)
+    {
+        var all = Money.Zero(plan.Currency);
+        foreach (var contribution in plan.Contributions)
+        {
+            all += contribution.Amount;
+        }
+
+        if (all != plan.Contributed)
+        {
+            throw new InvalidOperationException($"The contributions of plan {plan.PlanId} add up to {all}, not to its contributed amount {plan.Contributed}.");
+        }
     }
 
     private static Money AccrualUntil(Plan plan, YearMonth month, YearMonth? end) => Capped(plan, month, UncappedUntil(plan, month, end));
@@ -440,6 +470,12 @@ public sealed record PlanStanding(
 /// <param name="Waived">The effective part of the waivers dated in the month (B11).</param>
 /// <param name="ShortfallCarriedOut">What accrued through the month exceeds the contributions dated through its end and the effective waivers through it; never below zero.</param>
 public sealed record PlanMonth(YearMonth Month, Money Accrued, Money Contributed, Money Waived, Money ShortfallCarriedOut);
+
+/// <summary>What a plan accrued and received in one month (<see cref="PlanSchedule.ActivityIn"/>). Every amount is in the plan's currency.</summary>
+/// <param name="Month">The month.</param>
+/// <param name="Accrued">As <see cref="PlanMonth.Accrued"/>.</param>
+/// <param name="Contributed">As <see cref="PlanMonth.Contributed"/>.</param>
+public sealed record PlanMonthActivity(YearMonth Month, Money Accrued, Money Contributed);
 
 /// <summary>One month of a plan.</summary>
 /// <param name="Month">The month.</param>

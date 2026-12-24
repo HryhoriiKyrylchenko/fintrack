@@ -136,3 +136,22 @@ Two slices (the pure split, then the handler, DTOs and docs), each a fresh `impl
 | **total** | | 128 | | | 14.9M | 196.2k |
 
 Lesson: the cheapest recorded step from 17 on (14.9M against step 20's 23.3M), although a C step: a read-only query with a pure first slice took few turns. The main session was 57 % of it (8.5M; step 20: 30 %), and it already held 127.6k before the first delegation (step 20: 86.7k), so the reading before the brief is the cost to cut.
+
+### Step 22 (Web, C, with a small contract slice), session `960198f9`
+
+Three slices (the `Rest` contract, then home accounts and purpose, then reconciling by groups), each a fresh call on Sonnet. The session also made the bottom navigation fix (PR #113).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 73 | 122.5k | 172.4k | 8.7M | 47.9k |
+| implementer (slice 1: Rest contract) | Sonnet | 12 | - | 104.7k | 0.8M | 17.4k |
+| frontend-implementer (slice A: home accounts, purpose) | Sonnet | 10 | - | 135.7k | 0.8M | 27.7k |
+| frontend-implementer (slice B: reconcile by groups) | Sonnet | 11 | - | 173.8k | 1.2M | 42.4k |
+| test-writer (verification run) | Sonnet | 51 | - | 254.0k | 8.5M | 71.0k |
+| test-writer (hand mutations and recheck) | Sonnet | 36 | - | 129.7k | 3.5M | 31.1k |
+| code-reviewer (review) | Opus | 9 | - | 215.2k | 0.8M | 22.7k |
+| frontend-implementer (review fixes) | Sonnet | 10 | - | 158.1k | 1.1M | 24.6k |
+| code-reviewer (bottom navigation fix) | Opus | 3 | - | 39.3k | 0.1M | 3.2k |
+| **total** | | 215 | | | 25.4M | 287.8k |
+
+Lesson: a C Web step cost more than the M Web step 19 (25.4M against 18.0M), but not through the code: the three slices took 2.8M together, while the two `test-writer` runs took 12.0M (47 %), as much as step 19's main session and review together. The main session was 34 % (8.7M; step 19: 56 %). The browser run with many edge cases is now the cost to cut.

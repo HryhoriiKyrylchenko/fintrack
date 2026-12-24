@@ -18,7 +18,7 @@ namespace FinTrack.Budget.Application.Tests.Reports;
 
 /// <summary>
 /// One owner's Budget in memory for the report tests (plan 2 step 8): the real command handlers write through the real writers into
-/// <see cref="InMemoryBudget"/>, so every entry is one the write path accepts, and <see cref="GetMonthlyReportHandler"/> reads it back.
+/// <see cref="InMemoryBudget"/>, so every entry is one the write path accepts, and the report handlers read it back.
 /// The clock starts on the day of the test and moves one second before every command, so entries of one day replay in the order written.
 /// </summary>
 internal sealed class ReportBudget
@@ -40,7 +40,8 @@ internal sealed class ReportBudget
 
     public Guid Bucket(string name, Currency currency, BucketKind kind = BucketKind.Savings, InvestmentProfile? profile = null)
     {
-        var id = Guid.CreateVersion7();
+        // From the test clock, which every command moves on: bucket IDs, and so the order of the buckets, follow creation.
+        var id = Guid.CreateVersion7(Clock.UtcNow);
         Ok(new CreateBucket(id, name, currency, kind, kind == BucketKind.Investment ? profile ?? InvestmentProfile.Crypto : null));
         return id;
     }
@@ -199,6 +200,36 @@ internal sealed class ReportBudget
         return new GetMonthlyReportHandler(new BudgetStateLoader(Budget, Budget), rates ?? new FakeFxRateProvider(), Clock)
             .Handle(new GetMonthlyReport(month), TestContext.Current.CancellationToken).AsTask();
     }
+
+    public Task<Result<NetWorthHistoryDto>> NetWorthAsync(YearMonth? from = null, YearMonth? to = null, FakeFxRateProvider? rates = null)
+    {
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        return new GetNetWorthHistoryHandler(Loader(), rates ?? new FakeFxRateProvider(), Clock)
+            .Handle(new GetNetWorthHistory(from, to), TestContext.Current.CancellationToken).AsTask();
+    }
+
+    public Task<Result<BucketHistoryDto>> BucketHistoryAsync(Guid bucket, YearMonth? from = null, YearMonth? to = null)
+    {
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        return new GetBucketHistoryHandler(Loader(), Clock)
+            .Handle(new GetBucketHistory(bucket, from, to), TestContext.Current.CancellationToken).AsTask();
+    }
+
+    public Task<Result<PlanVersusActualDto>> PlanVersusActualAsync(YearMonth? from = null, YearMonth? to = null, Guid? bucket = null)
+    {
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        return new GetPlanVersusActualHandler(Loader(), Clock)
+            .Handle(new GetPlanVersusActual(from, to, bucket), TestContext.Current.CancellationToken).AsTask();
+    }
+
+    public Task<Result<AllocationSharesDto>> AllocationAsync(FakeFxRateProvider? rates = null)
+    {
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        return new GetAllocationSharesHandler(Loader(), rates ?? new FakeFxRateProvider(), Clock)
+            .Handle(new GetAllocationShares(), TestContext.Current.CancellationToken).AsTask();
+    }
+
+    private BudgetStateLoader Loader() => new(Budget, Budget);
 
     private Money Amount(Guid bucket, decimal amount) =>
         Money.From(amount, Budget.Buckets.Single(candidate => candidate.Id == bucket).Currency);
