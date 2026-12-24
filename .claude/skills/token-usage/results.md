@@ -206,3 +206,21 @@ Two slices (Domain and Application, then storage, function and docs), each a fre
 | **total** | | 154 | | | 18.7M | 225.7k |
 
 Lesson: cheaper than the other M back-end step, 20 (18.7M against 23.3M), although it includes the waiver fix (3.7M for its two agents). The two slices took 4.8M (step 20: 11.4M) in far fewer turns. The main session was 45 % (8.5M; step 20: 30 %) and held 127.6k before the first delegation, so the reading before the brief is again the cost to cut.
+
+### Step 26 (Web, M), session `6648c298`
+
+One `frontend-implementer` call on Sonnet. The session also made the dialog closing fix (PR #121) and the goal hint fix (PR #122).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 71 | 119.4k | 224.6k | 11.0M | 62.3k |
+| frontend-implementer (goals) | Sonnet | 14 | - | 155.8k | 1.4M | 57.0k |
+| code-reviewer (review) | Opus | 6 | - | 114.3k | 0.4M | 12.6k |
+| code-reviewer (second review) | Opus | 4 | - | 81.9k | 0.1M | 9.6k |
+| test-writer (verification run) | Sonnet | 48 | - | 182.7k | 5.2M | 44.0k |
+| frontend-implementer (review fixes) | Sonnet | 11 | - | 93.4k | 0.7M | 22.1k |
+| code-reviewer (goal hint fix) | Opus | 6 | - | 44.8k | 0.2M | 4.0k |
+| code-reviewer (dialog closing fix) | Opus | 5 | - | 91.5k | 0.2M | 8.6k |
+| **total** | | 165 | | | 19.2M | 220.2k |
+
+Lesson: about the same as the other M Web step, 19 (19.2M against 18.0M), although it includes two follow-up fixes. The main session was 57 % (11.0M; step 19: 56 %) and held 119.4k before the first delegation; the verification run was 27 % (5.2M).

@@ -11,12 +11,13 @@ namespace FinTrack.Budget.Domain.Buckets;
 
 /// <summary>
 /// A bucket (ARCHITECTURE 4.1): a named pot of money in one currency. Its limit is not a field (it is replayed from the journal, 4.6);
-/// home accounts and the target month are optional fields, and the priority (phase 2) is added as one when it is used.
+/// home accounts, the target month and the priority are optional fields.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Created with <see cref="Create"/> or <see cref="Unallocated"/>, changed with <see cref="Rename"/>,
-/// <see cref="Archive"/>, <see cref="Unarchive"/>, <see cref="WithHomeAccounts"/> and <see cref="WithTargetMonth"/>; each returns a new object. The constructor is private: the database mapping restores stored
+/// <see cref="Archive"/>, <see cref="Unarchive"/>, <see cref="WithHomeAccounts"/>, <see cref="WithTargetMonth"/> and <see cref="WithPriority"/>; each
+/// returns a new object. The constructor is private: the database mapping restores stored
 /// buckets through it.
 /// </para>
 /// <para>
@@ -35,6 +36,12 @@ public sealed class Bucket : IMutableDocument
     /// <summary>The longest name.</summary>
     public const int MaxNameLength = 60;
 
+    /// <summary>The best priority.</summary>
+    public const int MinPriority = 1;
+
+    /// <summary>The last priority.</summary>
+    public const int MaxPriority = 99;
+
     // The mapping restores stored documents through this constructor; its parameter names match the properties.
     private Bucket(
         Guid id,
@@ -50,7 +57,8 @@ public sealed class Bucket : IMutableDocument
         BucketStatus status,
         BucketSystemRole systemRole,
         IReadOnlyList<Guid>? homeAccountIds,
-        YearMonth? targetMonth)
+        YearMonth? targetMonth,
+        int? priority)
     {
         Id = id;
         OwnerId = ownerId;
@@ -66,6 +74,7 @@ public sealed class Bucket : IMutableDocument
         SystemRole = systemRole;
         HomeAccountIds = homeAccountIds ?? [];
         TargetMonth = targetMonth;
+        Priority = priority;
     }
 
     /// <inheritdoc />
@@ -121,6 +130,38 @@ public sealed class Bucket : IMutableDocument
     public YearMonth? TargetMonth { get; }
 
     /// <summary>
+    /// The bucket's priority for automatic allocation, <see cref="MinPriority"/> (first) to <see cref="MaxPriority"/> (plan 2 C14), or
+    /// <c>null</c> without one. A document field that shapes only a proposal: no replayed figure reads it. Several buckets may share one.
+    /// </summary>
+    public int? Priority { get; }
+
+    /// <summary>
+    /// Whether the priority may be set or cleared (plan 2 C14): fails with <see cref="BudgetErrorCodes.BucketArchived"/> for an archived
+    /// bucket. Every other bucket may have one, <c>Unallocated</c> and investment buckets included.
+    /// </summary>
+    public Result EnsureCanSetPriority() =>
+        Status == BucketStatus.Archived
+            ? Result.Fail(AppError.BusinessRule(BudgetErrorCodes.BucketArchived))
+            : Result.Ok();
+
+    /// <summary>
+    /// The same bucket with this priority (<c>null</c> clears it); this very object when it is unchanged, so the caller writes nothing.
+    /// Identity and version are kept. The caller has checked <see cref="EnsureCanSetPriority"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The priority is out of bounds (a bug: input is validated first).</exception>
+    public Bucket WithPriority(int? priority)
+    {
+        if (priority is < MinPriority or > MaxPriority)
+        {
+            throw new ArgumentOutOfRangeException(nameof(priority), priority, $"A priority is {MinPriority} to {MaxPriority}.");
+        }
+
+        return priority == Priority
+            ? this
+            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, TargetMonth, priority);
+    }
+
+    /// <summary>
     /// Whether the goal may be set to <paramref name="targetMonth"/> or cleared (<c>null</c>) (plan 2 C16): fails, in this order, with
     /// <see cref="BudgetErrorCodes.BucketArchived"/> and then, only when setting, with <see cref="BudgetErrorCodes.GoalMonthPast"/> (before
     /// <paramref name="currentMonth"/>) and <see cref="BudgetErrorCodes.GoalLimitRequired"/> (no limit in force today).
@@ -152,7 +193,7 @@ public sealed class Bucket : IMutableDocument
     public Bucket WithTargetMonth(YearMonth? targetMonth) =>
         targetMonth == TargetMonth
             ? this
-            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, targetMonth);
+            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, targetMonth, Priority);
 
     /// <summary>
     /// Whether this bucket may name home accounts (plan 2 C24): fails, in this order, with <see cref="BudgetErrorCodes.BucketArchived"/> and
@@ -181,7 +222,7 @@ public sealed class Bucket : IMutableDocument
         var set = accountIds.Distinct().Order().ToArray();
         return set.SequenceEqual(HomeAccountIds)
             ? this
-            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, set, TargetMonth);
+            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, set, TargetMonth, Priority);
     }
 
     /// <summary>
@@ -209,14 +250,14 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(name, ownersBuckets, except: null)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, profile, BucketStatus.Active, BucketSystemRole.None, [], targetMonth: null));
+            : Result.Ok(new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, profile, BucketStatus.Active, BucketSystemRole.None, [], targetMonth: null, priority: null));
     }
 
     /// <summary>The system bucket <c>Unallocated</c> for <paramref name="currency"/> (version 0): savings, no name.</summary>
     public static Bucket Unallocated(BucketId id, OwnerId ownerId, Currency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        return new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name: null, currency, BucketKind.Savings, profile: null, BucketStatus.Active, BucketSystemRole.Unallocated, [], targetMonth: null);
+        return new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name: null, currency, BucketKind.Savings, profile: null, BucketStatus.Active, BucketSystemRole.Unallocated, [], targetMonth: null, priority: null);
     }
 
     /// <summary>Whether <paramref name="name"/> may be a bucket's name (length, no surrounding white space, no control characters).</summary>
@@ -254,7 +295,7 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(name, ownersBuckets, except: Id)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, TargetMonth));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, TargetMonth, Priority));
     }
 
     /// <summary>
@@ -294,7 +335,7 @@ public sealed class Bucket : IMutableDocument
 
         return balance.NetContributed.Amount != 0m
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNotEmpty))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Archived, SystemRole, HomeAccountIds, TargetMonth));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Archived, SystemRole, HomeAccountIds, TargetMonth, Priority));
     }
 
     /// <summary>
@@ -319,7 +360,7 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(Name!, ownersBuckets, except: Id)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Active, SystemRole, HomeAccountIds, TargetMonth));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Active, SystemRole, HomeAccountIds, TargetMonth, Priority));
     }
 
     /// <summary>

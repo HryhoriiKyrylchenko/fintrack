@@ -87,7 +87,7 @@ internal sealed class StageTwoADatabase : IAsyncDisposable
     {
         var owner = NewOwner();
         var bucket = Bucket.Create(BucketId.From(Guid.CreateVersion7()), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value;
-        var settings = OwnerSettings.Create(Guid.CreateVersion7(), owner, Currency.Pln, "Europe/Warsaw", "pl-PL").Value;
+        var settings = OwnerSettings.Create(Guid.CreateVersion7(), owner, Currency.Pln, "Europe/Warsaw", "pl-PL", RemainderPolicy.Ask).Value;
         var deposit = Deposit.Create(NewEntryId(), owner, bucket.BucketId, Money.From(500m, Currency.Pln), Today.AddDays(-20), Today, EntryInfo.None, Clock.UtcNow).Value;
         await CommitBudgetAsync(owner, [deposit], [settings, bucket], cancellationToken);
 

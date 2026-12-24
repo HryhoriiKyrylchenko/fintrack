@@ -21,7 +21,10 @@ public sealed class GetOwnerSettingsHandler(BudgetStateLoader loader) : IQueryHa
         var state = loaded.Value;
 
         return state.Settings is { } settings
-            ? Result.Ok(new OwnerSettingsDto(settings.ReportingCurrency, settings.TimeZone, settings.Locale))
+            ? Result.Ok(new OwnerSettingsDto(settings.ReportingCurrency, settings.TimeZone, settings.Locale)
+            {
+                RemainderPolicy = SettingsContractMapping.ToContract(settings.RemainderPolicy),
+            })
             : Result.Fail<OwnerSettingsDto>(AppError.NotFound(BudgetErrorCodes.SettingsNotFound));
     }
 }

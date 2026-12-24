@@ -55,6 +55,7 @@ public static class BudgetServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<CreateBucket>, CreateBucketValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<RenameBucket>, RenameBucketValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SetBucketHomeAccounts>, SetBucketHomeAccountsValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SetBucketPriority>, SetBucketPriorityValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<SetBucketLimit>, SetBucketLimitValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<AddOpeningBalance>, AddOpeningBalanceValidator>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<AddDeposit>, AddDepositValidator>());

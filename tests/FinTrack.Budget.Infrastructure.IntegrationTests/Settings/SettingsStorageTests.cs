@@ -9,6 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
+using Model = FinTrack.Budget.Domain.Settings;
+using RemainderPolicy = FinTrack.Budget.Contracts.V1.Settings.RemainderPolicy;
 
 namespace FinTrack.Budget.Infrastructure.IntegrationTests.Settings;
 
@@ -60,6 +62,55 @@ public sealed class SettingsStorageTests(BudgetFixture fixture)
         read.ReportingCurrency.ShouldBe(Currency.Usd);
         read.TimeZone.ShouldBe("America/New_York");
         read.Locale.ShouldBe("en-US");
+    }
+
+    [Theory]
+    [InlineData(RemainderPolicy.ExtraDeposit, "ExtraDeposit")]
+    [InlineData(RemainderPolicy.RepayLoan, "RepayLoan")]
+    [InlineData(RemainderPolicy.Prepay, "Prepay")]
+    public async Task ARemainderPolicyOtherThanAsk_IsWrittenByName_AndAskRemovesTheElement(RemainderPolicy policy, string stored)
+    {
+        var owner = BudgetFixture.NewOwner();
+        await SaveAsync(owner, new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL", policy));
+
+        var raw = await RawSettingsAsync(owner);
+        raw.Names.ShouldBe(["_id", "ownerId", "schemaVersion", "version", "createdAt", "updatedAt", "reportingCurrency", "timeZone", "locale", "remainderPolicy"]);
+        raw["remainderPolicy"].ShouldBe(new BsonString(stored));
+        (await ReadAsync(owner))!.RemainderPolicy.ToString().ShouldBe(stored);
+
+        await SaveAsync(owner, new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL", RemainderPolicy.Ask));
+
+        var asked = await RawSettingsAsync(owner);
+        asked.Contains("remainderPolicy").ShouldBeFalse();
+        asked["version"].ShouldBe(new BsonInt64(2));
+    }
+
+    [Fact]
+    public async Task StoredSettingsWithoutAPolicy_ReadAsAsk_AndSavingThemAgainWritesNothing()
+    {
+        // A document as steps 1a to 25 wrote it.
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        await fixture.Raw(BudgetCollections.Settings).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        (await ReadAsync(owner))!.RemainderPolicy.ShouldBe(Model.RemainderPolicy.Ask);
+        await SaveAsync(owner, new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL"));
+
+        (await RawSettingsAsync(owner)).ShouldBe(document);
+    }
+
+    [Theory]
+    [InlineData("Keep")]
+    [InlineData("prepay")]
+    [InlineData(3)]
+    public async Task ARemainderPolicy_OfAnotherShape_FailsToRead(object value)
+    {
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["remainderPolicy"] = BsonValue.Create(value);
+        await fixture.Raw(BudgetCollections.Settings).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        await Should.ThrowAsync<FormatException>(() => ReadAsync(owner));
     }
 
     [Fact]

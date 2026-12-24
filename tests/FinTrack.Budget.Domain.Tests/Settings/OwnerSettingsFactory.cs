@@ -19,10 +19,11 @@ internal static class OwnerSettingsFactory
         DateTimeOffset updatedAt,
         Currency reportingCurrency,
         string timeZone,
-        string locale)
+        string locale,
+        RemainderPolicy remainderPolicy = RemainderPolicy.Ask)
     {
         var constructor = typeof(OwnerSettings).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (OwnerSettings)constructor.Invoke(
-            [id, ownerId, OwnerSettings.CurrentSchemaVersion, version, createdAt, updatedAt, reportingCurrency, timeZone, locale]);
+            [id, ownerId, OwnerSettings.CurrentSchemaVersion, version, createdAt, updatedAt, reportingCurrency, timeZone, locale, remainderPolicy]);
     }
 }

@@ -105,11 +105,12 @@ internal static class StoredBuckets
         BucketSystemRole role,
         long version = 1,
         IReadOnlyList<Guid>? homeAccountIds = null,
-        Shared.Kernel.Time.YearMonth? targetMonth = null)
+        Shared.Kernel.Time.YearMonth? targetMonth = null,
+        int? priority = null)
     {
         var constructor = typeof(Bucket).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (Bucket)constructor.Invoke(
-            [id, FakeOwnerContext.Owner, Bucket.CurrentSchemaVersion, version, createdAt, createdAt, name, currency, kind, profile, status, role, homeAccountIds, targetMonth]);
+            [id, FakeOwnerContext.Owner, Bucket.CurrentSchemaVersion, version, createdAt, createdAt, name, currency, kind, profile, status, role, homeAccountIds, targetMonth, priority]);
     }
 }
 
@@ -118,11 +119,11 @@ internal static class StoredSettings
 {
     public static readonly Guid Id = Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b");
 
-    public static OwnerSettings Of(Currency currency, string timeZone, string locale, long version = 2)
+    public static OwnerSettings Of(Currency currency, string timeZone, string locale, long version = 2, RemainderPolicy remainderPolicy = RemainderPolicy.Ask)
     {
         var constructor = typeof(OwnerSettings).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();
         return (OwnerSettings)constructor.Invoke(
-            [Id, FakeOwnerContext.Owner, OwnerSettings.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, currency, timeZone, locale]);
+            [Id, FakeOwnerContext.Owner, OwnerSettings.CurrentSchemaVersion, version, FakeClock.DefaultStart, FakeClock.DefaultStart, currency, timeZone, locale, remainderPolicy]);
     }
 }
 

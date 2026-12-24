@@ -9,7 +9,8 @@ namespace FinTrack.Budget.Domain.Settings;
 
 /// <summary>
 /// The owner's settings (ARCHITECTURE 3, plan 1a D7): the currency totals are reported in, the time
-/// zone that decides what "today" is, and the locale that formats numbers, dates and money. One
+/// zone that decides what "today" is, the locale that formats numbers, dates and money, and what an
+/// automatic allocation preselects for the rest of a payment (<see cref="Settings.RemainderPolicy"/>). One
 /// document per owner, stored in <c>budget_settings</c> and written through the ledger.
 /// </summary>
 /// <remarks>
@@ -41,7 +42,8 @@ public sealed class OwnerSettings : IMutableDocument
         DateTimeOffset updatedAt,
         Currency reportingCurrency,
         string timeZone,
-        string locale)
+        string locale,
+        RemainderPolicy remainderPolicy)
     {
         Id = id;
         OwnerId = ownerId;
@@ -52,6 +54,7 @@ public sealed class OwnerSettings : IMutableDocument
         ReportingCurrency = reportingCurrency;
         TimeZone = timeZone;
         Locale = locale;
+        RemainderPolicy = remainderPolicy;
     }
 
     /// <inheritdoc />
@@ -82,12 +85,18 @@ public sealed class OwnerSettings : IMutableDocument
     public string Locale { get; }
 
     /// <summary>
+    /// What a preview preselects for the rest of a payment (plan 2 C14); <see cref="RemainderPolicy.Ask"/> unless the owner chose another.
+    /// </summary>
+    public RemainderPolicy RemainderPolicy { get; }
+
+    /// <summary>
     /// New settings for <paramref name="ownerId"/> (version 0, not stored yet). Fails with
     /// <see cref="BudgetErrorCodes.SettingsTimeZoneUnknown"/> and/or
     /// <see cref="BudgetErrorCodes.SettingsLocaleUnknown"/>.
     /// </summary>
-    /// <exception cref="ArgumentException"><paramref name="id"/> is empty (a bug).</exception>
-    public static Result<OwnerSettings> Create(Guid id, OwnerId ownerId, Currency reportingCurrency, string timeZone, string locale)
+    /// <exception cref="ArgumentException"><paramref name="id"/> is empty, or the policy is not a defined one (bugs).</exception>
+    public static Result<OwnerSettings> Create(
+        Guid id, OwnerId ownerId, Currency reportingCurrency, string timeZone, string locale, RemainderPolicy remainderPolicy)
     {
         if (id == Guid.Empty)
         {
@@ -95,25 +104,27 @@ public sealed class OwnerSettings : IMutableDocument
         }
 
         ArgumentNullException.ThrowIfNull(reportingCurrency);
+        EnsureDefined(remainderPolicy);
 
         var check = Check(timeZone, locale);
         return check.IsFailed
             ? check.ToResult<OwnerSettings>()
-            : Result.Ok(new OwnerSettings(id, ownerId, CurrentSchemaVersion, version: 0, default, default, reportingCurrency, timeZone, locale));
+            : Result.Ok(new OwnerSettings(id, ownerId, CurrentSchemaVersion, version: 0, default, default, reportingCurrency, timeZone, locale, remainderPolicy));
     }
 
     /// <summary>
     /// The same document with new values; identity, version and creation time are kept, so the
     /// ledger replaces the stored version. Fails like <see cref="Create"/>.
     /// </summary>
-    public Result<OwnerSettings> Change(Currency reportingCurrency, string timeZone, string locale)
+    public Result<OwnerSettings> Change(Currency reportingCurrency, string timeZone, string locale, RemainderPolicy remainderPolicy)
     {
         ArgumentNullException.ThrowIfNull(reportingCurrency);
+        EnsureDefined(remainderPolicy);
 
         var check = Check(timeZone, locale);
         return check.IsFailed
             ? check.ToResult<OwnerSettings>()
-            : Result.Ok(new OwnerSettings(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, reportingCurrency, timeZone, locale));
+            : Result.Ok(new OwnerSettings(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, reportingCurrency, timeZone, locale, remainderPolicy));
     }
 
     /// <summary>
@@ -124,10 +135,19 @@ public sealed class OwnerSettings : IMutableDocument
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utcNow, TimeZoneInfo.FindSystemTimeZoneById(TimeZone)).DateTime);
 
     /// <summary>Whether these settings already hold exactly these values (so saving them would change nothing).</summary>
-    public bool HasValues(Currency reportingCurrency, string timeZone, string locale) =>
+    public bool HasValues(Currency reportingCurrency, string timeZone, string locale, RemainderPolicy remainderPolicy) =>
         ReportingCurrency == reportingCurrency
         && string.Equals(TimeZone, timeZone, StringComparison.Ordinal)
-        && string.Equals(Locale, locale, StringComparison.Ordinal);
+        && string.Equals(Locale, locale, StringComparison.Ordinal)
+        && RemainderPolicy == remainderPolicy;
+
+    private static void EnsureDefined(RemainderPolicy remainderPolicy)
+    {
+        if (!Enum.IsDefined(remainderPolicy))
+        {
+            throw new ArgumentOutOfRangeException(nameof(remainderPolicy), remainderPolicy, "Unknown remainder policy.");
+        }
+    }
 
     private static Result Check(string? timeZone, string? locale)
     {

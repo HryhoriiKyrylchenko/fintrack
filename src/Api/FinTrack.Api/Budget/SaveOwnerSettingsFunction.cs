@@ -29,7 +29,7 @@ public sealed class SaveOwnerSettingsFunction(ISender sender)
             return ProblemDetailsMapper.ToActionResult(body.ToResult());
         }
 
-        var command = new SaveOwnerSettings(body.Value.ReportingCurrency, body.Value.TimeZone, body.Value.Locale);
+        var command = new SaveOwnerSettings(body.Value.ReportingCurrency, body.Value.TimeZone, body.Value.Locale, body.Value.RemainderPolicy);
         return ProblemDetailsMapper.ToActionResult(await sender.Send(command, cancellationToken).ConfigureAwait(false));
     }
 }

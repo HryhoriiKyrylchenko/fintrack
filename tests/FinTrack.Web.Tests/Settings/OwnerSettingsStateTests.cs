@@ -94,7 +94,7 @@ public class OwnerSettingsStateTests
         var result = await state.SaveAsync(request, Cancellation);
 
         result.IsSuccess.ShouldBeTrue();
-        sent.ShouldBe("""{"reportingCurrency":"PLN","timeZone":"Europe/Warsaw","locale":"pl-PL"}""");
+        sent.ShouldBe("""{"reportingCurrency":"PLN","timeZone":"Europe/Warsaw","locale":"pl-PL","remainderPolicy":"Ask"}""");
         state.Status.ShouldBe(SettingsStatus.Saved);
         state.Settings.ShouldBe(new OwnerSettingsDto(Currency.Pln, "Europe/Warsaw", "pl-PL"));
     }

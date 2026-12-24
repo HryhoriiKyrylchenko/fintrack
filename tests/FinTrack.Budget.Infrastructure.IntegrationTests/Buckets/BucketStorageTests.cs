@@ -193,6 +193,77 @@ public sealed class BucketStorageTests(BudgetFixture fixture)
         await Should.ThrowAsync<FormatException>(() => ReadAsync(owner));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(99)]
+    public async Task APriority_IsWrittenAsAnInt32_AfterTheTargetMonth_AndReadBack(int priority)
+    {
+        var owner = BudgetFixture.NewOwner();
+        var account = Guid.Parse("0190a1b2-0000-7000-8000-000000000001");
+        var bucket = Bucket.Create(NewId(), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value
+            .WithHomeAccounts([account])
+            .WithTargetMonth(new YearMonth(2027, 3))
+            .WithPriority(priority);
+        await CommitAsync(owner, bucket);
+
+        var stored = await RawAsync(owner, bucket.Id);
+
+        stored.Names.ShouldBe(["_id", "ownerId", "schemaVersion", "version", "createdAt", "updatedAt", "name", "currency", "kind", "status", "systemRole", "homeAccountIds", "targetMonth", "priority"]);
+        stored["priority"].ShouldBe(new BsonInt32(priority));
+        (await ReadAsync(owner)).ShouldHaveSingleItem().Priority.ShouldBe(priority);
+    }
+
+    [Fact]
+    public async Task AClearedPriority_RemovesTheElement()
+    {
+        var owner = BudgetFixture.NewOwner();
+        var bucket = Bucket.Create(NewId(), owner, "Cushion", Currency.Pln, BucketKind.Savings, null, []).Value.WithPriority(3);
+        await CommitAsync(owner, bucket);
+        var stored = (await ReadAsync(owner)).Single();
+
+        await CommitAsync(owner, stored.WithPriority(null));
+
+        (await RawAsync(owner, bucket.Id)).Contains("priority").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABucketWithoutAPriority_ReadsAndIsWrittenBackUnchanged(bool stage2b)
+    {
+        // A document as steps 1a, 1b and 2a wrote it, and as steps 20 and 25 wrote it (homeAccountIds, targetMonth).
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        if (stage2b)
+        {
+            document["homeAccountIds"] = new BsonArray { Uuid(Guid.CreateVersion7()) };
+            document["targetMonth"] = "2027-03";
+        }
+
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+        var bucket = (await ReadAsync(owner)).ShouldHaveSingleItem();
+        bucket.Priority.ShouldBeNull();
+
+        await CommitAsync(owner, bucket);
+
+        var expected = (BsonDocument)document.DeepClone();
+        expected["version"] = 2L;
+        (await RawAsync(owner, bucket.Id)).ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("first")]
+    [InlineData(1.5)]
+    public async Task APriority_OfAnotherShape_FailsToRead(object value)
+    {
+        var owner = BudgetFixture.NewOwner();
+        var document = ValidDocument(owner);
+        document["priority"] = BsonValue.Create(value);
+        await fixture.Raw(BudgetCollections.Buckets).InsertOneAsync(document, cancellationToken: Cancellation);
+
+        await Should.ThrowAsync<FormatException>(() => ReadAsync(owner));
+    }
+
     [Fact]
     public async Task InvestmentBucket_HasItsProfile()
     {
