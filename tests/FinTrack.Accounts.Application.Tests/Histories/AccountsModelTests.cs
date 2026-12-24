@@ -23,7 +23,7 @@ namespace FinTrack.Accounts.Application.Tests.Histories;
 /// use <see cref="AccountsState"/>; no balance is negative; an archived account's latest balance is zero or absent; active names are unique
 /// without regard to case; a repeated command writes nothing and succeeds, or is <c>account.id_reused</c> after a rename (invariant 13); a
 /// refused command writes nothing; the other owner's documents are untouched; and <c>GetAccounts</c>, <c>GetAccountBalanceHistory</c> and
-/// <c>GetAccountBalancesOn</c> agree with the walk.
+/// <c>GetAccountBalancesOn</c> agree with the walk. A fixed history proves that the model can have every command accepted and refused.
 /// </summary>
 public class AccountsModelTests
 {
@@ -69,45 +69,85 @@ public class AccountsModelTests
 
     private static readonly Gen<Operation[]> Histories = Operations.Array[1, 50];
 
+    // 400 histories: the 100 that CsCheck runs by default, and the 300 that the coverage check below ran before it got a fixed history.
     [Fact]
     public void EveryInvariantHolds_AfterAnyHistory() =>
-        Histories.Sample(operations =>
-        {
-            var run = new ModelRun();
-            foreach (var operation in operations)
-            {
-                run.Execute(operation);
-            }
-        });
-
-    [Fact]
-    public void Histories_ExerciseEveryCommand_BothAcceptedAndRejected()
-    {
-        var accepted = new HashSet<Kind>();
-        var rejected = new HashSet<Kind>();
-
         Histories.Sample(
             operations =>
             {
                 var run = new ModelRun();
                 foreach (var operation in operations)
                 {
-                    var result = run.Execute(operation);
-
-                    // CsCheck runs samples on several threads.
-                    lock (accepted)
-                    {
-                        (result.IsSuccess ? accepted : rejected).Add(operation.Kind);
-                    }
+                    run.Execute(operation);
                 }
             },
-            iter: 300);
+            iter: 400);
 
-        // Every kind is accepted somewhere, and every kind that can break a rule is rejected somewhere, so the checks above are made
-        // against real successes and real refusals of each command.
+    // A fixed history, not random ones: every kind is accepted, and every kind that can break a rule is refused with the code named here,
+    // on every run and whatever CsCheck_Time says. A new kind needs a step of each sort. It proves that the model can send a command
+    // that is accepted and one that is refused; the weights of Kinds decide how often the random histories do.
+    [Fact]
+    public void Histories_ExerciseEveryCommand_BothAcceptedAndRejected()
+    {
+        var accepted = new HashSet<Kind>();
+        var rejected = new HashSet<Kind>();
+
+        var run = new ModelRun();
+        foreach (var (index, step) in FixedHistory.Index())
+        {
+            var version = run.FirstOwnerVersion;
+            var result = run.Execute(step.Operation with { IdSeed = new Guid(index + 1, 0, 0, new byte[8]) });
+
+            var because = $"step {index + 1} ({step.Operation.Kind})";
+            result.Errors.Select(error => error.Message).ShouldBe(step.RefusedWith is { } code ? [code] : [], because);
+
+            // An accepted step must write, or it would prove nothing (setting a value again succeeds too); a repeat never does.
+            var writes = result.IsSuccess && step.Operation.Kind != Kind.Repeat;
+            run.FirstOwnerVersion.ShouldBe(version + (writes ? 1 : 0), because);
+            (result.IsSuccess ? accepted : rejected).Add(step.Operation.Kind);
+        }
+
         accepted.ShouldBe(Enum.GetValues<Kind>(), ignoreOrder: true);
-        Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat).ShouldAllBe(kind => rejected.Contains(kind));
+        rejected.ShouldBe(Enum.GetValues<Kind>().Where(kind => kind != Kind.Repeat), ignoreOrder: true);
     }
+
+    /// <summary>One operation of the fixed history, and the only error code it is refused with (null when it is accepted).</summary>
+    private sealed record Step(Operation Operation, string? RefusedWith);
+
+    private static Step Accepted(Kind kind, int a = 0, int b = 0, long units = 20_000, int daysBack = 0) =>
+        new(new Operation(kind, SecondOwner: false, a, b, units, daysBack, Fee: 0, Pick: false, NoSettings: false, Guid.Empty), null);
+
+    private static Step Refused(Kind kind, string code, int a = 0, int b = 0, long units = 20_000, int daysBack = 0) =>
+        new(new Operation(kind, SecondOwner: false, a, b, units, daysBack, Fee: 0, Pick: false, NoSettings: false, Guid.Empty), code);
+
+    // The first owner's; what the numbers mean for each kind is in ModelRun.Interpret. Here a picks an account or an entry in the order they
+    // were made, and b a name ("Account b").
+    private static readonly Step[] FixedHistory =
+    [
+        Accepted(Kind.CreateAccount, b: 0),
+        Refused(Kind.CreateAccount, AccountsErrorCodes.AccountNameTaken, b: 0),
+        Accepted(Kind.CreateAccount, b: 1),
+        Accepted(Kind.RenameAccount, a: 0, b: 2),
+        Refused(Kind.RenameAccount, AccountsErrorCodes.AccountNameTaken, a: 0, b: 1),
+        // From Spending (even units) to Savings (odd).
+        Accepted(Kind.SetAccountPurpose, a: 0, units: 1),
+        // These units record two balances: 200.00 on the first account and zero on the second.
+        Accepted(Kind.RecordAccountBalances),
+        // One balance only (units a multiple of 3): the code is given once per line.
+        Refused(Kind.RecordAccountBalances, AccountsErrorCodes.EntryDateInFuture, units: 30_000, daysBack: -1),
+        Refused(Kind.ArchiveAccount, AccountsErrorCodes.AccountNotEmpty, a: 0),
+        Accepted(Kind.ArchiveAccount, a: 1),
+        Refused(Kind.SetAccountPurpose, AccountsErrorCodes.AccountArchived, a: 1, units: 1),
+        // The archived account's name is taken, then given back.
+        Accepted(Kind.RenameAccount, a: 0, b: 1),
+        Refused(Kind.UnarchiveAccount, AccountsErrorCodes.AccountNameTaken, a: 1),
+        Accepted(Kind.RenameAccount, a: 0, b: 0),
+        Accepted(Kind.UnarchiveAccount, a: 1),
+        Accepted(Kind.ReverseBalanceObservation, a: 0),
+        Refused(Kind.ReverseBalanceObservation, AccountsErrorCodes.EntryAlreadyReversed, a: 0),
+        // The third accepted command that can be repeated: the recorded balances.
+        Accepted(Kind.Repeat, a: 2),
+    ];
 
     /// <summary>Two owners' histories, each run through the real handlers against its own <see cref="InMemoryAccounts"/>.</summary>
     private sealed class ModelRun
@@ -115,6 +155,8 @@ public class AccountsModelTests
         private readonly FakeClock clock = new();
         private readonly Owner first = new(First);
         private readonly Owner second = new(Second);
+
+        public long FirstOwnerVersion => first.Store.Version;
 
         public Result Execute(Operation operation)
         {
