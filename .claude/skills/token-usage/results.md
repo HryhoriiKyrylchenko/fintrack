@@ -155,3 +155,19 @@ Three slices (the `Rest` contract, then home accounts and purpose, then reconcil
 | **total** | | 215 | | | 25.4M | 287.8k |
 
 Lesson: a C Web step cost more than the M Web step 19 (25.4M against 18.0M), but not through the code: the three slices took 2.8M together, while the two `test-writer` runs took 12.0M (47 %), as much as step 19's main session and review together. The main session was 34 % (8.7M; step 19: 56 %). The browser run with many edge cases is now the cost to cut.
+
+### Step 23 (back end, C, read-only queries), session `c0bb6155`
+
+Two slices (the handlers, then functions, pins and docs), each a fresh `implementer` call on Sonnet.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 47 | 136.3k | 188.1k | 6.4M | 49.5k |
+| implementer (slice 1: report handlers) | Sonnet | 18 | - | 236.2k | 2.6M | 77.8k |
+| implementer (slice 2: functions, pins, docs) | Sonnet | 18 | - | 147.2k | 1.8M | 29.1k |
+| test-writer (verification run) | Sonnet | 26 | - | 151.3k | 2.6M | 35.5k |
+| code-reviewer (review) | Opus | 7 | - | 185.8k | 0.6M | 16.9k |
+| code-reviewer (follow-up fixes) | Opus | 6 | - | 117.5k | 0.4M | 5.7k |
+| **total** | | 122 | | | 14.5M | 214.5k |
+
+Lesson: about the same as step 21, the other read-only C step (14.9M), though it added four queries and a second review. The main session was 44 % (6.4M; step 21: 57 %), but it again held over 125k before the first delegation (136.3k), so the reading before the brief is still the cost to cut.
