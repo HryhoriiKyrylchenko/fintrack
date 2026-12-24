@@ -171,3 +171,21 @@ Two slices (the handlers, then functions, pins and docs), each a fresh `implemen
 | **total** | | 122 | | | 14.5M | 214.5k |
 
 Lesson: about the same as step 21, the other read-only C step (14.9M), though it added four queries and a second review. The main session was 44 % (6.4M; step 21: 57 %), but it again held over 125k before the first delegation (136.3k), so the reading before the brief is still the cost to cut.
+
+### Step 24 (Web, C), session `2cccbe09`
+
+A spike on the MudBlazor charts, then two slices (colours and net worth; the other three tabs and the marker), each a fresh `frontend-implementer` call on Sonnet. The session also made the rates test fix (PR #116).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 76 | 107.4k | 268.7k | 12.6M | 64.3k |
+| frontend-implementer (spike: MudBlazor charts) | Sonnet | 28 | - | 140.0k | 2.6M | 34.2k |
+| frontend-implementer (slice A: colours, net worth) | Sonnet | 14 | - | 170.4k | 1.4M | 53.7k |
+| frontend-implementer (slice B: three tabs, marker) | Sonnet | 25 | - | 244.9k | 4.2M | 103.0k |
+| test-writer (verification run) | Sonnet | 55 | - | 253.2k | 9.1M | 71.1k |
+| test-writer (recheck of the fixes) | Sonnet | 30 | - | 140.5k | 2.9M | 39.2k |
+| code-reviewer (review) | Opus | 10 | - | 201.4k | 1.0M | 25.2k |
+| code-reviewer (rates test fix) | Opus | 4 | - | 62.8k | 0.1M | 3.7k |
+| **total** | | 242 | | | 33.9M | 394.4k |
+
+Lesson: more than the other C Web step, 22 (33.9M against 25.4M). The two `test-writer` runs cost the same as there (12.0M, 35 %); the growth is in the main session (12.6M, 37 %; step 22: 8.7M), which peaked at 268.7k, and in the spike and slices (8.2M; step 22: 2.8M).

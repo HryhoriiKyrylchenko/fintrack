@@ -125,14 +125,14 @@ public sealed class JsonResponseTests : IDisposable
         IReadOnlyList<BucketDto> buckets =
         [
             new(id, "Crypto", Currency.Usd, BucketKind.Investment, InvestmentProfile.Crypto, BucketStatus.Active, BucketSystemRole.None),
-            new(id, null, Currency.Pln, BucketKind.Savings, null, BucketStatus.Active, BucketSystemRole.Unallocated) { HomeAccountIds = [Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c")] },
+            new(id, null, Currency.Pln, BucketKind.Savings, null, BucketStatus.Active, BucketSystemRole.Unallocated) { HomeAccountIds = [Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c")], Goal = new GoalDto(new YearMonth(2026, 12), Money.From(41.67m, Currency.Pln), new YearMonth(2027, 2)) },
         ];
 
         var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(buckets)));
 
         response.Body.ShouldBe(
-            "[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":\"Crypto\",\"currency\":\"USD\",\"kind\":\"Investment\",\"profile\":\"Crypto\",\"status\":\"Active\",\"systemRole\":\"None\",\"homeAccountIds\":[]},"
-            + "{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":null,\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"status\":\"Active\",\"systemRole\":\"Unallocated\",\"homeAccountIds\":[\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c\"]}]");
+            "[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":\"Crypto\",\"currency\":\"USD\",\"kind\":\"Investment\",\"profile\":\"Crypto\",\"status\":\"Active\",\"systemRole\":\"None\",\"homeAccountIds\":[],\"goal\":null},"
+            + "{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":null,\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"status\":\"Active\",\"systemRole\":\"Unallocated\",\"homeAccountIds\":[\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c\"],\"goal\":{\"targetMonth\":\"2026-12\",\"requiredMonthly\":{\"amount\":\"41.67\",\"currency\":\"PLN\"},\"forecastMonth\":\"2027-02\"}}]");
     }
 
     [Fact]
@@ -157,7 +157,35 @@ public sealed class JsonResponseTests : IDisposable
             + "{\"currency\":\"EUR\",\"available\":{\"amount\":\"2.00\",\"currency\":\"EUR\"},\"conversion\":{\"amount\":{\"amount\":\"8.55\",\"currency\":\"PLN\"},\"rate\":\"4.2735\",\"rateDate\":\"2026-01-14\"}}],"
             + "\"reportingTotal\":{\"amount\":{\"amount\":\"19.05\",\"currency\":\"PLN\"},\"rateDate\":\"2026-01-14\",\"unavailableReason\":null},"
             + "\"buckets\":[{\"id\":\"0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b\",\"name\":null,\"currency\":\"PLN\",\"kind\":\"Savings\",\"profile\":null,\"systemRole\":\"Unallocated\","
-            + "\"available\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"netContributed\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"outstandingPrincipal\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"openLoans\":0,\"limit\":null,\"limitReached\":false,\"dueByPlans\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"shortfall\":{\"amount\":\"0.00\",\"currency\":\"PLN\"}}],\"attention\":[]}");
+            + "\"available\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"netContributed\":{\"amount\":\"10.50\",\"currency\":\"PLN\"},\"outstandingPrincipal\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"openLoans\":0,\"limit\":null,\"limitReached\":false,\"dueByPlans\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"shortfall\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"goal\":null}],\"attention\":[]}");
+    }
+
+    [Fact]
+    public async Task AnOverviewBucket_WithAGoal_HasItsMonthsAndItsAmountAsStrings_AndWhatIsUnknownAsNull()
+    {
+        var zero = Money.From(0.00m, Currency.Pln);
+        BucketSummaryDto Summary(GoalDto goal) =>
+            new(Guid.Parse("0190a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2b"), "Holiday", Currency.Pln, BucketKind.Savings, null, BucketSystemRole.None, zero, zero, zero)
+            {
+                DueByPlans = zero,
+                Shortfall = zero,
+                Goal = goal,
+            };
+
+        var overview = new BudgetOverviewDto(
+            Currency.Pln,
+            new DateOnly(2026, 1, 15),
+            [],
+            new ReportingTotalDto(zero, null, null),
+            [
+                Summary(new GoalDto(new YearMonth(2026, 12), Money.From(100.00m, Currency.Pln), new YearMonth(2027, 2))),
+                Summary(new GoalDto(new YearMonth(2025, 12))),
+            ]);
+
+        var response = await ExecuteAsync(ProblemDetailsMapper.ToActionResult(Result.Ok(overview)));
+
+        response.Body.ShouldContain("\"goal\":{\"targetMonth\":\"2026-12\",\"requiredMonthly\":{\"amount\":\"100.00\",\"currency\":\"PLN\"},\"forecastMonth\":\"2027-02\"}},{");
+        response.Body.ShouldContain("\"goal\":{\"targetMonth\":\"2025-12\",\"requiredMonthly\":null,\"forecastMonth\":null}}],");
     }
 
     [Fact]

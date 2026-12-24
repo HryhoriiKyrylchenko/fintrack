@@ -4,18 +4,19 @@ using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Persistence;
 using FinTrack.Shared.Kernel.Results;
+using FinTrack.Shared.Kernel.Time;
 using FluentResults;
 
 namespace FinTrack.Budget.Domain.Buckets;
 
 /// <summary>
-/// A bucket (ARCHITECTURE 4.1): a named pot of money in one currency. Phase 1a fields only; the limit
-/// (phase 1b) and the priority (phase 2) are added as optional fields when they are used.
+/// A bucket (ARCHITECTURE 4.1): a named pot of money in one currency. Its limit is not a field (it is replayed from the journal, 4.6);
+/// home accounts and the target month are optional fields, and the priority (phase 2) is added as one when it is used.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Created with <see cref="Create"/> or <see cref="Unallocated"/>, changed with <see cref="Rename"/>,
-/// <see cref="Archive"/> and <see cref="Unarchive"/>; each returns a new object. The constructor is private: the database mapping restores stored
+/// <see cref="Archive"/>, <see cref="Unarchive"/>, <see cref="WithHomeAccounts"/> and <see cref="WithTargetMonth"/>; each returns a new object. The constructor is private: the database mapping restores stored
 /// buckets through it.
 /// </para>
 /// <para>
@@ -48,7 +49,8 @@ public sealed class Bucket : IMutableDocument
         InvestmentProfile? profile,
         BucketStatus status,
         BucketSystemRole systemRole,
-        IReadOnlyList<Guid>? homeAccountIds)
+        IReadOnlyList<Guid>? homeAccountIds,
+        YearMonth? targetMonth)
     {
         Id = id;
         OwnerId = ownerId;
@@ -63,6 +65,7 @@ public sealed class Bucket : IMutableDocument
         Status = status;
         SystemRole = systemRole;
         HomeAccountIds = homeAccountIds ?? [];
+        TargetMonth = targetMonth;
     }
 
     /// <inheritdoc />
@@ -111,6 +114,47 @@ public sealed class Bucket : IMutableDocument
     public IReadOnlyList<Guid> HomeAccountIds { get; }
 
     /// <summary>
+    /// The month by which the bucket's goal is to be reached (plan 2 C16), or <c>null</c> without one. The goal's amount is the limit, so
+    /// there is no second amount. A document field, not a replayed figure. It stays when the limit is removed or reached and when the
+    /// bucket is renamed, archived or unarchived.
+    /// </summary>
+    public YearMonth? TargetMonth { get; }
+
+    /// <summary>
+    /// Whether the goal may be set to <paramref name="targetMonth"/> or cleared (<c>null</c>) (plan 2 C16): fails, in this order, with
+    /// <see cref="BudgetErrorCodes.BucketArchived"/> and then, only when setting, with <see cref="BudgetErrorCodes.GoalMonthPast"/> (before
+    /// <paramref name="currentMonth"/>) and <see cref="BudgetErrorCodes.GoalLimitRequired"/> (no limit in force today).
+    /// </summary>
+    public Result EnsureCanSetGoal(YearMonth? targetMonth, YearMonth currentMonth, bool hasLimit)
+    {
+        if (Status == BucketStatus.Archived)
+        {
+            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.BucketArchived));
+        }
+
+        if (targetMonth is not { } month)
+        {
+            return Result.Ok();
+        }
+
+        if (month < currentMonth)
+        {
+            return Result.Fail(AppError.BusinessRule(BudgetErrorCodes.GoalMonthPast));
+        }
+
+        return hasLimit ? Result.Ok() : Result.Fail(AppError.BusinessRule(BudgetErrorCodes.GoalLimitRequired));
+    }
+
+    /// <summary>
+    /// The same bucket with this target month (<c>null</c> clears it); this very object when it is unchanged, so the caller writes
+    /// nothing. Identity and version are kept. The caller has checked <see cref="EnsureCanSetGoal"/>.
+    /// </summary>
+    public Bucket WithTargetMonth(YearMonth? targetMonth) =>
+        targetMonth == TargetMonth
+            ? this
+            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, targetMonth);
+
+    /// <summary>
     /// Whether this bucket may name home accounts (plan 2 C24): fails, in this order, with <see cref="BudgetErrorCodes.BucketArchived"/> and
     /// with <see cref="BudgetErrorCodes.BucketHomeAccountsNotAllowed"/> for an investment bucket (savings buckets and <c>Unallocated</c> are allowed).
     /// </summary>
@@ -137,7 +181,7 @@ public sealed class Bucket : IMutableDocument
         var set = accountIds.Distinct().Order().ToArray();
         return set.SequenceEqual(HomeAccountIds)
             ? this
-            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, set);
+            : new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, Status, SystemRole, set, TargetMonth);
     }
 
     /// <summary>
@@ -165,14 +209,14 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(name, ownersBuckets, except: null)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, profile, BucketStatus.Active, BucketSystemRole.None, []));
+            : Result.Ok(new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name, currency, kind, profile, BucketStatus.Active, BucketSystemRole.None, [], targetMonth: null));
     }
 
     /// <summary>The system bucket <c>Unallocated</c> for <paramref name="currency"/> (version 0): savings, no name.</summary>
     public static Bucket Unallocated(BucketId id, OwnerId ownerId, Currency currency)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        return new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name: null, currency, BucketKind.Savings, profile: null, BucketStatus.Active, BucketSystemRole.Unallocated, []);
+        return new Bucket(id.Value, ownerId, CurrentSchemaVersion, version: 0, default, default, name: null, currency, BucketKind.Savings, profile: null, BucketStatus.Active, BucketSystemRole.Unallocated, [], targetMonth: null);
     }
 
     /// <summary>Whether <paramref name="name"/> may be a bucket's name (length, no surrounding white space, no control characters).</summary>
@@ -210,7 +254,7 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(name, ownersBuckets, except: Id)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, name, Currency, Kind, Profile, Status, SystemRole, HomeAccountIds, TargetMonth));
     }
 
     /// <summary>
@@ -250,7 +294,7 @@ public sealed class Bucket : IMutableDocument
 
         return balance.NetContributed.Amount != 0m
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNotEmpty))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Archived, SystemRole, HomeAccountIds));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Archived, SystemRole, HomeAccountIds, TargetMonth));
     }
 
     /// <summary>
@@ -275,7 +319,7 @@ public sealed class Bucket : IMutableDocument
 
         return NameTaken(Name!, ownersBuckets, except: Id)
             ? Result.Fail<Bucket>(AppError.BusinessRule(BudgetErrorCodes.BucketNameTaken))
-            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Active, SystemRole, HomeAccountIds));
+            : Result.Ok(new Bucket(Id, OwnerId, SchemaVersion, Version, CreatedAt, UpdatedAt, Name, Currency, Kind, Profile, BucketStatus.Active, SystemRole, HomeAccountIds, TargetMonth));
     }
 
     /// <summary>

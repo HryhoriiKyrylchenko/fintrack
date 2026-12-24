@@ -133,6 +133,9 @@ public static class BudgetMongoMapping
         // Optional by design (plan 2 C24): written only when not empty; a missing element (a bucket of an earlier step) reads as an empty set.
         map.MapMember(bucket => bucket.HomeAccountIds).SetElementName("homeAccountIds").SetIsRequired(false)
             .SetDefaultValue(Array.Empty<Guid>()).SetShouldSerializeMethod(instance => ((Bucket)instance).HomeAccountIds.Count > 0);
+
+        // Optional by design (plan 2 C16): written only while the bucket has a goal; a missing element reads as none.
+        MapOptional(map, bucket => bucket.TargetMonth, "targetMonth");
         map.SetIgnoreExtraElements(false);
         MapPrivateConstructor(map);
     }

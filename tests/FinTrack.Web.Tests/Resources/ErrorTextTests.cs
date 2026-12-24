@@ -45,6 +45,8 @@ public sealed class ErrorTextTests : IDisposable
         "entry.date_in_future",
         "bucket.insufficient_funds",
         "bucket.home_accounts_not_allowed",
+        "goal.month_past",
+        "goal.limit_required",
         "bucket.spend_not_allowed",
         "bucket.opening_balance_exists",
         "transfer.same_bucket",

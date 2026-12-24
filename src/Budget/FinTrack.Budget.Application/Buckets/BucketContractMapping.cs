@@ -42,6 +42,10 @@ internal static class BucketContractMapping
         HomeAccountIds = bucket.HomeAccountIds,
     };
 
+    // The one mapping of a goal, for the bucket list and the overview.
+    public static GoalDto? ToContract(Model.GoalStanding? goal) =>
+        goal is null ? null : new GoalDto(goal.TargetMonth, goal.RequiredMonthly, goal.ForecastMonth);
+
     public static BucketKind ToContract(Model.BucketKind kind) => kind switch
     {
         Model.BucketKind.Savings => BucketKind.Savings,

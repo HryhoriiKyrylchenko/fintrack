@@ -30,6 +30,12 @@ public static class BudgetErrorCodes
     /// <summary>An investment bucket cannot name home accounts (plan 2 C24; phase 3 decides it with <c>Location</c>). No parameters.</summary>
     public const string BucketHomeAccountsNotAllowed = "bucket.home_accounts_not_allowed";
 
+    /// <summary>A goal needs a limit in force today: the limit is the goal's amount (plan 2 C16; <c>Unallocated</c> never has one). No parameters.</summary>
+    public const string GoalLimitRequired = "goal.limit_required";
+
+    /// <summary>A goal's target month is before the current month in the owner's time zone (plan 2 C16). No parameters.</summary>
+    public const string GoalMonthPast = "goal.month_past";
+
     /// <summary>The bucket is a system bucket (<c>Unallocated</c>) and cannot be renamed or archived. No parameters.</summary>
     public const string BucketSystemBucket = "bucket.system_bucket";
 

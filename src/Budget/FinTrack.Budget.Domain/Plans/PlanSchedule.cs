@@ -38,6 +38,9 @@ namespace FinTrack.Budget.Domain.Plans;
 /// </remarks>
 public static class PlanSchedule
 {
+    /// <summary>How far ahead of the current month <see cref="FirstMonthReaching"/> looks: a bound on the work, so a tiny plan cannot slow a read.</summary>
+    public const int ProjectionMonths = 1200;
+
     /// <summary>What <paramref name="plan"/> accrues in <paramref name="month"/>, after pauses and the limit cap: the one place they meet.</summary>
     public static Money Accrual(Plan plan, YearMonth month)
     {
@@ -85,6 +88,67 @@ public static class PlanSchedule
 
             month = month.Next();
         }
+    }
+
+    /// <summary>
+    /// The first month in which a bucket holds at least <paramref name="limit"/> when the owner pays exactly what its plans ask for and
+    /// nothing else changes (plan 2 C16, a goal's forecast); <c>null</c> when the plans never get there, or not within
+    /// <see cref="ProjectionMonths"/> months after the current one.
+    /// </summary>
+    /// <remarks>
+    /// The current month brings <paramref name="netContributed"/> plus what every plan has due (<see cref="PlanStanding.DueNow"/>). Each
+    /// later month adds each plan's accrual under today's definitions less what its prepayment (<see cref="PlanStanding.Prepaid"/>) still
+    /// settles: the prepayment is in <paramref name="netContributed"/> already. The limit cap of a later month uses the projected
+    /// <c>NetContributed</c> at the end of the month before and the limit in force today. A waiver in effect today stays in effect here,
+    /// while in a replay a later payment can void it (B11), so with waivers the month is approximate.
+    /// </remarks>
+    /// <param name="plans">All the plans of one bucket, ended and future ones included, in the order they were created (they share the room in it).</param>
+    /// <param name="netContributed">The bucket's <c>NetContributed</c> today.</param>
+    /// <param name="limit">The bucket's limit in force today.</param>
+    /// <param name="currentMonth">The month of the owner's today.</param>
+    public static YearMonth? FirstMonthReaching(IReadOnlyList<Plan> plans, Money netContributed, Money limit, YearMonth currentMonth)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        ArgumentNullException.ThrowIfNull(netContributed);
+        ArgumentNullException.ThrowIfNull(limit);
+
+        if (netContributed >= limit)
+        {
+            return currentMonth;
+        }
+
+        // Each plan's standing is read once: its effective end does not change, and its prepayment is used up month by month below.
+        var standings = plans.Select(plan => Standing(plan, currentMonth)).ToList();
+        var prepaid = standings.Select(standing => standing.Prepaid).ToArray();
+        var projected = standings.Aggregate(netContributed, (sum, standing) => sum + standing.DueNow);
+        if (projected >= limit)
+        {
+            return currentMonth;
+        }
+
+        var month = currentMonth;
+        for (var ahead = 1; ahead <= ProjectionMonths && month < YearMonth.MaxValue; ahead++)
+        {
+            month = month.Next();
+            var room = limit - projected;
+            for (var index = 0; index < plans.Count; index++)
+            {
+                var uncapped = UncappedUntil(plans[index], month, standings[index].EffectiveEnd);
+                var accrual = Fit(uncapped, room);
+                room -= uncapped;
+
+                var settled = prepaid[index] < accrual ? prepaid[index] : accrual;
+                prepaid[index] -= settled;
+                projected += accrual - settled;
+            }
+
+            if (projected >= limit)
+            {
+                return month;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Where <paramref name="plan"/> stands in <paramref name="currentMonth"/> (the month of the owner's today).</summary>
@@ -360,10 +424,15 @@ public static class PlanSchedule
             room -= UncappedUntil(earlier, month, EffectiveEnd(earlier));
         }
 
-        return room.Amount <= 0m ? Money.Zero(plan.Currency)
-            : uncapped < room ? uncapped
-            : room;
+        return Fit(uncapped, room);
     }
+
+    // The cap rule (B12): a plan accrues at most the room left to it, which is the month's room less the uncapped accruals of the
+    // plans created before it, and nothing when none is left.
+    private static Money Fit(Money uncapped, Money room) =>
+        room.Amount <= 0m ? Money.Zero(uncapped.Currency)
+        : uncapped < room ? uncapped
+        : room;
 
     // The month would accrue, but the limit cap brought it to zero (PlanStatus.LimitReached).
     private static bool IsCappedToZero(Plan plan, YearMonth month, YearMonth? end)

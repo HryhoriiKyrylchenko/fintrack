@@ -130,6 +130,7 @@ public sealed class GetBudgetOverviewHandler(BudgetStateLoader loader, IFxRatePr
         {
             DueByPlans = dueByPlans,
             Shortfall = shortfall,
+            Goal = BucketContractMapping.ToContract(state.GoalOf(bucket)),
         };
     }
 

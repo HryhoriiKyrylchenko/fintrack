@@ -200,6 +200,7 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
   - `forecastMonth`: the first month in which `NetContributed` + `DueNow` + the plans' future accruals (pauses and the limit cap included, from today's definitions) reach the limit, or `null` when the plans never get there.
 - *Invariant 6:* the goal date changes no accrual, so no past month can change, and it is not an `IDefinitionEntry`.
 - *Rejected:* a `GoalChanged` journal entry. A new type touches the mapping, `Apply`, dependencies, reversal and the Journal for a value that no replayed figure depends on.
+- *Refined in step 25:* the forecast does not count prepayments twice, is capped by the projected `NetContributed` and bounded to 1,200 months (ARCHITECTURE 4.6, "as built").
 
 <a id="c17"></a>
 
