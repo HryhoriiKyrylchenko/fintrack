@@ -39,7 +39,13 @@
 
     private async Task ConfirmAsync()
     {
+        if (busy)
+        {
+            return;
+        }
+
         busy = true;
+        await Dialog.SetClosableAsync(false);
         var result = Unarchive
             ? await Buckets.UnarchiveAsync(BucketId, CancellationToken.None)
             : await Buckets.ArchiveAsync(BucketId, CancellationToken.None);
@@ -51,5 +57,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

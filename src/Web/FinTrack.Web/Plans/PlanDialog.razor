@@ -172,13 +172,14 @@
 
     private async Task ConfirmAsync()
     {
-        if (!Form.IsValid)
+        if (busy || !Form.IsValid)
         {
             return;
         }
 
         busy = true;
         error = null;
+        await Dialog.SetClosableAsync(false);
         var result = await Form.SendAsync(Plans, CancellationToken.None);
         if (result.IsSuccess)
         {
@@ -188,5 +189,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

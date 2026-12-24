@@ -113,6 +113,9 @@ public sealed class BucketLimitForm
     /// <summary>Whether a write was sent, so the page may be out of date even when the dialog is cancelled.</summary>
     public bool SentAnything { get; private set; }
 
+    /// <summary>Whether the last read limit may be out of date, because the answer to a limit write was lost: the summary says so.</summary>
+    public bool LimitMayDiffer => limitUnknown;
+
     /// <summary>Whether the limit was saved and then the goal date failed: the dialog tells the owner so.</summary>
     public bool LimitSavedWithoutGoal { get; private set; }
 

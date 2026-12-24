@@ -467,10 +467,12 @@ public class BucketLimitFormTests
         form.LimitText = "6000";
         form.GoalMonth = M(2027, 6);
         var id = form.Id;
+        form.LimitMayDiffer.ShouldBeFalse();
         await form.SendAsync(api.Client, Cancellation);
 
         form.LimitText = "5000";
 
+        form.LimitMayDiffer.ShouldBeTrue();
         form.ToRequest().ShouldBe(new BucketLimitChanges(
             new SetBucketLimitRequest(id, Today, Money.From(5000m, Currency.Pln), null), new SetBucketGoalRequest(M(2027, 6))));
     }
@@ -501,6 +503,7 @@ public class BucketLimitFormTests
         await form.SendAsync(api.Client, Cancellation);
         await form.SendAsync(api.Client, Cancellation);
 
+        form.LimitMayDiffer.ShouldBeFalse();
         form.ToRequest().ShouldBe(new BucketLimitChanges(null, new SetBucketGoalRequest(M(2027, 6))));
     }
 

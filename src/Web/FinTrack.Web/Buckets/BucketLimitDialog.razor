@@ -54,6 +54,10 @@
             {
                 <MudAlert Severity="@(Form.NoLimit ? Severity.Info : Severity.Warning)" Variant="Variant.Outlined" Dense="true" Class="mt-4">@summaryNote</MudAlert>
             }
+            @if (Form.LimitMayDiffer)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true" Class="mt-4">@L["Buckets.Limit.MayDiffer"]</MudAlert>
+            }
         }
 
         @if (Form.PartialSuccessKey is { } partialSuccess)
@@ -124,6 +128,7 @@
 
         busy = true;
         error = null;
+        await Dialog.SetClosableAsync(false);
         var result = await Form.SendAsync(Buckets, CancellationToken.None);
         if (result.IsSuccess)
         {
@@ -133,5 +138,6 @@
 
         error = ErrorInfo.From(result);
         busy = false;
+        await Dialog.SetClosableAsync(true);
     }
 }

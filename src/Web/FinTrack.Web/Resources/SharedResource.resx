@@ -1672,6 +1672,9 @@
   <data name="Buckets.Limit.GoalKept" xml:space="preserve">
     <value>The goal date, {0}, stays and counts again when a limit is set.</value>
   </data>
+  <data name="Buckets.Limit.MayDiffer" xml:space="preserve">
+    <value>It is not known whether an earlier change of the limit was saved, so "Limit now" may be out of date.</value>
+  </data>
   <data name="Buckets.Limit.GoalNotSaved" xml:space="preserve">
     <value>The limit is saved, but the goal date is not.</value>
   </data>
