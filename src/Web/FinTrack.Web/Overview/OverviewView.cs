@@ -128,6 +128,47 @@ public sealed record OverviewCard(BucketSummaryDto Bucket, string Colour)
             : string.Empty;
     }
 
+    /// <summary>Whether the card shows the goal date's lines: with a limit that is not reached yet and a goal date.</summary>
+    public bool ShowGoal => ShowLimit && !Bucket.LimitReached && Bucket.Goal is not null;
+
+    /// <summary>
+    /// "X a month to reach Y by June 2027", with the Api's monthly figure; without one the goal date has passed. Empty without a goal to
+    /// show.
+    /// </summary>
+    public string GoalText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        if (!ShowGoal)
+        {
+            return string.Empty;
+        }
+
+        var month = MonthText.Format(Bucket.Goal!.TargetMonth, culture);
+        return Bucket.Goal.RequiredMonthly is { } monthly
+            ? localizer["Overview.Goal.Monthly", MoneyFormatter.Format(monthly, culture), MoneyFormatter.Format(Limit!, culture), month]
+            : localizer["Overview.Goal.Passed", month];
+    }
+
+    /// <summary>Whether the plans reach the limit only after the goal date, or never.</summary>
+    public bool GoalForecastWarns =>
+        ShowGoal && (Bucket.Goal!.ForecastMonth is not { } forecast || forecast > Bucket.Goal.TargetMonth);
+
+    /// <summary>When the plans reach the limit (the Api's forecast), compared with the goal date. Empty without a goal to show.</summary>
+    public string GoalForecastText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(culture);
+        if (!ShowGoal)
+        {
+            return string.Empty;
+        }
+
+        return Bucket.Goal!.ForecastMonth is { } forecast
+            ? localizer[GoalForecastWarns ? "Overview.Goal.Late" : "Overview.Goal.OnTrack", MonthText.Format(forecast, culture)]
+            : localizer["Overview.Goal.Never"];
+    }
+
     /// <summary>What the bucket's plans ask for now (the Api's figure).</summary>
     public Money DueByPlans => Bucket.DueByPlans;
 

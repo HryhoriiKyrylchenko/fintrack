@@ -71,7 +71,7 @@ A plan asks for a fixed amount for a bucket each month (for example 500,00 PLN a
 
 ## Limits
 
-A bucket can have a limit, the most it should hold (a goal). *Set limit* on **Buckets** sets, changes or removes it, from today. Money added beyond the limit (a deposit, a transfer in, a loan into the bucket) is refused; a deposit above it asks "Raise the limit to X?" in its summary, and confirming saves the new limit and the deposit together. Plans of a bucket stop asking for money at its limit, and repayments into a full bucket still work. What a bucket holds counts its money lent out, so a loan does not free space under the limit.
+A bucket can have a limit, the most it should hold (a goal). *Set limit* on **Buckets** sets, changes or removes it, from today. The same dialog takes an optional **Goal date**, the month by which you want to reach the limit: the bucket's card on the Overview then shows how much a month that needs and whether what your plans ask gets there in time. The date changes nothing the plans ask, and it is kept if you remove the limit. Money added beyond the limit (a deposit, a transfer in, a loan into the bucket) is refused; a deposit above it asks "Raise the limit to X?" in its summary, and confirming saves the new limit and the deposit together. Plans of a bucket stop asking for money at its limit, and repayments into a full bucket still work. What a bucket holds counts its money lent out, so a loan does not free space under the limit.
 
 ## Split one payment
 
@@ -97,7 +97,7 @@ Entries are never edited or deleted. To correct one, reverse it in the **Journal
 
 ## Overview and Journal
 
-The **Overview** shows, for each bucket, what it holds, the progress to its limit, what its plans ask now and any shortfall, and the money it has lent out. **Needs attention** above the cards lists plan shortfalls, loans behind their repayment plan, and buckets at their limit that still have an active plan (the goal is reached: consider ending the plan).
+The **Overview** shows, for each bucket, what it holds, the progress to its limit, what its plans ask now and any shortfall, and the money it has lent out; with a goal date, also what a month it needs and when the plans reach the limit. **Needs attention** above the cards lists plan shortfalls, loans behind their repayment plan, and buckets at their limit that still have an active plan (the goal is reached: consider ending the plan).
 
 The **Journal** also lists the changes that move no money (plans, pauses, waivers, limits, repayment plans), marked "No money moved"; the switch *Show entries that move no money* shows or hides them. Recorded account balances are not in the Journal: on the Accounts tab, *Balance history* on an account lists its balances, newest first, and *Reverse* on one that counts cancels it (for an active account only; a reversed balance stays in the list, struck through and marked "Reversed"). After reversing a balance with a wrong figure or date, record the right one. *Show in the Journal* on a plan and *Open in the Journal* on a loan show only its entries.
 
@@ -252,4 +252,4 @@ The tool's output names owners and counts only, never amounts, names or account 
 
 ## Not there yet
 
-Everything above is built (phases 1a and 1b, stage 2a of phase 2, and the charts of stage 2b). Not yet: goals with a date, priorities and a payment split for you by them (stage 2b); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.
+Everything above is built (phases 1a and 1b, stage 2a of phase 2, and the charts and goals with a date of stage 2b). Not yet: priorities and a payment split for you by them (stage 2b); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.

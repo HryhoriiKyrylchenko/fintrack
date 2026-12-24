@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Web.Api;
 using FinTrack.Web.Buckets;
 
@@ -78,6 +79,17 @@ public class BucketsClientTests
         sent[0].ShouldBe((HttpMethod.Post, Base + "v1/buckets/" + IdText + "/limit",
             "{\"id\":\"" + IdText + "\",\"occurredOn\":\"2026-11-29\",\"limit\":{\"amount\":\"5000.00\",\"currency\":\"PLN\"},\"note\":\"Cap\",\"tags\":null}"));
         sent[1].Body.ShouldBe("{\"id\":\"" + IdText + "\",\"occurredOn\":\"2026-11-29\",\"limit\":null,\"note\":null,\"tags\":null}");
+    }
+
+    [Fact]
+    public async Task SetGoal_PostsTheMonth_ToTheBucketsGoalRoute_AndNoMonthClearsIt()
+    {
+        await Client().SetGoalAsync(Id, new SetBucketGoalRequest(new YearMonth(2027, 6)), Cancellation);
+        await Client().SetGoalAsync(Id, new SetBucketGoalRequest(), Cancellation);
+
+        sent.Count.ShouldBe(2);
+        sent[0].ShouldBe((HttpMethod.Post, Base + "v1/buckets/" + IdText + "/goal", "{\"targetMonth\":\"2027-06\"}"));
+        sent[1].Body.ShouldBe("{\"targetMonth\":null}");
     }
 
     private BucketsClient Client(string? answer = null) =>

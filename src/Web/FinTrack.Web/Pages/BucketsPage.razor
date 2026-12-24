@@ -260,11 +260,17 @@
     {
         // The layout shows pages only with saved settings.
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
-        var parameters = new DialogParameters<BucketLimitDialog> { { dialog => dialog.Form, new BucketLimitForm(row.Bucket, row.Summary!, today, CultureInfo.CurrentCulture) } };
+        var form = new BucketLimitForm(row.Bucket, row.Summary!, today, CultureInfo.CurrentCulture);
+        var parameters = new DialogParameters<BucketLimitDialog> { { dialog => dialog.Form, form } };
         var reference = await Dialogs.ShowAsync<BucketLimitDialog>(L["Buckets.LimitTitle", row.DisplayName(L)], parameters, Options);
         if (await reference.Result is { Canceled: false })
         {
             Snackbar.Add(L["Buckets.LimitDone", row.DisplayName(L)], Severity.Success);
+        }
+
+        // Also after Cancel: the limit may be saved without the goal date, or an answer lost after a write.
+        if (form.SentAnything)
+        {
             await LoadAsync();
         }
     }
