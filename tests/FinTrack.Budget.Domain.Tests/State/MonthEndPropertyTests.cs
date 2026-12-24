@@ -252,20 +252,32 @@ public class MonthEndPropertyTests
             return Math.Min(uncapped, Math.Max(0m, room - earlier));
         }
 
-        // Each waiver as written, in replay order, with the part that is effective: at most what the months before its own month still lack
-        // after the contributions and the waivers before it.
+        // Each waiver of the journal, in replay order, with the part that is effective: at most what the months before its own month still
+        // lack after the contributions and the waivers before it in that order.
         public List<(YearMonth Month, decimal Effective)> EffectiveWaivers(Plan plan)
         {
             var result = new List<(YearMonth, decimal)>();
+            var contributed = 0m;
             var settled = 0m;
-            foreach (var waiver in plan.Waivers)
+            foreach (var entry in effective)
             {
-                var before = Enumerable.Range(0, Math.Max(0, YearMonth.MonthsBetween(plan.ValidFrom, waiver.Month)))
-                    .Sum(offset => Accrual(plan, plan.ValidFrom.AddMonths(offset)));
-                var room = Math.Max(0m, before - plan.Contributed.Amount - settled);
-                var amount = Math.Min(waiver.Amount.Amount, room);
-                settled += amount;
-                result.Add((waiver.Month, amount));
+                switch (entry)
+                {
+                    case Deposit deposit when deposit.PlanId == plan.PlanId:
+                        contributed += deposit.Amount.Amount;
+                        break;
+                    case Transfer transfer when transfer.PlanId == plan.PlanId:
+                        contributed += transfer.ToAmount.Amount;
+                        break;
+                    case ShortfallWaived waiver when waiver.PlanId == plan.PlanId:
+                        var month = YearMonth.FromDate(waiver.OccurredOn);
+                        var before = Enumerable.Range(0, Math.Max(0, YearMonth.MonthsBetween(plan.ValidFrom, month)))
+                            .Sum(offset => Accrual(plan, plan.ValidFrom.AddMonths(offset)));
+                        var amount = Math.Min(waiver.Amount.Amount, Math.Max(0m, before - contributed - settled));
+                        settled += amount;
+                        result.Add((month, amount));
+                        break;
+                }
             }
 
             return result;

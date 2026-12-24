@@ -5,8 +5,9 @@ namespace FinTrack.Budget.Contracts.V1.Plans;
 /// <summary>
 /// Body of <c>POST /api/v1/plans/{id}/waivers</c>: part of the plan's shortfall written off, with its reason (plan 1b B11). Answers
 /// 204. Moves no money. The amount may not exceed the shortfall at its date: what the months before its month still lack after the
-/// contributions and earlier waivers (the current month's due is not a shortfall yet). A later backdated contribution makes the part no
-/// longer needed void, so a waiver never creates a prepayment. Reversible. Repeats as for a deposit.
+/// contributions and earlier waivers (the current month's due is not a shortfall yet). A later payment never voids it; a contribution
+/// backdated before it makes the part no longer needed void. When it is written a waiver adds no prepayment. Reversible. Repeats as
+/// for a deposit.
 /// </summary>
 /// <remarks>
 /// Failures: 400 <c>validation.failed</c> (rule <c>NotEmptyValidator</c> at <c>note</c> when the reason is missing, <c>RouteFormat</c> at

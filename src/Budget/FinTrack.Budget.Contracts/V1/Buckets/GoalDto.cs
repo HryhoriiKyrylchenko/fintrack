@@ -16,6 +16,5 @@ namespace FinTrack.Budget.Contracts.V1.Buckets;
 /// <param name="ForecastMonth">
 /// The first month the limit is reached if exactly what the bucket's plans ask for is paid: the current month when it is reached already
 /// or what is due now reaches it. <c>null</c> without a limit, or when the plans never get there (or not within 1200 months).
-/// Approximate while a waiver of one of the plans is in effect (ARCHITECTURE 4.6).
 /// </param>
 public sealed record GoalDto(YearMonth TargetMonth, Money? RequiredMonthly = null, YearMonth? ForecastMonth = null);

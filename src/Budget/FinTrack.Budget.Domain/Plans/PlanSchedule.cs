@@ -29,8 +29,10 @@ namespace FinTrack.Budget.Domain.Plans;
 /// <para>
 /// Credit settles the oldest accrued month first, whatever the dates, so the current month is the last to be paid. It is the
 /// linked contributions plus the effective part of the waivers (B11): each waiver, in replay order, settles at most what the months
-/// before its own month still lack after the contributions and the waivers before it; the rest is void. So a waiver never covers
-/// its own month or a later one and never creates a prepayment, and a backdated contribution voids what is no longer needed.
+/// before its own month still lack after the contributions before it in replay order (<see cref="PlanWaiver.ContributedBefore"/>)
+/// and the waivers before it; the rest is void. So a waiver never covers its own month or a later one, a later contribution never
+/// voids it, and a contribution backdated before it voids what is no longer needed. When it is written a waiver adds no
+/// prepayment; money paid later beyond what is still due is a prepayment by that payment.
 /// <c>DueNow</c> = accrued through the current month - credit (never below zero); <c>Shortfall</c> = the part of it from months
 /// before the current one; <c>Prepaid</c> = credit beyond everything accrued, which settles later months as they accrue. 4.5's
 /// example: 500 a month, 300 paid in month 1, so month 2 has 700 due, 200 of it a shortfall.
@@ -99,8 +101,7 @@ public static class PlanSchedule
     /// The current month brings <paramref name="netContributed"/> plus what every plan has due (<see cref="PlanStanding.DueNow"/>). Each
     /// later month adds each plan's accrual under today's definitions less what its prepayment (<see cref="PlanStanding.Prepaid"/>) still
     /// settles: the prepayment is in <paramref name="netContributed"/> already. The limit cap of a later month uses the projected
-    /// <c>NetContributed</c> at the end of the month before and the limit in force today. A waiver in effect today stays in effect here,
-    /// while in a replay a later payment can void it (B11), so with waivers the month is approximate.
+    /// <c>NetContributed</c> at the end of the month before and the limit in force today.
     /// </remarks>
     /// <param name="plans">All the plans of one bucket, ended and future ones included, in the order they were created (they share the room in it).</param>
     /// <param name="netContributed">The bucket's <c>NetContributed</c> today.</param>
@@ -216,8 +217,9 @@ public static class PlanSchedule
     /// Each row's accrual is <see cref="Accrual"/>'s (pauses and the limit cap included); months after the current one are a projection
     /// under today's definitions. The credit (contributions plus the effective waivers) settles the rows oldest first, so the rows
     /// through the current month agree with <see cref="Standing"/> and a later row is settled only by the prepayment. The credit is
-    /// attributed contributions first, then waivers: a row's <see cref="PlanPeriodRow.Waived"/> is the part of its settled range that
-    /// lies beyond <c>Contributed</c> in the credit, so a waiver never settles its own month or a later one (B11).
+    /// attributed in replay order: a waiver's effective part lies in the credit after the contributions before it and the waivers
+    /// before it, and a row's <see cref="PlanPeriodRow.Waived"/> is the part of its settled range that waivers occupy. So a waiver
+    /// never settles its own month or a later one (B11).
     /// </remarks>
     public static IReadOnlyList<PlanPeriodRow> Periods(Plan plan, YearMonth currentMonth)
     {
@@ -225,8 +227,18 @@ public static class PlanSchedule
 
         var zero = Money.Zero(plan.Currency);
         var end = EffectiveEnd(plan);
-        var contributed = plan.Contributed;
-        var credit = contributed + EffectiveWaivers(plan, end);
+        // Where each waiver's effective part lies in the credit: after the contributions and the effective waivers before it.
+        var ranges = new List<(Money From, Money To)>(plan.Waivers.Count);
+        var waivedTotal = zero;
+        var amounts = EffectiveWaiverAmounts(plan, end);
+        for (var index = 0; index < amounts.Count; index++)
+        {
+            var from = plan.Waivers[index].ContributedBefore + waivedTotal;
+            ranges.Add((from, from + amounts[index]));
+            waivedTotal += amounts[index];
+        }
+
+        var credit = plan.Contributed + waivedTotal;
         var used = zero;
         var rows = new List<PlanPeriodRow>();
 
@@ -238,8 +250,14 @@ public static class PlanSchedule
             var left = credit - used;
             var settled = left < accrual ? left : accrual;
 
-            // The part of the credit range [used, used + settled] that lies beyond the contributions is the waivers'.
-            var waived = Max(used + settled - Max(used, contributed), zero);
+            // The waivers' part of the row is what their ranges share with its credit range [used, used + settled].
+            var waived = zero;
+            foreach (var (from, to) in ranges)
+            {
+                var upper = to < used + settled ? to : used + settled;
+                waived += Max(upper - Max(used, from), zero);
+            }
+
             used += settled;
 
             rows.Add(new PlanPeriodRow(month, accrual, settled, waived, StateOf(plan.PauseIn(month)?.Mode, month > currentMonth, uncapped, accrual, settled, waived)));
@@ -260,8 +278,8 @@ public static class PlanSchedule
     /// </summary>
     /// <remarks>
     /// Each waiver is effective by <see cref="Standing"/>'s rule, one by one: at most what the months before its own month still lack after
-    /// the contributions and the waivers before it. The shortfall carried out is the accrual from the plan's first month through
-    /// <paramref name="month"/>, less the contributions dated through the end of <paramref name="month"/> and the effective waivers of
+    /// the contributions before it in replay order and the waivers before it, so a later payment never changes it. The
+    /// shortfall carried out is the accrual from the plan's first month through <paramref name="month"/>, less the contributions dated through the end of <paramref name="month"/> and the effective waivers of
     /// <paramref name="month"/> and the months before it, never below zero. A month before the plan's start or after its end accrues
     /// nothing and carries its shortfall on. For the current month it equals <see cref="PlanStanding.DueNow"/> of <see cref="Standing"/>
     /// (nothing is dated after today). Summed over months, the contributions and waivers equal <see cref="Plan.Contributed"/> and
@@ -351,6 +369,11 @@ public static class PlanSchedule
     /// What a new waiver dated in <paramref name="month"/> may write off at most (B11): what the months before it still lack after the
     /// contributions and the effective part of the existing waivers.
     /// </summary>
+    /// <remarks>
+    /// It counts all contributions, also those after the new waiver in replay order, so it is never looser than the rule that
+    /// decides the effective part: an accepted waiver is fully effective when written, and a backdated one cannot turn a payment
+    /// that already settled those months into a prepayment.
+    /// </remarks>
     public static Money ShortfallAt(Plan plan, YearMonth month)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -466,7 +489,7 @@ public static class PlanSchedule
     }
 
     // The effective part of each waiver, in replay order (the one place of the rule): each at most what the months before its own month
-    // still lack after the contributions and the waivers before it.
+    // still lack after the contributions before it in replay order and the waivers before it.
     private static List<Money> EffectiveWaiverAmounts(Plan plan, YearMonth? end)
     {
         var zero = Money.Zero(plan.Currency);
@@ -474,7 +497,7 @@ public static class PlanSchedule
         var amounts = new List<Money>(plan.Waivers.Count);
         foreach (var waiver in plan.Waivers)
         {
-            var room = Max(AccruedBefore(plan, waiver.Month, end) - plan.Contributed - effective, zero);
+            var room = Max(AccruedBefore(plan, waiver.Month, end) - waiver.ContributedBefore - effective, zero);
             var amount = waiver.Amount < room ? waiver.Amount : room;
             effective += amount;
             amounts.Add(amount);
@@ -501,7 +524,7 @@ public static class PlanSchedule
 /// <param name="Month">The month.</param>
 /// <param name="Accrued">What it accrues (<see cref="PlanSchedule.Accrual"/>: after pauses and the limit cap); for a month after the current one, a projection under today's definitions.</param>
 /// <param name="Settled">What the credit settles of it, oldest months first: for a month after the current one, the prepayment.</param>
-/// <param name="Waived">The part of <paramref name="Settled"/> that waivers settled (credit is attributed contributions first, then waivers); zero in the waiver's own month and later.</param>
+/// <param name="Waived">The part of <paramref name="Settled"/> that waivers settled (credit is attributed in replay order, oldest month first); zero in the waiver's own month and later.</param>
 /// <param name="State">The month's state (<see cref="PlanPeriodState"/>).</param>
 public sealed record PlanPeriodRow(YearMonth Month, Money Accrued, Money Settled, Money Waived, PlanPeriodState State);
 

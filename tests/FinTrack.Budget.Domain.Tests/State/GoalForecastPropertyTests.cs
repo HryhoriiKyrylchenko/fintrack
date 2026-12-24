@@ -8,10 +8,8 @@ namespace FinTrack.Budget.Domain.Tests.State;
 
 /// <summary>
 /// A goal's forecast (plan 2 step 25, C16) against a replayed oracle: month by month today moves forward, every plan of the bucket is paid
-/// what it has due with a linked deposit, and the real state builder says when <c>NetContributed</c> reaches the limit. No waivers: a
-/// later payment voids part of a waiver (B11), so the replay then asks for it again while the forecast keeps it waived, and with several
-/// capped plans the replay can reach the limit in another month, earlier or later
-/// (<c>GoalForecastTests.AWaivedShortfall_StaysWaivedInTheForecast</c>).
+/// what it has due with a linked deposit, and the real state builder says when <c>NetContributed</c> reaches the limit. Waivers are in the
+/// history too, each one accepted when written (at most <see cref="PlanSchedule.ShortfallAt"/>).
 /// </summary>
 public class GoalForecastPropertyTests
 {
@@ -27,7 +25,8 @@ public class GoalForecastPropertyTests
         int? Length,
         (int Offset, int? Length, bool Shift)? Pause,
         (int Offset, int Amount)? Change,
-        (int Month, int Amount)? Paid);
+        (int Month, int Amount)? Paid,
+        (int Month, int Amount)? Waived);
 
     private sealed record Shape(PlanShape[] Plans, int Limit, int LimitMonth, int Opening, int? EarlierLimit);
 
@@ -39,7 +38,8 @@ public class GoalForecastPropertyTests
                 .Select((use, offset, length, shift) => use == 0 ? ((int, int?, bool)?)(offset, length == 0 ? null : length, shift) : null),
             Gen.Select(Gen.Bool, Gen.Int[0, 12], Gen.Int[1, 400]).Select((use, offset, amount) => use ? ((int, int)?)(offset, amount) : null),
             Gen.Select(Gen.Bool, Gen.Int[-6, 0], Gen.Int[1, 2000]).Select((use, month, amount) => use ? ((int, int)?)(month, amount) : null),
-            (basic, pause, change, paid) => new PlanShape(basic.Item1, basic.Item2, basic.Item3, pause, change, paid));
+            Gen.Select(Gen.Bool, Gen.Int[-6, 0], Gen.Int[1, 3000]).Select((use, month, amount) => use ? ((int, int)?)(month, amount) : null),
+            (basic, pause, change, paid, waived) => new PlanShape(basic.Item1, basic.Item2, basic.Item3, pause, change, paid, waived));
 
         return Gen.Select(plan.Array[1, 3], Gen.Int[100, 6000], Gen.Int[-10, 0], Gen.Int[0, 1500], Gen.Int[-3000, 6000].Select(value => value <= 0 ? (int?)null : value),
             (plans, limit, limitMonth, opening, earlier) => new Shape(plans, limit, limitMonth, opening, earlier));
@@ -91,6 +91,18 @@ public class GoalForecastPropertyTests
             if (plan.Paid is { } paid)
             {
                 entries.Add(journal.Deposit(journal.Cushion, paid.Amount, Day(paid.Month), created));
+            }
+
+            // As the handler accepts it: at most the shortfall at its date, with what is in the journal by then.
+            if (plan.Waived is { } waived)
+            {
+                var date = Day(waived.Month);
+                var found = journal.Replay([.. entries]).FindPlan(created.PlanId)!;
+                var amount = Math.Min(waived.Amount, PlanSchedule.ShortfallAt(found, YearMonth.FromDate(date)).Amount);
+                if (amount > 0m)
+                {
+                    entries.Add(journal.Waive(created, amount, date));
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
+using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Time;
 
 namespace FinTrack.Budget.Domain.Tests.State;
@@ -95,18 +96,25 @@ public class GoalForecastTests
     }
 
     [Fact]
-    public void AWaivedShortfall_StaysWaivedInTheForecast()
+    public void WithAWaivedShortfall_TheForecastIsTheMonthThePaymentsAfterItReachTheLimit()
     {
-        // 500.00 a month from last month, its shortfall waived, limit 1 500.00: March, April and May bring 500.00 each. Paying the 500.00
-        // due in March in the journal settles February first and voids the waiver (B11), so the replay asks for it again in April.
+        // 500.00 a month from last month, its shortfall waived, limit 1 500.00: March, April and May bring 500.00 each.
         var plan = journal.Plan(journal.Cushion, 500m, Current.AddMonths(-1));
-        var entries = new JournalEntry[] { journal.Limit(journal.Cushion, 1500m, Day(-6, 1)), plan, journal.Waive(plan, 500m) };
+        var entries = new List<JournalEntry> { journal.Limit(journal.Cushion, 1500m, Day(-6, 1)), plan, journal.Waive(plan, 500m) };
 
-        Forecast(entries).ShouldBe(Current.AddMonths(2));
+        Forecast([.. entries]).ShouldBe(Current.AddMonths(2));
 
-        var paid = journal.Pay(journal.Cushion, LimitJournal.Pln(500m), Today, plan.PlanId);
-        var after = journal.Replay([.. entries, paid]);
-        after.StandingOf(after.Plans[0]).DueNow.ShouldBe(LimitJournal.Pln(500m));
+        for (var ahead = 0; ahead <= 2; ahead++)
+        {
+            var day = Today.AddMonths(ahead);
+            var state = BudgetState.Replay([journal.Cushion], entries, day);
+            state.StandingOf(state.Plans[0]).DueNow.ShouldBe(LimitJournal.Pln(500m));
+            entries.Add(journal.Pay(journal.Cushion, LimitJournal.Pln(500m), day, plan.PlanId));
+
+            var paid = BudgetState.Replay([journal.Cushion], entries, day);
+            paid.StandingOf(paid.Plans[0]).DueNow.ShouldBe(LimitJournal.Pln(0m));
+            paid.BalanceOf(journal.Cushion.BucketId).NetContributed.ShouldBe(LimitJournal.Pln(500m * (ahead + 1)));
+        }
     }
 
     private static DateOnly Day(int monthsFromCurrent, int day) => new DateOnly(2026, 3, day).AddMonths(monthsFromCurrent);

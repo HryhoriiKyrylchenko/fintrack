@@ -10,8 +10,8 @@ namespace FinTrack.Budget.Domain.Journal;
 /// <summary>
 /// Part of a plan's shortfall written off (ARCHITECTURE 4.5, type name <c>ShortfallWaived</c>, plan 1b B11), with its reason in the
 /// note. Moves no money. It settles the oldest months like a payment, but only months before its own month and only what the
-/// contributions and earlier waivers left: a later backdated contribution makes the part no longer needed void, so a waiver never
-/// creates a prepayment. Reversible: the shortfall returns.
+/// contributions before it in replay order and earlier waivers left: a later payment never voids it, a contribution backdated before
+/// it makes the part no longer needed void, and when it is written it adds no prepayment. Reversible: the shortfall returns.
 /// </summary>
 /// <remarks>
 /// The reason is the common note, required for this type: the validator reports a missing one, so one that reaches the factory

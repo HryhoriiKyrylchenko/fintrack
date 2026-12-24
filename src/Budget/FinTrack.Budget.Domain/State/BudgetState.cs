@@ -428,7 +428,7 @@ public sealed class BudgetState
                     });
                     break;
                 case ShortfallWaived waived:
-                    Change(built, waived.PlanId, plan => plan with { Waivers = [.. plan.Waivers, new PlanWaiver(YearMonth.FromDate(waived.OccurredOn), waived.Amount)] });
+                    Change(built, waived.PlanId, plan => plan with { Waivers = [.. plan.Waivers, new PlanWaiver(YearMonth.FromDate(waived.OccurredOn), waived.Amount, plan.Contributed)] });
                     break;
                 case Deposit { PlanId: { } linked } deposit:
                     Change(built, linked, plan => plan with { Contributed = plan.Contributed + deposit.Amount });
