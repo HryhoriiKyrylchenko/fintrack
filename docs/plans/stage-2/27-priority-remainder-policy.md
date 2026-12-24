@@ -37,3 +37,4 @@ Interpretations of C14, reported to the developer with the step's plan (none cha
   - Hand mutations, all caught: `Rename` dropping the priority; `WithPriority` dropping the profile; `HasValues` ignoring the policy; `Ask` always written; the function dropping the policy; no archived check when clearing.
 - **Review:** approved, no critical or major finding. Fixed: the description of what the Settings page sends, and step 29's note; `WithPriority` was not checked to keep every other field; a storage test accepted any exception; the wording of ARCHITECTURE 3; the note on the generator weights; the stored bounds noted for step 28.
 - **Not verified:** CI (runs on the pull request).
+- *Merged as PR #123 (`c3c4194`); CI green on the pull request and on `main` (4884 tests, 3 explicit skipped).*
