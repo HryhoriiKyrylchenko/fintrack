@@ -5,7 +5,7 @@ using FinTrack.Web.Buckets;
 namespace FinTrack.Web.Tests.Buckets;
 
 /// <summary>
-/// The create and rename form: the server's name rules checked before sending (rejected, never trimmed), the
+/// The create and edit form: the server's name rules checked before sending (rejected, never trimmed), the
 /// profile only for an investment bucket, one client ID per form so a double submit creates one bucket.
 /// </summary>
 public class BucketFormModelTests
@@ -17,7 +17,7 @@ public class BucketFormModelTests
     {
         var form = BucketFormModel.ForCreate(Currency.Usd);
 
-        form.IsRename.ShouldBeFalse();
+        form.IsEdit.ShouldBeFalse();
         form.Currency.ShouldBe(Currency.Usd);
         form.Kind.ShouldBe(BucketKind.Savings);
         form.Profile.ShouldBeNull();
@@ -96,9 +96,9 @@ public class BucketFormModelTests
     [Fact]
     public void Rename_StartsWithTheCurrentName_AndNeedsARealChange()
     {
-        var form = BucketFormModel.ForRename(Holiday);
+        var form = BucketFormModel.ForEdit(Holiday);
 
-        form.IsRename.ShouldBeTrue();
+        form.IsEdit.ShouldBeTrue();
         form.Id.ShouldBe(Holiday.Id);
         form.Name.ShouldBe("Holiday");
         form.CanSubmit.ShouldBeFalse();
@@ -110,10 +110,6 @@ public class BucketFormModelTests
         form.Name = "Holiday ";
         form.CanSubmit.ShouldBeFalse();
     }
-
-    [Fact]
-    public void Rename_OfASystemBucket_IsABug() =>
-        Should.Throw<ArgumentException>(() => BucketFormModel.ForRename(Holiday with { Name = null, SystemRole = BucketSystemRole.Unallocated }));
 
     [Fact]
     public void Currencies_AreTheRegisteredFiatOnes() =>

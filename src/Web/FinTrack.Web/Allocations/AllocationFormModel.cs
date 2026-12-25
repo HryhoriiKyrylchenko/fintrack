@@ -77,6 +77,27 @@ public sealed class ShareEntryIds
     }
 }
 
+/// <summary>
+/// The entry IDs of the lines the app adds itself (planned by priority, an answered tie, the preselected part): one version 7 ID per
+/// target and form, so a double submit writes once. A new form, or the next allocation, has new ones.
+/// </summary>
+public sealed class PlannedEntryIds
+{
+    private readonly Dictionary<string, Guid> ids = new(StringComparer.Ordinal);
+
+    /// <summary>The entry ID of the line to <paramref name="targetKey"/> (<see cref="AllocationTarget.Key"/>); made on the first call.</summary>
+    public Guid For(string targetKey)
+    {
+        if (!ids.TryGetValue(targetKey, out var id))
+        {
+            id = Guid.CreateVersion7();
+            ids[targetKey] = id;
+        }
+
+        return id;
+    }
+}
+
 /// <summary>One checked line of a <see cref="AllocationDraft"/>.</summary>
 /// <param name="Id">The line's entry ID.</param>
 /// <param name="Target">What it pays.</param>
@@ -101,20 +122,34 @@ public sealed record AllocationDraft(
     IReadOnlyList<string> Tags,
     IReadOnlyList<AllocationLineDraft> Lines)
 {
+    /// <summary>Who chooses the lines: the owner (<c>Manual</c>), or the owner's fixed lines and then the Api by priority.</summary>
+    public AllocationMode Mode { get; init; }
+
+    /// <summary>Every target the payment's currency and source allow, as loaded when the draft was made; the Api's answer is read against them.</summary>
+    public IReadOnlyList<AllocationTarget> Targets { get; init; } = [];
+
+    /// <summary>The ID of the payment's currency's <c>Unallocated</c> bucket, when known: the Api may name it by its ID.</summary>
+    public Guid? UnallocatedBucketId { get; init; }
+
+    /// <summary>The entry IDs of the lines the app adds; kept for the life of the form.</summary>
+    public PlannedEntryIds PlannedIds { get; init; } = new();
+
     /// <summary>The Api's preview request for the lines as asked.</summary>
     public PreviewAllocation ToPreviewRequest() =>
-        AllocationRequests.Preview(Amount, Source, [.. Lines.Select(line => (line.Target, line.Amount))]);
+        AllocationRequests.Preview(Amount, Source, [.. Lines.Select(line => (line.Target, line.Amount))], Mode);
 }
 
 /// <summary>Builds the Api's allocation requests (the exact bodies the Api reads).</summary>
 internal static class AllocationRequests
 {
-    public static PreviewAllocation Preview(Money amount, EntryTarget? source, IReadOnlyList<(AllocationTarget Target, Money Amount)> lines) =>
+    public static PreviewAllocation Preview(
+        Money amount, EntryTarget? source, IReadOnlyList<(AllocationTarget Target, Money Amount)> lines, AllocationMode mode = AllocationMode.Manual) =>
         new(
             amount,
             [.. lines.Select(line => new PreviewAllocationLine(line.Amount, line.Target.PlanId, line.Target.LoanId, line.Target.BucketId, line.Target.UnallocatedCurrency, line.Target.LoansOfBucketId))],
             source?.BucketId,
-            source is { IsUnallocated: true } ? source.Currency : null);
+            source is { IsUnallocated: true } ? source.Currency : null,
+            mode);
 
     public static Guid? FromBucketId(EntryTarget? source) => source?.BucketId;
 
@@ -159,8 +194,10 @@ public sealed class AllocationFormModel
     private readonly CultureInfo culture;
     private readonly List<AllocationLineInput> lines = [];
     private readonly List<string> tags = [];
-    private readonly IReadOnlyList<BucketDto> activeBuckets;
-    private readonly IReadOnlyDictionary<Guid, BucketDto> bucketsById;
+    private IReadOnlyList<BucketDto> activeBuckets;
+    private IReadOnlyDictionary<Guid, BucketDto> bucketsById;
+    private readonly Dictionary<Currency, Guid> unallocatedIds = [];
+    private PlannedEntryIds plannedIds = new();
     private IReadOnlyList<PlanDto> plans;
     private IReadOnlyList<LoanDto> openLoans;
     private string? sourceKey;
@@ -260,6 +297,9 @@ public sealed class AllocationFormModel
     /// <summary>The key of the choice made for the remainder (<see cref="AllocationRemainderChoice.Key"/>), or <c>null</c> for none; there is no default.</summary>
     public string? RemainderKey { get; set; }
 
+    /// <summary>Whether the Api's preselected part of the remainder is taken (the ticked choice); ticked again after each new preview.</summary>
+    public bool UsePreselected { get; set; } = true;
+
     /// <summary>
     /// A form with the owner's active buckets (<paramref name="buckets"/>, archived ones too so that loans and plans can be named), the
     /// buckets the overview lists (<paramref name="overviewBuckets"/>, for the <c>Unallocated</c> sources), and the plans and loans the
@@ -281,8 +321,11 @@ public sealed class AllocationFormModel
         ArgumentNullException.ThrowIfNull(reportingCurrency);
         ArgumentNullException.ThrowIfNull(culture);
 
-        IReadOnlyList<BucketDto> active = [.. buckets.Where(bucket => bucket.SystemRole == BucketSystemRole.None && bucket.Status == BucketStatus.Active)];
-        return new AllocationFormModel(active, buckets.ToDictionary(bucket => bucket.Id), SourcesOf(active, overviewBuckets), plans, OpenOf(loans), reportingCurrency, today, culture);
+        var active = ActiveOf(buckets);
+        var model = new AllocationFormModel(active, buckets.ToDictionary(bucket => bucket.Id), SourcesOf(active, overviewBuckets), plans, OpenOf(loans), reportingCurrency, today, culture);
+        model.RememberUnallocated(buckets.Where(bucket => bucket.SystemRole == BucketSystemRole.Unallocated).Select(bucket => (bucket.Currency, bucket.Id)));
+        model.RememberUnallocated(overviewBuckets);
+        return model;
     }
 
     /// <summary>
@@ -293,9 +336,46 @@ public sealed class AllocationFormModel
     {
         ArgumentNullException.ThrowIfNull(overviewBuckets);
         Sources = SourcesOf(activeBuckets, overviewBuckets);
+        RememberUnallocated(overviewBuckets);
         if (SourceKey is not null && !IsOutside && Source is null)
         {
             SourceKey = null;
+        }
+    }
+
+    /// <summary>
+    /// Everything read again after an answer of the Api named something that was not loaded: buckets, the overview's sources, plans and
+    /// loans. What the owner typed stays; a source or a target no longer offered is cleared.
+    /// </summary>
+    public void ReplaceAll(
+        IReadOnlyList<BucketDto> buckets,
+        IReadOnlyList<BucketSummaryDto> overviewBuckets,
+        IReadOnlyList<PlanDto> newPlans,
+        IReadOnlyList<LoanDto> newLoans)
+    {
+        ArgumentNullException.ThrowIfNull(buckets);
+        ArgumentNullException.ThrowIfNull(overviewBuckets);
+        activeBuckets = ActiveOf(buckets);
+        bucketsById = buckets.ToDictionary(bucket => bucket.Id);
+        RememberUnallocated(buckets.Where(bucket => bucket.SystemRole == BucketSystemRole.Unallocated).Select(bucket => (bucket.Currency, bucket.Id)));
+
+        // The plans and loans first: clearing a source that is gone already looks at them.
+        ReplacePlansAndLoans(newPlans, newLoans);
+        ReplaceOverview(overviewBuckets);
+    }
+
+    private static IReadOnlyList<BucketDto> ActiveOf(IReadOnlyList<BucketDto> buckets) =>
+        [.. buckets.Where(bucket => bucket.SystemRole == BucketSystemRole.None && bucket.Status == BucketStatus.Active)];
+
+    // Unallocated is created by the first money that reaches it, so a later overview may know one the bucket list did not.
+    private void RememberUnallocated(IReadOnlyList<BucketSummaryDto> overviewBuckets) =>
+        RememberUnallocated(overviewBuckets.Where(bucket => bucket.SystemRole == BucketSystemRole.Unallocated).Select(bucket => (bucket.Currency, bucket.Id)));
+
+    private void RememberUnallocated(IEnumerable<(Currency Currency, Guid Id)> found)
+    {
+        foreach (var (currency, id) in found)
+        {
+            unallocatedIds[currency] = id;
         }
     }
 
@@ -443,22 +523,34 @@ public sealed class AllocationFormModel
         }
     }
 
-    /// <summary>What is wrong, by field (<see cref="AllocationField"/>); empty when the preview can be asked for.</summary>
-    public IReadOnlyDictionary<string, ErrorInfo> Validate() => Build().Errors;
+    /// <summary>
+    /// What is wrong, by field (<see cref="AllocationField"/>); empty when the preview can be asked for. In <c>Automatic</c> a wholly
+    /// empty line (no target, no amount) is ignored and no line is needed; a half-filled one is an error under its own index.
+    /// </summary>
+    public IReadOnlyDictionary<string, ErrorInfo> Validate(AllocationMode mode = AllocationMode.Manual) => Build(mode).Errors;
 
     /// <summary>The allocation to preview, or <c>null</c> while something is wrong.</summary>
-    public AllocationDraft? ToDraft() => Build().Draft;
+    public AllocationDraft? ToDraft(AllocationMode mode = AllocationMode.Manual) => Build(mode).Draft;
 
     /// <summary>
     /// The choices for the remainder of a preview of <paramref name="draft"/>: <c>Unallocated</c>, a bucket (one-time), a loan or a plan
     /// (a prepayment), only those that are not among the lines, so no line is ever added to; from a bucket source also leaving it there.
+    /// With the <paramref name="preview"/>, its planned lines and the ticked preselection (<see cref="UsePreselected"/>) are not offered
+    /// either; "leave it there" then means what is left after the ticked part.
     /// </summary>
-    public IReadOnlyList<AllocationRemainderChoice> RemainderChoices(AllocationDraft draft)
+    public IReadOnlyList<AllocationRemainderChoice> RemainderChoices(AllocationDraft draft, AllocationPreview? preview = null)
     {
         ArgumentNullException.ThrowIfNull(draft);
 
         var used = draft.Lines.Select(line => line.Target.Key).ToHashSet(StringComparer.Ordinal);
-        var free = AllTargets
+        used.UnionWith(preview?.Rows.Select(row => row.Target.Key) ?? []);
+        if (UsePreselected && preview?.Preselected is { } ticked)
+        {
+            used.Add(ticked.Target.Key);
+        }
+
+        // The draft's targets, not the form's: the fields can change while the preview is on its way.
+        var free = draft.Targets
             .Where(target => target.Kind != AllocationTargetKind.LoansOfBucket && !used.Contains(target.Key) && !target.ConflictKeys.Overlaps(used))
             .ToList();
         IEnumerable<AllocationTarget> ordered =
@@ -478,13 +570,14 @@ public sealed class AllocationFormModel
     }
 
     /// <summary>The remainder choice made, or <c>null</c> for none or one that is not offered (now).</summary>
-    public AllocationRemainderChoice? ChosenRemainder(AllocationDraft draft) =>
-        RemainderKey is null ? null : RemainderChoices(draft).FirstOrDefault(choice => choice.Key == RemainderKey);
+    public AllocationRemainderChoice? ChosenRemainder(AllocationDraft draft, AllocationPreview? preview = null) =>
+        RemainderKey is null ? null : RemainderChoices(draft, preview).FirstOrDefault(choice => choice.Key == RemainderKey);
 
-    /// <summary>Forgets a remainder choice that is no longer offered for <paramref name="draft"/> (after a new preview).</summary>
-    public void KeepRemainderIfOffered(AllocationDraft draft)
+    /// <summary>After a new preview: ticks the preselection again and forgets a remainder choice that is no longer offered.</summary>
+    public void KeepRemainderIfOffered(AllocationDraft draft, AllocationPreview? preview = null)
     {
-        if (ChosenRemainder(draft) is null)
+        UsePreselected = true;
+        if (ChosenRemainder(draft, preview) is null)
         {
             RemainderKey = null;
         }
@@ -498,6 +591,7 @@ public sealed class AllocationFormModel
         Note = null;
         tags.Clear();
         RemainderKey = null;
+        UsePreselected = true;
         lines.Clear();
         lines.Add(new AllocationLineInput(Guid.CreateVersion7()));
     }
@@ -507,6 +601,7 @@ public sealed class AllocationFormModel
         GroupId = Guid.CreateVersion7();
         RemainderId = Guid.CreateVersion7();
         RaiseId = Guid.CreateVersion7();
+        plannedIds = new PlannedEntryIds();
     }
 
     private void ClearTargetsNotOffered()
@@ -524,7 +619,7 @@ public sealed class AllocationFormModel
         }
     }
 
-    private (IReadOnlyDictionary<string, ErrorInfo> Errors, AllocationDraft? Draft) Build()
+    private (IReadOnlyDictionary<string, ErrorInfo> Errors, AllocationDraft? Draft) Build(AllocationMode mode)
     {
         var errors = new Dictionary<string, ErrorInfo>(StringComparer.Ordinal);
 
@@ -546,7 +641,8 @@ public sealed class AllocationFormModel
             errors[AllocationField.Note] = Error(EntryFormModel.NoteInvalid);
         }
 
-        if (lines.Count == 0)
+        var automatic = mode == AllocationMode.Automatic;
+        if (lines.Count == 0 && !automatic)
         {
             errors[AllocationField.Lines] = Error(LinesRequired);
         }
@@ -557,6 +653,11 @@ public sealed class AllocationFormModel
         for (var index = 0; index < lines.Count; index++)
         {
             var line = lines[index];
+            if (automatic && line.TargetKey is null && string.IsNullOrWhiteSpace(line.AmountText))
+            {
+                continue;
+            }
+
             var target = line.TargetKey is null ? null : all.FirstOrDefault(offered => offered.Key == line.TargetKey);
             if (target is null)
             {
@@ -585,7 +686,13 @@ public sealed class AllocationFormModel
         }
 
         var note = string.IsNullOrEmpty(Note) ? null : Note;
-        return (errors, new AllocationDraft(GroupId, amount, Source, OccurredOn, note, [.. tags], drafts));
+        return (errors, new AllocationDraft(GroupId, amount, Source, OccurredOn, note, [.. tags], drafts)
+        {
+            Mode = mode,
+            Targets = all,
+            UnallocatedBucketId = unallocatedIds.TryGetValue(currency, out var unallocated) ? unallocated : null,
+            PlannedIds = plannedIds,
+        });
     }
 
     private static List<LoanDto> OpenOf(IReadOnlyList<LoanDto> loans) => [.. loans.Where(loan => loan.Status == LoanStatus.Open)];

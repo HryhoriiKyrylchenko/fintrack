@@ -60,3 +60,4 @@ Interpretations of C14 and C15, reported to the developer with the step's plan (
   - Hand mutations, all caught: a tie within one bucket; loans after dues; the room not reduced between stages; a planned line for a plan and for a loan the owner fixed; `preselected` beside an `ask`; waivers left out of `LeftToSettle`; the plan's own line not subtracted.
   - Sonar: no findings in the changed files; the last three, two of them older than this step, were fixed in the tests after the other checks, and the build, the full suite and Sonar were run again.
 - **Not verified:** the fixes after the review were not reviewed again; CI (runs on the pull request).
+- *Merged as PR #126 (`5b6a5a6`); CI green on the pull request and on `main` (4949 tests, 3 explicit skipped).*

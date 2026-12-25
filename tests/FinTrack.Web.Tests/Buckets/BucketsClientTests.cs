@@ -50,6 +50,19 @@ public class BucketsClientTests
     }
 
     [Fact]
+    public async Task SetPriority_PostsThePriority_AndAnAbsentOneClearsIt()
+    {
+        await Client().SetPriorityAsync(Id, new SetBucketPriorityRequest(3), Cancellation);
+        await Client().SetPriorityAsync(Id, new SetBucketPriorityRequest(), Cancellation);
+
+        sent.ShouldBe(
+        [
+            (HttpMethod.Post, Base + "v1/buckets/" + IdText + "/priority", "{\"priority\":3}"),
+            (HttpMethod.Post, Base + "v1/buckets/" + IdText + "/priority", "{\"priority\":null}"),
+        ]);
+    }
+
+    [Fact]
     public async Task Archive_PostsWithoutABody()
     {
         var result = await Client().ArchiveAsync(Id, Cancellation);

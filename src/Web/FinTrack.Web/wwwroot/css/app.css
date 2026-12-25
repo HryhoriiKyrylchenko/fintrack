@@ -37,12 +37,20 @@ h1:focus {
 /* DESIGN 8: the primary action at the bottom right, full width on mobile. */
 .fintrack-form-actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    gap: 8px;
 }
 
 @media (max-width: 599.98px) {
     .fintrack-form-actions .mud-button-root {
         width: 100%;
+    }
+
+    /* DESIGN 10: touch targets of at least 44 px. */
+    .fintrack-form-actions .mud-button-root,
+    .fintrack-review-actions .mud-button-root {
+        min-height: 44px;
     }
 }
 
@@ -443,6 +451,41 @@ h1:focus {
 
 .fintrack-allocation-line .mud-icon-button {
     min-width: 44px;
+    min-height: 44px;
+}
+
+/* A tied target of the ask step (plan 2 step 29): its text shrinks and wraps, the two move buttons keep their size. */
+.fintrack-ask-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--mud-palette-divider);
+}
+
+.fintrack-ask-item:last-child {
+    border-bottom: 0;
+}
+
+.fintrack-ask-item__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.fintrack-ask-item .mud-icon-button {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+/* DESIGN 10: focus follows the moved target, so its ring must be easy to see. */
+.fintrack-ask-item .mud-icon-button:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: -2px;
+}
+
+/* The tick for the preselected part: a touch target of at least 44 px, its label wrapping. */
+.fintrack-preselected .mud-checkbox {
     min-height: 44px;
 }
 

@@ -66,6 +66,7 @@
                             <th scope="col">@L["Buckets.Column.Currency"]</th>
                             <th scope="col">@L["Buckets.Column.Kind"]</th>
                             <th scope="col" class="fintrack-amount-column">@L["Buckets.Column.Limit"]</th>
+                            <th scope="col" class="fintrack-amount-column">@L["Buckets.Column.Priority"]</th>
                             <th scope="col" class="fintrack-actions-column">@L["Buckets.Column.Actions"]</th>
                         </tr>
                     </thead>
@@ -88,6 +89,7 @@
                                         <Amount Value="limit" />
                                     }
                                 </td>
+                                <td class="fintrack-amount-column">@row.Priority?.ToString(CultureInfo.CurrentCulture)</td>
                                 <td class="fintrack-actions-column">
                                     <MudTooltip Text="@L["Buckets.History"]">
                                         <MudIconButton Icon="@Icons.Material.Outlined.ShowChart" aria-label="@L["Buckets.HistoryNamed", name]" Href="@ReportsLinks.BucketHistory(row.Bucket.Id, ReportPeriod.OneYear)" />
@@ -98,11 +100,14 @@
                                             <MudIcon Icon="@Icons.Material.Outlined.Info" Color="Color.Secondary" Size="Size.Small" aria-label="@L["Buckets.SystemHint"]" role="img" />
                                         </MudTooltip>
                                     }
-                                    else if (!row.IsArchived)
+                                    @if (row.CanEdit)
                                     {
-                                        <MudTooltip Text="@L["Buckets.Rename"]">
-                                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)" />
+                                        <MudTooltip Text="@L["Buckets.Edit"]">
+                                            <MudIconButton Icon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.EditNamed", name]" OnClick="() => EditAsync(row)" />
                                         </MudTooltip>
+                                    }
+                                    @if (row.CanArchive)
+                                    {
                                         <MudTooltip Text="@L["Buckets.Archive"]">
                                             <MudIconButton Icon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)" />
                                         </MudTooltip>
@@ -148,6 +153,10 @@
                                 {
                                     <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@L["Buckets.LimitLine", MoneyFormatter.Format(limit, CultureInfo.CurrentCulture)]</MudText>
                                 }
+                                @if (row.Priority is { } priority)
+                                {
+                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="fintrack-figures">@L["Buckets.PriorityLine", priority]</MudText>
+                                }
                                 @if (row.IsSystem)
                                 {
                                     <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-1">@L["Buckets.SystemHint"]</MudText>
@@ -157,14 +166,11 @@
                                 <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.ShowChart" aria-label="@L["Buckets.HistoryNamed", name]" Href="@ReportsLinks.BucketHistory(row.Bucket.Id, ReportPeriod.OneYear)">
                                     @L["Buckets.History"]
                                 </MudButton>
-                                @if (row.CanRename || row.CanArchive || row.CanSetHomeAccounts)
+                                @if (row.CanEdit)
                                 {
-                                    @if (row.CanRename)
-                                    {
-                                        <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.RenameNamed", name]" OnClick="() => RenameAsync(row)">
-                                            @L["Buckets.Rename"]
-                                        </MudButton>
-                                    }
+                                    <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" aria-label="@L["Buckets.EditNamed", name]" OnClick="() => EditAsync(row)">
+                                        @L["Buckets.Edit"]
+                                    </MudButton>
                                     @if (row.CanArchive)
                                     {
                                         <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Archive" aria-label="@L["Buckets.ArchiveNamed", name]" OnClick="() => ArchiveAsync(row)">
@@ -309,20 +315,31 @@
         var model = BucketFormModel.ForCreate(Settings.Settings!.ReportingCurrency);
         var parameters = new DialogParameters<BucketDialog> { { dialog => dialog.Model, model } };
         var reference = await Dialogs.ShowAsync<BucketDialog>(L["Buckets.CreateTitle"], parameters, Options);
-        if (await reference.Result is { Canceled: false, Data: string name })
+        if (await reference.Result is { Canceled: false })
         {
-            Snackbar.Add(L["Buckets.Created", name], Severity.Success);
+            Snackbar.Add(L["Buckets.Created", model.SavedName!], Severity.Success);
+        }
+
+        // Also after Cancel: the bucket may be saved without its priority, or an answer lost after a write.
+        if (model.SentAnything)
+        {
             await LoadAsync();
         }
     }
 
-    private async Task RenameAsync(BucketRow row)
+    private async Task EditAsync(BucketRow row)
     {
-        var parameters = new DialogParameters<BucketDialog> { { dialog => dialog.Model, BucketFormModel.ForRename(row.Bucket) } };
-        var reference = await Dialogs.ShowAsync<BucketDialog>(L["Buckets.RenameTitle", row.DisplayName(L)], parameters, Options);
-        if (await reference.Result is { Canceled: false, Data: string name })
+        var model = BucketFormModel.ForEdit(row.Bucket);
+        var parameters = new DialogParameters<BucketDialog> { { dialog => dialog.Model, model } };
+        var reference = await Dialogs.ShowAsync<BucketDialog>(L["Buckets.EditTitle", row.DisplayName(L)], parameters, Options);
+        if (await reference.Result is { Canceled: false })
         {
-            Snackbar.Add(L["Buckets.Renamed", name], Severity.Success);
+            Snackbar.Add(L["Buckets.Saved", model.SavedName ?? row.DisplayName(L)], Severity.Success);
+        }
+
+        // Also after Cancel: the name may be saved without the priority, or an answer lost after a write.
+        if (model.SentAnything)
+        {
             await LoadAsync();
         }
     }

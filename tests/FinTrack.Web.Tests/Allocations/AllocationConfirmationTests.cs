@@ -219,7 +219,7 @@ public class AllocationConfirmationTests
         var check = FinalCheck.Decide(final, AnswerFor(final, 0m, (null, null), (null, null), (null, null)));
 
         check.Outcome.ShouldBe(FinalCheckOutcome.Confirm);
-        check.DueNow.ShouldBeNull();
+        check.Prepayments.ShouldBeNull();
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class AllocationConfirmationTests
         var check = FinalCheck.Decide(final, AnswerFor(final, 300m, (null, null), (700m, AllocationCap.PlanDue)));
 
         check.Outcome.ShouldBe(FinalCheckOutcome.Prepayment);
-        check.DueNow.ShouldBe(Pln(700m));
+        check.DueNowOf(final.RemainderLine!.Id).ShouldBe(Pln(700m));
         final.RemainderLine!.Amount.ShouldBe(Pln(1000m));
         final.ToCommand(null).Lines[^1].Amount.ShouldBe(Pln(1000m));
     }
@@ -450,7 +450,8 @@ public class AllocationConfirmationTests
         var final = FinalWithRemainderTo(PlanKey(CarPlan));
         var raise = new AllocationRaise(Guid.CreateVersion7(), Pln(3000m));
 
-        var row = AllocationSummary.From(final, new FinalCheck(FinalCheckOutcome.Prepayment, Pln(700m)), raise).Rows[^1];
+        var prepaying = new FinalCheck(FinalCheckOutcome.Prepayment, new Dictionary<Guid, Money> { [final.RemainderLine!.Id] = Pln(700m) });
+        var row = AllocationSummary.From(final, prepaying, raise).Rows[^1];
 
         row.Notes(L, English).ShouldBe(
         [

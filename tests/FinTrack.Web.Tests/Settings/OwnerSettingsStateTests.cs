@@ -100,6 +100,16 @@ public class OwnerSettingsStateTests
     }
 
     [Fact]
+    public async Task ASave_KeepsTheRemainderPolicy()
+    {
+        var state = new OwnerSettingsState(Client(_ => new HttpResponseMessage(HttpStatusCode.NoContent)));
+
+        await state.SaveAsync(new SaveOwnerSettingsRequest(Currency.Pln, "Europe/Warsaw", "pl-PL", RemainderPolicy.Prepay), Cancellation);
+
+        state.Settings!.RemainderPolicy.ShouldBe(RemainderPolicy.Prepay);
+    }
+
+    [Fact]
     public async Task FailedSave_ReturnsTheCode_AndChangesNothing()
     {
         var state = new OwnerSettingsState(Client(request => request.Method == HttpMethod.Get
