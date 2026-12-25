@@ -6,11 +6,13 @@ Phase 1b is complete and merged (step 20: PR #64, `c685928`): plans with carry-o
 
 Phase 2 extends the Budget (ARCHITECTURE 8). The owner compares the app with a spreadsheet every month, so the plan delivers **reconciliation** and the **monthly report** first. Every step keeps the stored format readable: new fields are optional (`MapOptional`), new entry types and collections are additions, and nothing stored by 1a or 1b changes.
 
-Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. Revised and approved 13 Dec 2026 with C21 to C27 (the Accounts context; C26 decided: phase 5a). No new package. A step's status in the Steps table becomes `done` when its pull request is merged.
+Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. Revised and approved 13 Dec 2026 with C21 to C27 (the Accounts context; C26 decided: phase 5a). No new package, except the test-only one of C29. A step's status in the Steps table becomes `done` when its pull request is merged.
 
 **Revision of 13 Dec 2026 (approved 13 Dec 2026).** After stage 2a, Accounts become their own context before stage 2b continues (C21 to C27). Budget stays the allocation ledger (what money is for). Accounts becomes the money ledger (where money is): accounts and balances now, account transactions later. New steps 15 to 22 are inserted, and the former steps 15 to 25 become 23 to 33. Notes written in steps 1 to 14 use the old numbers.
 
 **Revision of 25 Dec 2026 (approved 25 Dec 2026).** Step 31b and C28 add 12 currencies and make a missing rate concern one currency only. No other step is renumbered; step 32 now depends on 31b.
+
+**Second revision of 25 Dec 2026 (approved 25 Dec 2026).** Steps 32b to 32d and C29 add an end-to-end regression suite in C# with the Playwright library: weekly in CI, on demand and at the end of a stage, never a required check. Step 33 runs it in place of clicking the scenario by hand, and gains an exploratory session, an upgrade rehearsal and a short manual check. No other step is renumbered.
 
 ## Phase 2 scope
 
@@ -37,18 +39,20 @@ Status: approved 6 Dec 2026 by the developer, with every decision as written (C1
   - database-side journal paging with a server-side type filter;
   - a marker on a plan version superseded in the same month;
   - 12 more currencies, 15 in total (C28);
-  - mutation testing and replay timing, then verification.
+  - mutation testing and replay timing;
+  - an end-to-end regression suite (C29), then verification.
 - **Not in phase 2:**
   - stored projections and period snapshots (C9; rule 6: the step-19 figures need neither);
   - per-bucket `RemainderPolicy` (C14);
   - an account on Budget entries, and amounts per bucket and account (C3, C25);
   - the money ledger: account transactions, own-account transfers, categories (C21; phase 5a, C26);
   - negative account balances (C2);
-  - the full JSON export (C17).
+  - the full JSON export (C17);
+  - Playwright MCP, pixel comparison, bUnit, automated accessibility checks, and the end-to-end suite as a required check (C29).
 - **Later (unchanged):** loan interest, cross-currency loans, reversing a whole group in one action, notifications.
 - **Other phases:** Investments (accounts that hold assets, market value, portfolio charts), Integrations (imported balances as drafts), Cloud, and any AI or LLM code.
 
-## Decisions (C1 to C28)
+## Decisions (C1 to C29)
 
 Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions.md) (with the contradictions found and the package check). Summary:
 
@@ -71,7 +75,7 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 - **C17.** [Backups and export.](stage-2/decisions.md#c17)
 - **C18.** [CSV format.](stage-2/decisions.md#c18)
 - **C19.** [Database-side journal paging and a type filter.](stage-2/decisions.md#c19)
-- **C20.** [No new package.](stage-2/decisions.md#c20)
+- **C20.** [No new package.](stage-2/decisions.md#c20) (C29 is the one exception, for tests)
 - **C21.** [Two linked ledgers: Budget says what money is for, Accounts says where it is. (changes the spec)](stage-2/decisions.md#c21)
 - **C22.** [An Accounts context now, before stage 2b. (changes the spec)](stage-2/decisions.md#c22)
 - **C23.** [A one-time migration out of Budget: a recorded exception to rule 5. (changes the spec)](stage-2/decisions.md#c23)
@@ -80,6 +84,7 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 - **C26.** [When the money ledger comes: phase 5a, after Investments.](stage-2/decisions.md#c26)
 - **C27.** [Extension points recorded, not built.](stage-2/decisions.md#c27)
 - **C28.** [More currencies; a missing rate concerns one currency only. (changes the spec)](stage-2/decisions.md#c28)
+- **C29.** [An end-to-end suite with the Playwright library, one new test-only package. (changes the spec)](stage-2/decisions.md#c29)
 
 ## Assumptions
 
@@ -204,7 +209,10 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | todo |
 | 31b | [More currencies](stage-2/31b-more-currencies.md) | C | `senior-implementer` (FX, kernel), then `frontend-implementer` | 31 | todo |
 | 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | todo |
-| 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | R | orchestrator | all | todo |
+| 32b | [End-to-end suite: harness and first test](stage-2/32b-e2e-harness.md) | C | `senior-implementer` | 31b, 32 | todo |
+| 32c | [End-to-end suite: the phase 2 scenario](stage-2/32c-e2e-scenario.md) | C | `test-writer` | 32b | todo |
+| 32d | [End-to-end suite: UI behaviour and the exploratory mode](stage-2/32d-e2e-behaviour.md) | M | `test-writer`; skills and docs by the orchestrator | 32b, 32c | todo |
+| 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | M | orchestrator; `test-writer` (exploratory session); `implementer` (one script switch); the developer (upgrade rehearsal, manual check) | all | todo |
 
 ## Phase 2 is complete when...
 
@@ -224,6 +232,8 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 - [ ] `BudgetModelTests` and `AccountsModelTests` cover every new command; every new stored shape has a raw-BSON test; 1a, 1b and (migrated) 2a documents read unchanged.
 - [ ] Mutation testing and timing recorded; no projection unless the timing requires it.
 - [ ] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0).
+- [ ] The end-to-end suite passes on the published, trimmed app, locally and in the weekly CI job: scenario rows 1 to 21, the offline check and the UI behaviour tests. It can only use a `fintrack_e2e_suite_*` database it created (C29).
+- [ ] The exploratory session's and the manual check's findings are triaged, none that stops the phase is open, and the developer's upgrade rehearsal is recorded (step 33).
 - [ ] ARCHITECTURE, CLAUDE.md, CONVENTIONS, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built.
 
 ## Deliberately deferred
@@ -234,6 +244,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
   - per-bucket `RemainderPolicy` (C14);
   - an optional `accountId` on Budget entries without a transaction, and the opening placement (C25 stage 3);
   - negative account balances;
+  - automated accessibility checks and pixel comparison in the end-to-end suite (C29);
   - a date or number format chosen separately from the locale (today the locale decides both);
   - translations of the UI (ARCHITECTURE 2.7; the texts are already in resource files);
   - the extension points of C27: external account ID, a balance recorded only when it changes, auto-confirm of imported balances.
@@ -245,4 +256,4 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 
 ## Verification of the whole phase
 
-Clean clone, build, test, then the scenario through the UI, the offline check and CI: [stage-2/scenario.md](stage-2/scenario.md).
+Clean clone, build, test, then the scenario through the UI, the offline check and CI: [stage-2/scenario.md](stage-2/scenario.md). With C29 the suite does this (steps 32b to 32d); what stays by hand is in [step 33](stage-2/33-phase-2-verification.md).

@@ -3,7 +3,7 @@
 Steps cite this file's rows as "scenario row N". Index: [../stage-2-plan.md](../stage-2-plan.md).
 
 1. Clean clone, then `pwsh scripts/check-prereqs.ps1`, `dotnet build -c Release`, `dotnet test`.
-2. `pwsh scripts/run-local.ps1` on an empty throwaway database, then the scenario below through the UI only. M is the month of the run, M-1 and M-2 the two before it. Locale `pl-PL`, time zone `Europe/Warsaw`, reporting currency PLN. All amounts are invented. Rows 1 to 11 are stage 2a's (step 14); rows 19 to 21 are the Accounts block's (steps 21 and 22), run after row 18. The figures below are for step 33's full run. Steps 21 and 22 come before stage 2b, so they run rows 19 to 21 right after row 11, in the variant written in step 22's file (row 19 without new balances).
+2. `pwsh scripts/run-local.ps1` on an empty throwaway database, then the scenario below through the UI only. M is the month of the run, M-1 and M-2 the two before it. Locale `pl-PL`, time zone `Europe/Warsaw`, reporting currency PLN. All amounts are invented. Rows 1 to 11 are stage 2a's (step 14); rows 19 to 21 are the Accounts block's (steps 21 and 22), run after row 18. The figures below are for step 33's full run. Steps 21 and 22 come before stage 2b, so they run rows 19 to 21 right after row 11, in the variant written in step 22's file (row 19 without new balances). From step 32c (C29), its end-to-end test runs these rows and item 3 through the UI, and step 33 does by hand only what it cannot. Until then, and whenever the suite cannot be used, they are run by hand. A change to a row changes that test too.
 
 | # | Action in the UI | Expected |
 |---|---|---|

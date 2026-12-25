@@ -241,6 +241,7 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 - MudBlazor stays on 9.13.0; 9.14.0 exists, and an upgrade would be its own decision.
 - The Microsoft packages stay on the .NET 10 line.
 - *Refined 7 Dec 2026* (ARCHITECTURE decision log): patch and minor updates of packages already in use are accepted through Dependabot, with CI green, the licence checked and, for MudBlazor, the UI check. Applied the same day: MongoDB.Driver 3.14.1, MudBlazor 9.14.0, xunit.v3 4.0.4, CsCheck 5.0.2. No new package and no major version still holds.
+- *Approved 25 Dec 2026:* one exception, `Microsoft.Playwright`, for a test project only (C29). Nothing the app ships changes.
 
 <a id="c21"></a>
 
@@ -440,6 +441,37 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
   - UAH, TWD, SAR: Frankfurter has no rates, so they would need a second provider. RUB and BGN are no longer published (Bulgaria uses EUR);
   - crypto as currencies: assets of phase 3 (5.1).
 
+<a id="c29"></a>
+
+## C29. An end-to-end suite with the Playwright library; one new package, for tests only. (approved 25 Dec 2026; changes the spec)
+- *Question:* until now each step's UI was checked by Claude with `screenshot.mjs`, and at the end of a stage the scenario was clicked through again. That costs tokens every time and leaves no test behind. CI publishes the trimmed Web app but never starts it.
+- *Two kinds of QA* (agreed with the developer on 25 Dec 2026):
+  - a regression suite that runs without Claude: scenario rows 1 to 21, the offline check and about 10 UI behaviour tests. Weekly in CI, on demand and at the end of a stage; never a required check, so a browser fault cannot block a merge;
+  - exploratory QA by Claude, with a limit on charters and tokens, at the end of a stage or on request (step 33).
+- *Options for the tool:*
+  - (a) `Microsoft.Playwright` with our own fixture;
+  - (b) the same plus `Microsoft.Playwright.Xunit.v3`;
+  - (c) `screenshot.mjs` grown into a test runner, without a package;
+  - (d) Playwright's own test runner in TypeScript.
+- *Recommended: (a).*
+  - The suite needs its own fixture anyway: it starts the Api, the Web app, the rate stub and a database.
+  - (b) mainly saves opening a browser context per test, a few lines. It adds two packages, is built against xunit.v3 1.0.1 while the repository uses 4.0.4 on Microsoft.Testing.Platform, and nobody has checked that they work together here. The waiting assertions are in the base package.
+  - (c) would mean writing the waiting, tracing and request interception that Playwright has. (d) brings npm packages and a second test language into a C# repository.
+- *Licence:* `Microsoft.Playwright` 1.66.1 is MIT (package metadata on nuget.org, 25 Dec 2026). Its declared dependencies are `Microsoft.Bcl.AsyncInterfaces`, `System.ComponentModel.Annotations` and `System.Text.Json`; the CI job Licences checks them. The package carries a Node.js driver, used only by the tests and never published with the app.
+- *Browser:* the installed Edge (Windows) or Chrome (the CI runner), through Playwright's `Channel`. No browser download, on the developer's machine or in CI. Given up: the browser's version is not pinned, which for a weekly check is also a gain.
+- *Relation to C20:* C20 holds for the app and everything it ships. This is one new package for one test project, decided on its own, as CONVENTIONS asks for any new package.
+- *New project:* `tests/FinTrack.E2E.Tests`, which references no project under `src/`.
+- *Target:* the published apps, served by a small server inside the test project (ASP.NET Core from the SDK, no package) with `index.html` for deep links. The Api's address is given by answering `/appsettings.json`; the Api allows that origin with Core Tools' `--cors`.
+- *Rates* come from a local stub with invented values, so converted figures are the same in every run.
+- *Safety:* the suite creates its own `fintrack_e2e_suite_*` database, cannot be given another name, and checks before its first write that the Api really uses it (step 32b).
+- *`screenshot.mjs` stays* for the layout pictures of Web steps: it needs no publish and no build (step 32d).
+- *Rejected:*
+  - Playwright MCP: every click passes through the model, which is the cost this decision removes, and it leaves no test;
+  - running on every pull request: minutes per run, and a browser is the least stable part of CI;
+  - pixel comparison: fonts and browser versions differ between machines, so it fails without a fault;
+  - bUnit: a second UI test library; logic is already tested in plain classes, and what is left needs a real browser;
+  - automated accessibility checks for now: axe-core is MPL-2.0, outside the allowed licences. Step 33 has a manual check instead.
+
 ## Contradictions found, and how the plan resolves them
 
 | # | Issue | Resolution |
@@ -470,6 +502,8 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 | 24 | Rule 9, 2.3 ("two exceptions to owner scoping") and invariant 12: every query and write is filtered by `OwnerId`; rule 7: one transaction writes "the changed mutable documents of that context". The migration lists owners across all owners, reads and deletes raw BSON outside the typed collections, and commits one transaction across Budget's and Accounts' collections and heads. | C23: part of the recorded exception. It lists owner IDs across owners, then reads and writes everything per owner under that owner's ID, in one per-owner transaction spanning both contexts. ARCHITECTURE 2.2, 2.3 (a third exception) and invariant 12 name it; `docs/DECISIONS.md` records it. |
 | 25 | Section 3 and C5: a stored past set is never changed, the format of `ref_fx_rates` does not change, and an answer without a registered currency is refused whole; 2.2 lists the ways reference data is written. A currency registered later would then never have past rates where sets are stored. | C28: a stored rate is final, not the set; an optional `notPublished`; an absent currency is a gap for that currency only. Sections 2.2 and 3 updated in step 31b. |
 | 26 | Section 3: the reporting currency is one of PLN, EUR and USD; the plan's assumption "currencies stay PLN, EUR and USD". | C28: any registered currency, as the Api already accepts. Section 3 updated in step 31b. |
+| 27 | C20: no new package in phase 2; an end-to-end suite needs a browser library. | C29: one test-only package, decided on its own; C20 still holds for the app. |
+| 28 | 2.7: "all tests run on every push"; the end-to-end suite runs weekly and on demand. | C29: it is explicit, as the live-rate and timing tests already are. 2.7 worded in step 32b. |
 
 ## Packages
 
@@ -488,10 +522,19 @@ Checked on NuGet on 6 Dec 2026 (`dotnet package search --exact-match`). Licences
 | CsCheck | 5.0.1 | 5.0.2 | Apache-2.0 | stays |
 | dotnet-stryker (tool) | 5.1.0 | 5.2.0 | Apache-2.0 | stays; an upgrade may be considered in step 32 |
 
-**No new package is proposed.**
+**No new package is proposed** (6 Dec 2026; C29 adds one for tests, below).
 
 **C21 to C27 (13 Dec 2026): no new package.** The new projects need your approval (CLAUDE.md: "no new project without asking"):
 - `src/Accounts/FinTrack.Accounts.Domain`, `.Application`, `.Contracts`, `.Infrastructure` (C22), with the packages of the Budget projects of the same role;
 - `tests/FinTrack.Accounts.Domain.Tests`, `FinTrack.Accounts.Application.Tests`, `FinTrack.Accounts.Infrastructure.IntegrationTests`. The Api tests stay in `FinTrack.Api.IntegrationTests`, folder `Accounts/`;
 - `src/Tools/FinTrack.Tools.Migrate` (console, C23): `MongoDB.Driver` and `Microsoft.Extensions.*`, both already in use. It has no command-line package; it reads its arguments by hand;
 - `tests/FinTrack.Tools.IntegrationTests`.
+
+**C29 (25 Dec 2026): one new package and one new project, approved 25 Dec 2026:**
+
+| Package | Version | Licence | Note |
+|---|---|---|---|
+| Microsoft.Playwright | 1.66.1 | MIT | only in `tests/FinTrack.E2E.Tests` (new project) |
+| Microsoft.Playwright.Xunit.v3 | 1.66.1 | MIT | not used: C29, option (b) |
+
+`MongoDB.Driver` joins the new project too; it is already in use.
