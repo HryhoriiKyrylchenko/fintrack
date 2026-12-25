@@ -249,7 +249,7 @@ try {
         ["e2e.js", "db.getSiblingDB('fintrack_e2e_2_step17').dropDatabase()\n", 0]]) {
         const path = join(dir, name);
         writeFileSync(path, content);
-        const command = `mongosh "mongodb://localhost:27017/?replicaSet=rs0" --file ${path.replace(/\\/g, "/")}`;
+        const command = `mongosh "mongodb://localhost:27017/?replicaSet=rs0" --file .claude/metrics/hook-test/${name}`;
         expect(`bash-guard: mongosh --file ${name}`, run("bash-guard.mjs", { tool_name: "Bash", tool_input: { command }, cwd: repoRoot }), expected);
     }
 } finally {

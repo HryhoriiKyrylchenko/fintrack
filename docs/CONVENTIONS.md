@@ -23,6 +23,7 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `e2e-r
 ## CI
 
 - **On every pull request** (`.github/workflows/ci.yml`, with a MongoDB 8.0 single-node replica set):
+  - The self-test of the Claude Code hooks, first in the job `Build and test`, so a broken guard blocks the merge.
   - `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`.
   - Parallel jobs: `Publish` (the Api and the Web app; artifacts on `main`) and `Licences` (every package, transitive ones included, against `.github/allowed-licences.json`, with the local tool `nuget-license`).
   - Actions are pinned to commit SHAs, and Dependabot updates them.
