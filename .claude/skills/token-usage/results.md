@@ -255,3 +255,22 @@ Two `ledger` slices: the first on Opus (planner and handler), the second on Sonn
 | **total** | | 131 | | | 20.2M | 241.8k |
 
 Lesson: a C step at the cost of an M back-end step (step 27: 19.6M). One review and no fix round by an agent kept it there. The main session was 48 % (9.7M; step 27: 55 %) and held 130.9k before the first delegation; slice 1 was 29 % (5.9M) and peaked at 310.7k.
+
+### Step 29 (Web, C), sessions `671e5c6c`, `08991e3a` and `3436e1ba`
+
+Two `frontend-implementer` slices on Sonnet, then a new session for the verification run and the review. The third session made the browser check of the two cases left open (PR #128).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main (slices) | Opus | 18 | 159.1k | 207.1k | 2.6M | 19.9k |
+| frontend-implementer (slice 1: Web logic) | Sonnet | 23 | - | 261.3k | 3.8M | 102.0k |
+| frontend-implementer (slice 2: screens and docs) | Sonnet | 18 | - | 183.3k | 2.2M | 48.4k |
+| main (verification, review, close) | Opus | 32 | 97.0k | 171.5k | 4.4M | 22.3k |
+| test-writer (verification run) | Sonnet | 42 | - | 310.6k | 8.0M | 71.7k |
+| code-reviewer (review) | Opus | 8 | - | 215.7k | 0.9M | 21.0k |
+| code-reviewer (second review) | Opus | 6 | - | 109.0k | 0.4M | 6.6k |
+| main (browser check) | Opus | 14 | 97.6k | 115.6k | 1.4M | 9.3k |
+| test-writer (browser check) | Sonnet | 12 | - | 124.8k | 0.8M | 19.0k |
+| **total** | | 173 | | | 24.5M | 320.2k |
+
+Lesson: the handover to a new session kept the main sessions at 34 % (8.4M; step 28: 48 %), though the step is larger. The verification run became the largest single part (8.0M, 33 %) and peaked at 310.6k.
