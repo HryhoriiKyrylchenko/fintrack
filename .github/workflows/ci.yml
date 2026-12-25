@@ -33,6 +33,12 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The Claude Code hooks that keep commands away from the real database. A step of this job, not a job
+      # of its own, so that it is part of a required check. Needs only Node.js, which the runner image has.
+      - name: Self-test of the Claude Code hooks
+        run: node .claude/hooks/test-hooks.mjs
+
       # 8.0 (the default of the action) is the oldest supported server version (ARCHITECTURE 2.2).
       - name: Start MongoDB
         uses: ./.github/actions/start-mongo
