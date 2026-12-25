@@ -12,8 +12,9 @@ const repoRoot = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", "..
 
 // The local database `fintrack` holds the developer's real data. Throwaway databases have a suffix
 // (fintrack_e2e_*, fintrack_it_*, fintrack_budget_*), so the bare lower-case word is the real one;
-// paths and namespaces are spelled `FinTrack`.
-const realDatabase = /(?<![\w-])fintrack(?![\w-])/;
+// paths and namespaces are spelled `FinTrack`. A copy restored by backup-local.ps1 holds the same data:
+// fintrack_restored_<yyyy-MM-dd_HHmm>. A restored throwaway (fintrack_e2e_*_restored_*) stays allowed.
+const realDatabase = /(?<![\w-])fintrack(_restored[\w-]*)?(?![\w-])/;
 const throwawayDatabase = /Mongo__DatabaseName\s*=\s*['"]?fintrack_e2e_\w+/;
 
 let input = {};
@@ -68,7 +69,7 @@ function check(cmd, cwd, branchOf) {
 function checkDatabase(cmd, cwd) {
     // git and gh never reach MongoDB, and their messages may name the tools and the database in prose.
     if (/^\s*(cd\s+("[^"]*"|\S+)\s*&&\s*)?("[^"]*gh(\.exe)?"|\S*\bgh(\.exe)?|git)\s/.test(cmd)) return null;
-    const realData = "the database `fintrack` holds the developer's real data; Claude never reads, writes or drops it. Use a throwaway `fintrack_e2e_*` database (skill e2e-run); anything on the real data the developer runs themselves.";
+    const realData = "the database `fintrack` and its restored copies (`fintrack_restored_*`) hold the developer's real data; Claude never reads, writes or drops them. Use a throwaway `fintrack_e2e_*` database (skill e2e-run); anything on the real data the developer runs themselves.";
     if (/(^|[\s;&|(/\\])(mongosh|mongo|mongodump|mongorestore|mongoimport|mongoexport)(\.exe)?(\s|$)/.test(cmd)) {
         if (realDatabase.test(cmd)) return realData;
         for (const script of cmd.match(/[^\s'"]+\.js\b/g) ?? []) {
@@ -83,8 +84,8 @@ function checkDatabase(cmd, cwd) {
         return "starting the Api without a throwaway database would open the real `fintrack` (local.settings.json). Set `$env:Mongo__DatabaseName = 'fintrack_e2e_<phase>_step<NN>'` in the same command (skill e2e-run).";
     }
     if (/\bFinTrack\.Tools\b/.test(cmd) && realDatabase.test(cmd)) return realData;
-    if (/\bbackup-local\.ps1\b/.test(cmd) && /-TargetDatabase\s+['"]?fintrack['"]?(\s|$)/i.test(cmd)) {
-        return "restoring into `fintrack` replaces the developer's real data; only the developer does that.";
+    if (/\bbackup-local\.ps1\b/.test(cmd) && /-TargetDatabase(\s+|:\s*)['"]?fintrack(_restored[\w-]*)?(?![\w-])/i.test(cmd)) {
+        return "restoring into `fintrack` or a restored copy of it (`fintrack_restored_*`) replaces the developer's real data; only the developer does that.";
     }
     return null;
 }

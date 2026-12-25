@@ -5,7 +5,7 @@ description: Run FinTrack end to end on a throwaway MongoDB database (run-local.
 
 # End-to-end run on a throwaway database
 
-The real database `fintrack` holds the developer's data. **Never** read from it, write to it or drop it in a check. The hook `.claude/hooks/bash-guard.mjs` blocks Mongo tools that name `fintrack`, and starting the Api unless the same command sets `Mongo__DatabaseName` to a `fintrack_e2e_*` name.
+The real database `fintrack` and its restored copies (`fintrack_restored_*`) hold the developer's data. **Never** read from them, write to them or drop them in a check. The hook `.claude/hooks/bash-guard.mjs` blocks Mongo tools that name one of them, and starting the Api unless the same command sets `Mongo__DatabaseName` to a `fintrack_e2e_*` name.
 
 ## 1. Start
 
