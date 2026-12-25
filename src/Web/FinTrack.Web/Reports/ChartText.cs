@@ -14,7 +14,7 @@ namespace FinTrack.Web.Reports;
 public static class ChartText
 {
     /// <summary>
-    /// The label of each month on the X axis and in the tooltip: short month and year in the owner's locale, and "Today" for the current
+    /// The label of each month on the X axis and in the tooltip: short month and year ("Nov 26"), and "Today" for the current
     /// month. Labels are unique, which the tooltip relies on.
     /// </summary>
     public static string[] MonthLabels(IEnumerable<YearMonth> months, YearMonth current, IStringLocalizer<SharedResource> localizer, CultureInfo culture)

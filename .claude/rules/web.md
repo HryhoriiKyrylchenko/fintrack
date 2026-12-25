@@ -9,7 +9,7 @@ paths:
 Binding with `CLAUDE.md` for everything in `src/Web/FinTrack.Web`. Visual rules (theme tokens, layout, states, charts) are in `docs/DESIGN.md`; read the sections the screen touches (6 numbers, 8 layout, 9 states, 12 charts).
 
 - UI text: English only for now, but every user-facing string comes from resource files (`IStringLocalizer`); no hard-coded or concatenated strings.
-- Format numbers, dates and money by the user's locale setting: it is the app's `CurrentCulture` (applied in `Program.cs` before the first render), so format with the current culture. Show instants in the owner's time zone (`OwnerDate.LocalTime`), and take "today" from `OwnerDate.Today`.
+- Format numbers, dates and money by the user's locale setting: it is the app's `CurrentCulture` (applied in `Program.cs` before the first render), so format with the current culture. Month and day names come from the app's language instead (`OwnerCulture`), so a culture made for the UI comes from `OwnerCulture.For`, not from `CultureInfo.GetCultureInfo`. Show instants in the owner's time zone (`OwnerDate.LocalTime`), and take "today" from `OwnerDate.Today`.
 - Money in the Web app: show it only through `MoneyFormatter` or the `Amount` component (ISO code, currency precision, real minus sign), and read typed amounts only through `MoneyInput.Parse` (strict, never rounds).
 - Show errors with `ErrorAlert` / `SharedResource.ErrorText(localizer, ErrorInfo, culture)`; a code with parameters may add an `Error.<code>.WithParams` template next to its plain text.
 - Shared pieces (`Amount`, `ErrorAlert`, `EmptyState`, `CardSkeletons`, `TableSkeleton`) live in `src/Web/FinTrack.Web/Shared`.
