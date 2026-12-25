@@ -1,6 +1,6 @@
-# Phase 2 decisions (C1 to C27)
+# Phase 2 decisions (C1 to C28)
 
-C1 to C20 approved with the plan on 6 Dec 2026. C21 to C27 (the Accounts context, inserted before stage 2b) added and approved on 13 Dec 2026. Index: [../stage-2-plan.md](../stage-2-plan.md). A step file names the decisions it depends on; read those, not the whole file.
+C1 to C20 approved with the plan on 6 Dec 2026. C21 to C27 (the Accounts context, inserted before stage 2b) added and approved on 13 Dec 2026. C28 (more currencies) added and approved on 25 Dec 2026. Index: [../stage-2-plan.md](../stage-2-plan.md). A step file names the decisions it depends on; read those, not the whole file.
 
 Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b). The ones that change the spec or DESIGN are marked **(changes the spec)** or **(changes DESIGN)**, and step 1 records them.
 
@@ -420,6 +420,26 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 - *Account transactions, categories and the transaction-to-draft link* (C21, C25).
 - Each is additive to the stored shapes of phase 2, and none is built in phase 2.
 
+<a id="c28"></a>
+
+## C28. More currencies; a missing rate concerns one currency only. (changes the spec)
+- *Currencies:* 12 more, 15 in total: CZK, DKK, HUF, RON, SEK, GBP, CHF, NOK, JPY, CAD, AUD, CNY. All have 2 decimals except JPY (0). Checked against Frankfurter on 25 Dec 2026: each is published on every publication day since its first one (4 Jan 1999; CNY 13 Jan 2000). Any of them can be a bucket's, an account's or the reporting currency.
+- *A code is never removed.* Stored entries are read strictly (2.2). A currency that is no longer published stays registered; its amounts stay correct in their own currency.
+- *Not published is not a bad answer.* Frankfurter silently leaves out a currency it has no rate for. Today one absent currency refuses the whole answer, so CNY would make every range starting before 13 Jan 2000 fail for PLN too, and one retired currency would stop all new rates. Now the day is stored without it, and only that currency is missing. A value that is present but malformed, or a day with no asked currency at all, still refuses the whole answer.
+- *What was asked is recorded on the set:* an optional element `notPublished` in `ref_fx_rates` with the codes asked and not returned, written only when there are any. For each currency a set then has a rate, or says "not published" (a final gap, no request), or says nothing: never asked, so it is fetched. Sets stored before this step need no upcaster, and `ref_fx_rate_ranges` keeps its meaning (which days were published, the same for every currency).
+- *A stored rate is final (refines C5's "a historical set is final"):* a time-series fetch may add missing currencies to a stored set, never change a stored value. It is one atomic update per set in which stored values win, so concurrent fetches and repeats give the same result. The current-rate path still replaces the latest rate date's set, as before.
+- *Current rates:* today's set is used when it knows both currencies; otherwise one request, whose answer is recorded, so a retired currency does not cause a request on every call. A currency missing from the newest set has no current rate: the converted total is left out with `fx.rate_unavailable`. An old rate of a retired currency is not used.
+- *All or nothing per date* (`GetRatesOnAsync`) stays. A report asks for the union of the currencies it needs, so a currency would also leave gaps on days outside its published years when it holds nothing there. For the 15 that means only CNY before 2000; the step that meets the first retirement decides about the rest.
+- *Web:* one ordered list (PLN, EUR, USD, then by code) for every screen, still in a `MudSelect`: 15 rows scroll easily, a select opens no keyboard on a phone and can never be empty. A searchable field, as for time zones, is worth it only for a much longer list. The entry form offers `Unallocated` only for the reporting currency and the currencies of the owner's buckets, because 15 "Unallocated" rows would hide the buckets.
+- *Rejected:*
+  - the asked currencies on each recorded range, with a missing element read as PLN and USD: a second place to judge per currency, a rule that remembers history, and no help for current-rate sets, which have no range;
+  - a one-time backfill or deleting the stored sets: a migration for public data that is fetched on demand anyway;
+  - falling back to a retired currency's last rate: it would pass for a current one for years;
+  - INR, KRW, BRL, MXN (left out by the developer, 25 Dec 2026), HKD, SGD, NZD, TRY, IDR, MYR, PHP, THB, ZAR, ILS: published, but not needed now; each is one registration line, one list entry and one text later;
+  - ISK: published, but with a gap from 2008 to 2018;
+  - UAH, TWD, SAR: Frankfurter has no rates, so they would need a second provider. RUB and BGN are no longer published (Bulgaria uses EUR);
+  - crypto as currencies: assets of phase 3 (5.1).
+
 ## Contradictions found, and how the plan resolves them
 
 | # | Issue | Resolution |
@@ -448,6 +468,8 @@ Numbered **C** so they cannot be confused with D1 to D17 (1a) and B1 to B23 (1b)
 | 22 | 2.1: a context reads another context's data only through `Contracts`; owner settings live in Budget (section 3). | C22: Accounts sends `GetOwnerSettings` (`Budget.Contracts`), and Budget's reconciliation sends `GetAccountBalancesOn` (`Accounts.Contracts`). No project cycle: each Application references only the other's Contracts. |
 | 23 | Rule 4 and the architecture guard: only Infrastructure projects reference `MongoDB.Driver`; the migration tool needs it and both contexts' Infrastructure. | C23: a new guard role `Tool` (`src/Tools/`) that may do so, and that nothing references. ARCHITECTURE 2.2 and CONVENTIONS name it. |
 | 24 | Rule 9, 2.3 ("two exceptions to owner scoping") and invariant 12: every query and write is filtered by `OwnerId`; rule 7: one transaction writes "the changed mutable documents of that context". The migration lists owners across all owners, reads and deletes raw BSON outside the typed collections, and commits one transaction across Budget's and Accounts' collections and heads. | C23: part of the recorded exception. It lists owner IDs across owners, then reads and writes everything per owner under that owner's ID, in one per-owner transaction spanning both contexts. ARCHITECTURE 2.2, 2.3 (a third exception) and invariant 12 name it; `docs/DECISIONS.md` records it. |
+| 25 | Section 3 and C5: a stored past set is never changed, the format of `ref_fx_rates` does not change, and an answer without a registered currency is refused whole; 2.2 lists the ways reference data is written. A currency registered later would then never have past rates where sets are stored. | C28: a stored rate is final, not the set; an optional `notPublished`; an absent currency is a gap for that currency only. Sections 2.2 and 3 updated in step 31b. |
+| 26 | Section 3: the reporting currency is one of PLN, EUR and USD; the plan's assumption "currencies stay PLN, EUR and USD". | C28: any registered currency, as the Api already accepts. Section 3 updated in step 31b. |
 
 ## Packages
 

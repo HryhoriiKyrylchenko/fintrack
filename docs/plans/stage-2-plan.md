@@ -10,6 +10,8 @@ Status: approved 6 Dec 2026 by the developer, with every decision as written (C1
 
 **Revision of 13 Dec 2026 (approved 13 Dec 2026).** After stage 2a, Accounts become their own context before stage 2b continues (C21 to C27). Budget stays the allocation ledger (what money is for). Accounts becomes the money ledger (where money is): accounts and balances now, account transactions later. New steps 15 to 22 are inserted, and the former steps 15 to 25 become 23 to 33. Notes written in steps 1 to 14 use the old numbers.
 
+**Revision of 25 Dec 2026 (approved 25 Dec 2026).** Step 31b and C28 add 12 currencies and make a missing rate concern one currency only. No other step is renumbered; step 32 now depends on 31b.
+
 ## Phase 2 scope
 
 - **In, stage 2a (reconcile and report):**
@@ -34,6 +36,7 @@ Status: approved 6 Dec 2026 by the developer, with every decision as written (C1
   - `Priority` and `RemainderPolicy`, with automatic and semi-automatic allocation;
   - database-side journal paging with a server-side type filter;
   - a marker on a plan version superseded in the same month;
+  - 12 more currencies, 15 in total (C28);
   - mutation testing and replay timing, then verification.
 - **Not in phase 2:**
   - stored projections and period snapshots (C9; rule 6: the step-19 figures need neither);
@@ -45,7 +48,7 @@ Status: approved 6 Dec 2026 by the developer, with every decision as written (C1
 - **Later (unchanged):** loan interest, cross-currency loans, reversing a whole group in one action, notifications.
 - **Other phases:** Investments (accounts that hold assets, market value, portfolio charts), Integrations (imported balances as drafts), Cloud, and any AI or LLM code.
 
-## Decisions (C1 to C27)
+## Decisions (C1 to C28)
 
 Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions.md) (with the contradictions found and the package check). Summary:
 
@@ -76,10 +79,11 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 - **C25.** [Exact amounts per bucket and account: derived later, in three stages. (changes the spec)](stage-2/decisions.md#c25)
 - **C26.** [When the money ledger comes: phase 5a, after Investments.](stage-2/decisions.md#c26)
 - **C27.** [Extension points recorded, not built.](stage-2/decisions.md#c27)
+- **C28.** [More currencies; a missing rate concerns one currency only. (changes the spec)](stage-2/decisions.md#c28)
 
 ## Assumptions
 
-- Currencies stay PLN, EUR and USD; reconciliation and reports are per currency first, converted second (invariant 11).
+- Currencies stay PLN, EUR and USD until step 31b (C28); reconciliation and reports are per currency first, converted second (invariant 11).
 - Reports are "as known today" (C6): a backdated entry changes past months' figures, and each report says so.
 - A month end is the last day of the month in the owner's time zone; the current month's point is today.
 - Frankfurter's time-series endpoint answers a range of business days with EUR as base; step 7 pins its shape with a recorded answer (tests never call the network).
@@ -198,7 +202,8 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | done |
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | todo |
 | 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | todo |
-| 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31 | todo |
+| 31b | [More currencies](stage-2/31b-more-currencies.md) | C | `senior-implementer` (FX, kernel), then `frontend-implementer` | 31 | todo |
+| 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | todo |
 | 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | R | orchestrator | all | todo |
 
 ## Phase 2 is complete when...
@@ -215,6 +220,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 - [ ] Goals show the required monthly amount and a forecast, never stored (C16).
 - [ ] Automatic and semi-automatic allocation propose by priority, ask on a tie, and write only what is confirmed; invariant 9 (C14, C15).
 - [ ] The Journal pages in the database with a type filter (C19).
+- [ ] 15 currencies can be used for buckets, accounts and reporting, one of them (JPY) without decimals; past rates of a new currency are added to stored days without changing a stored value, and a currency without a rate leaves the others' rates intact (C28).
 - [ ] `BudgetModelTests` and `AccountsModelTests` cover every new command; every new stored shape has a raw-BSON test; 1a, 1b and (migrated) 2a documents read unchanged.
 - [ ] Mutation testing and timing recorded; no projection unless the timing requires it.
 - [ ] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0).
@@ -228,6 +234,8 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
   - per-bucket `RemainderPolicy` (C14);
   - an optional `accountId` on Budget entries without a transaction, and the opening placement (C25 stage 3);
   - negative account balances;
+  - a date or number format chosen separately from the locale (today the locale decides both);
+  - translations of the UI (ARCHITECTURE 2.7; the texts are already in resource files);
   - the extension points of C27: external account ID, a balance recorded only when it changes, auto-confirm of imported balances.
 - **Phase 3:** asset-holding accounts and their kinds in the Accounts context, `Location` through `Accounts.Contracts`, home accounts of investment buckets, investment buckets in reconciliation, the dashed net-invested line.
 - **The money ledger** (C21, C25 stage 2; phase 5a, after Investments, C26): account transactions by hand, own-account transfers naming a bucket, spending categories, the transaction-to-draft link.
