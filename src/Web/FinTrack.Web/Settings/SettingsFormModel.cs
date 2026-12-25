@@ -95,20 +95,13 @@ public sealed class SettingsFormModel
     /// <summary>How an amount in the chosen currency and a date look in the chosen locale; <c>null</c> when the locale is not known here.</summary>
     public LocalePreview? Preview()
     {
-        if (string.IsNullOrEmpty(Locale))
+        // The culture the app would use, so the preview shows what the screens will.
+        if (string.IsNullOrEmpty(Locale) || OwnerCulture.For(Locale) is not { } culture)
         {
             return null;
         }
 
-        try
-        {
-            var culture = CultureInfo.GetCultureInfo(Locale, predefinedOnly: true);
-            return new LocalePreview(MoneyFormatter.Format(Money.From(SampleAmount, ReportingCurrency), culture), SampleDate.ToString("d", culture));
-        }
-        catch (CultureNotFoundException)
-        {
-            return null;
-        }
+        return new LocalePreview(MoneyFormatter.Format(Money.From(SampleAmount, ReportingCurrency), culture), SampleDate.ToString("d", culture));
     }
 
     private OwnerSettingsDto ToDto() => new(ReportingCurrency, TimeZone, Locale) { RemainderPolicy = RemainderPolicy };

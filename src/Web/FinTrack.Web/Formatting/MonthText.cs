@@ -4,9 +4,9 @@ using FinTrack.Shared.Kernel.Time;
 namespace FinTrack.Web.Formatting;
 
 /// <summary>
-/// Months as the owner sees them (DESIGN 6): the culture's year-month pattern ("November 2026", "listopad 2026"). Every screen and
-/// the error texts format a month here, so one month reads the same everywhere. Also the conversion to and from the month picker,
-/// which works on whole dates.
+/// Months as the owner sees them (DESIGN 6): the culture's year-month pattern, in the app's language ("November 2026"; <c>OwnerCulture</c>).
+/// Every screen and the error texts format a month here, so one month reads the same everywhere. Also the conversion to and from the
+/// month picker, which works on whole dates.
 /// </summary>
 public static class MonthText
 {

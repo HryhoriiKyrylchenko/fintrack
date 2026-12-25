@@ -19,7 +19,7 @@ The first screen asks for three settings, prefilled from your browser:
 
 - **Reporting currency** (PLN, EUR or USD): totals across currencies are shown in it. You can switch it at any time.
 - **Time zone**: decides which day is "today", the default date of a new entry and the latest one allowed.
-- **Number and date format**: how amounts and dates are written (`1 234,56 PLN` or `PLN 1,234.56`). The texts stay in English. Changing it later restarts the app.
+- **Number and date format**: how amounts and dates are written (`1 234,56 PLN` or `PLN 1,234.56`). The texts and the names of months and days stay in English. Changing it later restarts the app.
 
 All three can be changed later under **Settings**, which also has *When money is left over*: what **Allocate a payment** preselects for the rest of a payment (*Ask me each time*, the default, preselects nothing). It only preselects; nothing is saved until you confirm. **Settings → System status** shows whether the app reaches its server and database.
 

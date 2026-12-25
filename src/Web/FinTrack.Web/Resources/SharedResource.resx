@@ -128,7 +128,7 @@
     <value>Number and date format</value>
   </data>
   <data name="Settings.Locale.Help" xml:space="preserve">
-    <value>How numbers, dates and amounts are written. The texts stay in English.</value>
+    <value>How numbers, dates and amounts are written. The texts and the names of months and days stay in English.</value>
   </data>
   <data name="Settings.Locale.Required" xml:space="preserve">
     <value>Choose a format.</value>

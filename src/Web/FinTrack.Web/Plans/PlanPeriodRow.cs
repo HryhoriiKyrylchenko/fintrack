@@ -85,7 +85,7 @@ public sealed record PlanPeriodRow(PlanPeriodDto Period, YearMonth Current)
     /// <summary>The label's colour: success for a paid month, the default otherwise (the icon and text carry the meaning).</summary>
     public Color Color => Period.State == PlanPeriodState.Paid ? Color.Success : Color.Default;
 
-    /// <summary>The month in the owner's year-month pattern.</summary>
+    /// <summary>The month as every screen shows it (<see cref="MonthText"/>).</summary>
     public string MonthLabel(CultureInfo culture) => MonthText.Format(Period.Month, culture);
 
     /// <summary>"Accrued X, settled Y" for the narrow layout.</summary>
