@@ -21,13 +21,15 @@ The first screen asks for three settings, prefilled from your browser:
 - **Time zone**: decides which day is "today", the default date of a new entry and the latest one allowed.
 - **Number and date format**: how amounts and dates are written (`1 234,56 PLN` or `PLN 1,234.56`). The texts stay in English. Changing it later restarts the app.
 
-All three can be changed later under **Settings**. **Settings → System status** shows whether the app reaches its server and database.
+All three can be changed later under **Settings**, which also has *When money is left over*: what **Allocate a payment** preselects for the rest of a payment (*Ask me each time*, the default, preselects nothing). It only preselects; nothing is saved until you confirm. **Settings → System status** shows whether the app reaches its server and database.
 
 On a wide screen the pages are listed on the left: Overview, Buckets, Plans, Loans, Reports, Journal, Settings. On a phone the bar at the bottom holds Overview, Plans, Journal and Reports; **More** opens the rest (Buckets, Loans, Settings).
 
 ## Set up your buckets
 
 On **Buckets**, create one bucket for each purpose you set money aside for (a cushion, a car, a holiday). Each bucket has one currency, which cannot change later. Choose **Investment** for money put into a portfolio: it records what you put in (no market value yet), and spending from it is not possible.
+
+*Edit* on **Buckets** renames a bucket and sets its optional **priority** (1 to 99, 1 comes first; also for Unallocated, which cannot be renamed). Only buckets with a priority take part in *Propose for me* when you allocate a payment.
 
 *Home accounts* on **Buckets** says where a savings bucket's money is: tick one or more (at most 10) of your active accounts in the bucket's currency, also for Unallocated; ticking none clears them. It moves no money. An account you archive later stays listed until you next save the bucket's home accounts, which removes it. Investment buckets have no home accounts.
 
@@ -76,6 +78,8 @@ A bucket can have a limit, the most it should hold (a goal). *Set limit* on **Bu
 ## Split one payment
 
 *Allocate a payment* on the **Overview** splits one payment (from outside, or from a bucket such as Unallocated) across plans, loans and buckets. Add a line for each, then *Preview*: the proposal caps each line at what the plan asks now, what the loan still owes or what the bucket's limit leaves, and asks where the rest goes. The summary shows every entry that will be saved; nothing is written until you confirm, and all its entries are saved together.
+
+*Propose for me* fills in the lines for you: after the lines you entered (empty ones are ignored), it serves the buckets by priority, their plans' missing months, the loans they lent and what their plans ask this month. When buckets of the same priority want more than is left, you put them in order with *Move up* and *Move down* and choose *Use this order*. With a setting under *When money is left over*, as much of the rest as fits there comes preselected; untick it to choose yourself.
 
 A line can also be **All loans of <bucket>**: the payment is shared among that bucket's open loans in proportion to what each still owes, and the proposal shows each loan's share. A loan whose share comes to zero gets nothing and is not saved.
 

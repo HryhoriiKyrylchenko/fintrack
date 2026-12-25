@@ -17,7 +17,9 @@ namespace FinTrack.Web.Allocations;
 /// <param name="Amount">What is sent, in the payment's currency.</param>
 /// <param name="IsRemainder">Whether this is the line that carries the remainder.</param>
 /// <param name="PartOf">For the share of a line to all loans of a bucket, that line's target; otherwise <c>null</c>.</param>
-public sealed record FinalLine(Guid Id, AllocationTarget Target, Money Amount, bool IsRemainder, AllocationTarget? PartOf = null);
+/// <param name="Preselected">The preselected part of the remainder that <paramref name="Amount"/> includes, or <c>null</c>.</param>
+public sealed record FinalLine(
+    Guid Id, AllocationTarget Target, Money Amount, bool IsRemainder, AllocationTarget? PartOf = null, Money? Preselected = null);
 
 /// <summary>The confirmed raise of a limit that goes with the remainder's line (plan 1b B12): the new limit and its ID, made once per form.</summary>
 /// <param name="Id">The ID of the limit change.</param>
@@ -26,13 +28,16 @@ public sealed record AllocationRaise(Guid Id, Money Limit);
 
 /// <summary>
 /// Exactly what is sent once the owner has confirmed the preview (plan 1b step 18, B16): the lines at their proposed amounts (those proposed
-/// at zero are left out) and the remainder as one more line, or, from a bucket, an amount without the remainder when the owner leaves it
-/// there. Built from the Api's own figures; nothing is edited and no line's amount is added to.
+/// at zero are left out), the preselected part of the remainder when the owner took it, and what is left of the remainder as one more
+/// line, or, from a bucket, an amount without it when the owner leaves it there. Built from the Api's own figures; nothing is edited,
+/// and only the preselected part is ever added to a line.
 /// </summary>
 public sealed class FinalAllocation
 {
-    private FinalAllocation(AllocationDraft draft, AllocationPreview preview, AllocationRemainderChoice? choice, IReadOnlyList<FinalLine> lines, Money amount)
+    private FinalAllocation(
+        AllocationDraft draft, AllocationPreview preview, AllocationRemainderChoice? choice, IReadOnlyList<FinalLine> lines, Money amount, Money leftOver)
     {
+        LeftOver = leftOver;
         Draft = draft;
         Preview = preview;
         Choice = choice;
@@ -59,7 +64,10 @@ public sealed class FinalAllocation
     public FinalLine? RemainderLine => Lines.Count > 0 && Lines[^1].IsRemainder ? Lines[^1] : null;
 
     /// <summary>Whether the remainder stays in the source bucket.</summary>
-    public bool StaysInSource => Preview.HasRemainder && Choice is { IsLeave: true };
+    public bool StaysInSource => LeftOver.Amount > 0m && Choice is { IsLeave: true };
+
+    /// <summary>What was left of the remainder after the preselected part, the owner's to place.</summary>
+    public Money LeftOver { get; }
 
     /// <summary>The code of the Web check of the number of lines to send.</summary>
     public const string LinesTooManyCode = "input.lines_too_many";
@@ -74,14 +82,14 @@ public sealed class FinalAllocation
     /// <see cref="TooManyLines"/> for what the preview <paramref name="preview"/> would send with the remainder choice <paramref name="choice"/>
     /// as it is now (no choice yet: the lines without the remainder's), so a change of choice changes the answer.
     /// </summary>
-    public static ErrorInfo? TooManyLinesOf(AllocationPreview preview, AllocationRemainderChoice? choice)
+    public static ErrorInfo? TooManyLinesOf(AllocationPreview preview, AllocationRemainderChoice? choice, bool usePreselected = false)
     {
         ArgumentNullException.ThrowIfNull(preview);
-        var count = preview.Rows.SelectMany(SentLines).Count() + (preview.HasRemainder && choice?.Target is not null ? 1 : 0);
+        var count = LinesOf(preview, usePreselected).Count + (preview.LeftAfter(usePreselected).Amount > 0m && choice?.Target is not null ? 1 : 0);
         return TooManyLinesFor(count);
     }
 
-    private static ErrorInfo? TooManyLinesFor(int count) => count > PreviewAllocation.MaxLines
+    internal static ErrorInfo? TooManyLinesFor(int count) => count > PreviewAllocation.MaxLines
         ? new ErrorInfo(
             LinesTooManyCode,
             new Dictionary<string, string>
@@ -95,42 +103,84 @@ public sealed class FinalAllocation
     public bool IsEmpty => Lines.Count == 0;
 
     /// <summary>
-    /// What will be sent, or <c>null</c> when the preview leaves a remainder and no choice was made for it (<c>input.remainder_required</c>).
+    /// What will be sent, or <c>null</c> while a tie is open, or when something is left to place and no choice was made for it
+    /// (<c>input.remainder_required</c>).
     /// </summary>
     /// <param name="draft">The allocation as asked.</param>
     /// <param name="preview">The Api's proposal.</param>
-    /// <param name="choice">What to do with the remainder.</param>
+    /// <param name="choice">What to do with what is left of the remainder.</param>
     /// <param name="remainderId">The ID for the remainder's line, made once per form.</param>
-    public static FinalAllocation? Build(AllocationDraft draft, AllocationPreview preview, AllocationRemainderChoice? choice, Guid remainderId)
+    /// <param name="usePreselected">Whether the preview's preselected part is taken.</param>
+    public static FinalAllocation? Build(
+        AllocationDraft draft, AllocationPreview preview, AllocationRemainderChoice? choice, Guid remainderId, bool usePreselected = false)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(preview);
 
-        if (preview.HasRemainder && choice is null)
+        var leftOver = preview.LeftAfter(usePreselected);
+        var needsChoice = leftOver.Amount > 0m;
+        if (preview.Ask is not null || (needsChoice && choice is null))
         {
             return null;
         }
 
-        // A line to all loans of a bucket becomes one ordinary loan line per share above zero, in the Api's order; zero shares are left out.
-        var lines = preview.Rows.SelectMany(SentLines).ToList();
+        var lines = LinesOf(preview, usePreselected);
 
         var amount = preview.Amount;
-        if (preview.HasRemainder)
+        if (needsChoice)
         {
             if (choice!.Target is { } target)
             {
-                lines.Add(new FinalLine(remainderId, target, preview.Remainder, true));
+                // The list never offers a target that is already sent; a choice made before the tick is no choice.
+                if (lines.Any(line => line.Target.Key == target.Key))
+                {
+                    return null;
+                }
+
+                lines.Add(new FinalLine(remainderId, target, leftOver, true));
             }
             else
             {
-                amount = preview.Amount - preview.Remainder;
+                amount = preview.Amount - leftOver;
             }
         }
 
-        return new FinalAllocation(draft, preview, preview.HasRemainder ? choice : null, lines, amount);
+        return new FinalAllocation(draft, preview, needsChoice ? choice : null, lines, amount, leftOver);
     }
 
-    private static IEnumerable<FinalLine> SentLines(AllocationPreviewRow row)
+    // The lines without the remainder's. The preselected part is added to the line of its target, never as a second one; a target
+    // without a sent line gets one at the end, with the ID of its row or share when it has one proposed at zero.
+    private static List<FinalLine> LinesOf(AllocationPreview preview, bool usePreselected)
+    {
+        var lines = preview.Rows.SelectMany(SentLines).ToList();
+        if (!usePreselected || preview.Preselected is not { } ticked)
+        {
+            return lines;
+        }
+
+        var key = ticked.Target.Key;
+        var index = lines.FindIndex(line => line.Target.Key == key);
+        if (index >= 0)
+        {
+            lines[index] = lines[index] with { Amount = lines[index].Amount + ticked.Amount, Preselected = ticked.Amount };
+            return lines;
+        }
+
+        if (preview.Rows.FirstOrDefault(row => row.Target.Key == key) is { } zero)
+        {
+            lines.Add(new FinalLine(zero.LineId, ticked.Target, ticked.Amount, false, null, ticked.Amount));
+            return lines;
+        }
+
+        var lender = preview.Rows.FirstOrDefault(row => row.Shares?.Any(share => share.Loan.Loan.Id == ticked.Target.LoanId) == true);
+        lines.Add(lender is null
+            ? new FinalLine(preview.Draft.PlannedIds.For(key), ticked.Target, ticked.Amount, false, null, ticked.Amount)
+            : new FinalLine(lender.ShareIds!.For(ticked.Target.LoanId!.Value), ticked.Target, ticked.Amount, false, lender.Target, ticked.Amount));
+        return lines;
+    }
+
+    // A line to all loans of a bucket becomes one ordinary loan line per share above zero, in the Api's order; zero shares are left out.
+    internal static IEnumerable<FinalLine> SentLines(AllocationPreviewRow row)
     {
         if (row.Shares is { } shares)
         {
@@ -177,7 +227,7 @@ public enum FinalCheckOutcome
     /// <summary>Every line comes through as it is: confirm.</summary>
     Confirm,
 
-    /// <summary>The remainder's plan line is above what the plan asks now: it is a prepayment, which the command allows at its full amount.</summary>
+    /// <summary>A plan line with left-over money is above what the plan asks now: it is a prepayment, which the command allows at its full amount.</summary>
     Prepayment,
 
     /// <summary>The remainder's line would go over its bucket's limit: the raise may be offered.</summary>
@@ -192,14 +242,21 @@ public enum FinalCheckOutcome
 
 /// <summary>The decision on the Api's answer to the final check.</summary>
 /// <param name="Outcome">What to do.</param>
-/// <param name="DueNow">For a <see cref="FinalCheckOutcome.Prepayment"/>, what the plan asks now (the Api's proposal for the line).</param>
-public sealed record FinalCheck(FinalCheckOutcome Outcome, Money? DueNow = null)
+/// <param name="Prepayments">
+/// By line ID, what the plan of each prepaying line asks now (the Api's proposal for it); <c>null</c> when none prepays. The remainder's
+/// line and the line with the preselected part can both be one.
+/// </param>
+public sealed record FinalCheck(FinalCheckOutcome Outcome, IReadOnlyDictionary<Guid, Money>? Prepayments = null)
 {
+    /// <summary>What the plan of the line <paramref name="lineId"/> asks now when that line is a prepayment, otherwise <c>null</c>.</summary>
+    public Money? DueNowOf(Guid lineId) => Prepayments is not null && Prepayments.TryGetValue(lineId, out var due) ? due : null;
+
     /// <summary>
     /// Decides on <paramref name="answer"/>, the Api's preview of exactly what <paramref name="final"/> sends. Expected: every line proposed as
-    /// asked and nothing left over. The one allowed exception is the remainder's line: capped by what a plan asks now it is a prepayment, capped
-    /// by the limit's room the raise is offered, capped by what a loan owes it cannot be confirmed. Anything else (an original line capped,
-    /// something left over, a different shape) means the figures changed since the preview.
+    /// asked and nothing left over. The allowed exceptions are the remainder's line (capped by what a plan asks now it is a prepayment,
+    /// capped by the limit's room the raise is offered, capped by what a loan owes it cannot be confirmed) and the line with the
+    /// preselected part (capped by what a plan asks now, a prepayment). What the caps cut is exactly what the answer leaves over.
+    /// Anything else (another line capped, something else left over, a different shape) means the figures changed since the preview.
     /// </summary>
     public static FinalCheck Decide(FinalAllocation final, AllocationPreviewDto answer)
     {
@@ -212,6 +269,8 @@ public sealed record FinalCheck(FinalCheckOutcome Outcome, Money? DueNow = null)
             return stale;
         }
 
+        var prepayments = new Dictionary<Guid, Money>();
+        var cut = Money.Zero(final.Amount.Currency);
         for (var index = 0; index < final.Lines.Count; index++)
         {
             var sent = final.Lines[index];
@@ -221,34 +280,33 @@ public sealed record FinalCheck(FinalCheckOutcome Outcome, Money? DueNow = null)
                 return stale;
             }
 
-            if (sent.IsRemainder)
+            cut += line.Requested - line.Proposed;
+            if (line.CappedBy is null && line.Proposed == line.Requested)
             {
                 continue;
             }
 
-            if (line.CappedBy is not null || line.Proposed != line.Requested)
+            if (line.CappedBy == AllocationCap.PlanDue && (sent.IsRemainder || sent.Preselected is not null))
+            {
+                prepayments[sent.Id] = line.Proposed;
+            }
+            else if (!sent.IsRemainder || line.CappedBy is not (AllocationCap.LimitRoom or AllocationCap.LoanOutstanding))
             {
                 return stale;
             }
         }
 
-        if (final.RemainderLine is null)
+        if (answer.Remainder != cut)
         {
-            return answer.Remainder.Amount == 0m ? new FinalCheck(FinalCheckOutcome.Confirm) : stale;
+            return stale;
         }
 
-        var remainder = answer.Lines[^1];
-        if (remainder.CappedBy is null && remainder.Proposed == remainder.Requested)
+        var due = prepayments.Count == 0 ? null : prepayments;
+        return (final.RemainderLine is null ? null : answer.Lines[^1].CappedBy) switch
         {
-            return answer.Remainder.Amount == 0m ? new FinalCheck(FinalCheckOutcome.Confirm) : stale;
-        }
-
-        return remainder.CappedBy switch
-        {
-            AllocationCap.PlanDue => new FinalCheck(FinalCheckOutcome.Prepayment, remainder.Proposed),
-            AllocationCap.LimitRoom => new FinalCheck(FinalCheckOutcome.RaiseLimit),
-            AllocationCap.LoanOutstanding => new FinalCheck(FinalCheckOutcome.LoanCannotTakeRemainder),
-            _ => stale,
+            AllocationCap.LimitRoom => new FinalCheck(FinalCheckOutcome.RaiseLimit, due),
+            AllocationCap.LoanOutstanding => new FinalCheck(FinalCheckOutcome.LoanCannotTakeRemainder, due),
+            _ => new FinalCheck(due is null ? FinalCheckOutcome.Confirm : FinalCheckOutcome.Prepayment, due),
         };
     }
 }
@@ -325,9 +383,11 @@ public enum SummaryRowKind
 /// <param name="DueNow">For a prepayment, what the plan asks now.</param>
 /// <param name="RaiseTo">For a line with a raise, the limit it raises to.</param>
 /// <param name="PartOf">For the share of a line to all loans of a bucket, that line's target.</param>
-public sealed record AllocationSummaryRow(AllocationTarget Target, Money Amount, SummaryRowKind Kind, Money? DueNow, Money? RaiseTo, AllocationTarget? PartOf = null)
+/// <param name="LeftOver">The preselected part of the remainder that <paramref name="Amount"/> includes, or <c>null</c>.</param>
+public sealed record AllocationSummaryRow(
+    AllocationTarget Target, Money Amount, SummaryRowKind Kind, Money? DueNow, Money? RaiseTo, AllocationTarget? PartOf = null, Money? LeftOver = null)
 {
-    /// <summary>The note under the row: "Not sent", the prepayment and the raise; <c>null</c> when it has none.</summary>
+    /// <summary>The notes under the row: "Not sent", the lender, the left-over part, the prepayment and the raise.</summary>
     public IReadOnlyList<string> Notes(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(localizer);
@@ -342,6 +402,11 @@ public sealed record AllocationSummaryRow(AllocationTarget Target, Money Amount,
         if (PartOf is { Lender: { } lender })
         {
             notes.Add(localizer["Allocation.Share.PartOf", BucketNames.Display(lender, localizer)]);
+        }
+
+        if (LeftOver is { } leftOver)
+        {
+            notes.Add(localizer["Allocation.Summary.IncludesLeftOver", MoneyFormatter.Format(leftOver, culture)]);
         }
 
         if (DueNow is { } due)
@@ -392,13 +457,15 @@ public sealed class AllocationSummary
                 line.Target,
                 line.Amount,
                 line.IsRemainder ? SummaryRowKind.Remainder : SummaryRowKind.Line,
-                line.IsRemainder && check.Outcome == FinalCheckOutcome.Prepayment ? check.DueNow : null,
+                check.DueNowOf(line.Id),
                 line.IsRemainder ? raise?.Limit : null,
-                line.PartOf))
-            .Concat(final.Preview.Rows.SelectMany(NotSentRows))
+                line.PartOf,
+                line.Preselected))
+            // A target proposed at zero that got the left-over part is sent after all.
+            .Concat(final.Preview.Rows.SelectMany(NotSentRows).Where(row => final.Lines.All(line => line.Target.Key != row.Target.Key)))
             .ToList();
 
-        return new AllocationSummary(rows, final.Amount, final.StaysInSource ? final.Preview.Remainder : null, final.Draft.Source);
+        return new AllocationSummary(rows, final.Amount, final.StaysInSource ? final.LeftOver : null, final.Draft.Source);
     }
 
     // A line proposed at zero is shown as not sent; for a line to all loans of a bucket each share of zero is, as a loan line.

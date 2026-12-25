@@ -195,7 +195,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 26 | [Web: goals](stage-2/26-goals-web.md) | M | `frontend-implementer` | 25 | done |
 | 27 | [`Priority` and `RemainderPolicy`, back end](stage-2/27-priority-remainder-policy.md) | M | `ledger` | 22 | done |
 | 28 | [Automatic and semi-automatic allocation, back end](stage-2/28-automatic-allocation.md) | C | `ledger` | 12, 27 | done |
-| 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | todo |
+| 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | done |
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | todo |
 | 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | todo |
 | 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31 | todo |

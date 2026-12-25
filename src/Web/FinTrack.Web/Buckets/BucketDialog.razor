@@ -1,6 +1,6 @@
-@* Creates or renames a bucket (DESIGN 8: one column, label above, message under the field, primary action at the
+@* Creates or edits a bucket (DESIGN 8: one column, label above, message under the field, primary action at the
    bottom right). The rules are in BucketFormModel; a refusal from the Api stays visible in the dialog (DESIGN 9).
-   Closes with the bucket's name when the Api accepted it. *@
+   Unallocated has the priority only. Closes when the Api accepted everything that was sent. *@
 @using FinTrack.Budget.Contracts.V1.Buckets
 @inject BucketsClient Buckets
 @inject IStringLocalizer<SharedResource> L
@@ -10,11 +10,14 @@
 <MudDialog DefaultFocus="DefaultFocus.None">
     <DialogContent>
         <MudStack Spacing="4">
-            <MudTextField T="string" Label="@L["Buckets.Name"]" HelperText="@L["Buckets.Name.Help"]" @bind-Value="Model.Name"
-                          Immediate="true" Validation="@(new Func<string, string?>(ValidateName))" Counter="BucketFormModel.MaxNameLength"
-                          Variant="Variant.Outlined" Disabled="busy" AutoFocus="true" />
+            @if (Model.CanChangeName)
+            {
+                <MudTextField T="string" Label="@L["Buckets.Name"]" HelperText="@L["Buckets.Name.Help"]" @bind-Value="Model.Name"
+                              Immediate="true" Validation="@(new Func<string, string?>(ValidateName))" Counter="BucketFormModel.MaxNameLength"
+                              Variant="Variant.Outlined" Disabled="busy" AutoFocus="true" />
+            }
 
-            @if (!Model.IsRename)
+            @if (!Model.IsEdit)
             {
                 <MudSelect T="Currency" Label="@L["Buckets.Currency"]" HelperText="@L["Buckets.Currency.Help"]" @bind-Value="Model.Currency"
                            ToStringFunc="CurrencyLabel" Variant="Variant.Outlined" Disabled="busy">
@@ -51,6 +54,16 @@
                 }
             }
 
+            <MudTextField T="string" Label="@L["Buckets.Priority"]" HelperText="@L["Buckets.Priority.Help"]" @bind-Value="Model.PriorityText"
+                          Immediate="true" InputMode="NumericKeyboard" Error="@(Model.PriorityError is not null)"
+                          ErrorText="@(Model.PriorityError is { } priorityError ? L[priorityError].Value : null)"
+                          Variant="Variant.Outlined" Disabled="busy" AutoFocus="@(!Model.CanChangeName)" Class="fintrack-figures" />
+
+            @if (Model.SavedWithoutPriority)
+            {
+                <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L["Buckets.PriorityNotSaved", Model.SavedName!]</MudAlert>
+            }
+
             @if (error is not null)
             {
                 <ErrorAlert Error="error" />
@@ -60,12 +73,15 @@
     <DialogActions>
         <MudButton Variant="Variant.Text" OnClick="Cancel" Disabled="busy">@L["Common.Cancel"]</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Disabled="@(busy || !Model.CanSubmit)" OnClick="SubmitAsync">
-            @(Model.IsRename ? L["Buckets.Save"] : L["Buckets.Create"])
+            @(Model.IsEdit ? L["Buckets.Save"] : L["Buckets.Create"])
         </MudButton>
     </DialogActions>
 </MudDialog>
 
 @code {
+    // A priority is digits only, so phones show the number keyboard.
+    private const InputMode NumericKeyboard = InputMode.numeric;
+
     private bool busy;
     private ErrorInfo? error;
 
@@ -89,16 +105,15 @@
             return;
         }
 
+        // Set before the first await: a second click finds the button disabled, and it would send the same ID anyway.
         busy = true;
         error = null;
         await Dialog.SetClosableAsync(false);
-        var result = Model.IsRename
-            ? await Buckets.RenameAsync(Model.Id, Model.ToRenameRequest(), CancellationToken.None)
-            : await Buckets.CreateAsync(Model.ToCreateRequest(), CancellationToken.None);
+        var result = await Model.SaveAsync(Buckets, CancellationToken.None);
 
         if (result.IsSuccess)
         {
-            Dialog.Close(DialogResult.Ok(Model.Name));
+            Dialog.Close(DialogResult.Ok(true));
             return;
         }
 

@@ -17,8 +17,11 @@ public sealed record BucketRow(BucketDto Bucket, BucketSummaryDto? Summary = nul
     /// <summary>Whether the bucket is archived.</summary>
     public bool IsArchived => Bucket.Status == BucketStatus.Archived;
 
-    /// <summary>Whether the bucket can be renamed: the owner's own, and not archived.</summary>
-    public bool CanRename => !IsSystem && !IsArchived;
+    /// <summary>The bucket's priority for the allocation proposal (1 first), or <c>null</c> for none.</summary>
+    public int? Priority => Bucket.Priority;
+
+    /// <summary>Whether the bucket dialog can be opened: any active bucket, <c>Unallocated</c> included (it has the priority only).</summary>
+    public bool CanEdit => !IsArchived;
 
     /// <summary>Whether archiving can be offered; the server still refuses a bucket that holds money (<c>bucket.not_empty</c>).</summary>
     public bool CanArchive => !IsSystem && !IsArchived;

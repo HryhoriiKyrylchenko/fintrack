@@ -111,6 +111,31 @@ public class SettingsFormModelTests
         form.ToRequest().ShouldBe(new SaveOwnerSettingsRequest(Currency.Pln, "Europe/Warsaw", "pl-PL"));
     }
 
+    [Fact]
+    public void TheRemainderPolicy_IsLoaded_Compared_AndSent()
+    {
+        var stored = new OwnerSettingsDto(Currency.Eur, "Europe/Berlin", "de-DE") { RemainderPolicy = RemainderPolicy.RepayLoan };
+
+        var form = SettingsFormModel.FromSettings(stored);
+
+        form.RemainderPolicy.ShouldBe(RemainderPolicy.RepayLoan);
+        form.HasChanges(stored).ShouldBeFalse();
+        form.CanSave(stored).ShouldBeFalse();
+
+        form.RemainderPolicy = RemainderPolicy.Prepay;
+        form.CanSave(stored).ShouldBeTrue();
+        form.ChangesLocale(stored).ShouldBeFalse();
+        form.ToRequest().RemainderPolicy.ShouldBe(RemainderPolicy.Prepay);
+    }
+
+    [Fact]
+    public void FirstRun_SendsAsk_AndTheChoicesAreOfferedAskFirst()
+    {
+        SettingsFormModel.ForFirstRun("Europe/Warsaw", "pl-PL", TimeZones, Locales).ToRequest().RemainderPolicy.ShouldBe(RemainderPolicy.Ask);
+        SettingsFormModel.RemainderPolicies.ShouldBe(
+            [RemainderPolicy.Ask, RemainderPolicy.ExtraDeposit, RemainderPolicy.RepayLoan, RemainderPolicy.Prepay]);
+    }
+
     [Theory]
     [InlineData("", "pl-PL", false)]
     [InlineData("Europe/Warsaw", "", false)]

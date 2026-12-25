@@ -227,8 +227,8 @@ public sealed class ErrorTextTests : IDisposable
     {
         var error = new ErrorInfo("input.lines_too_many", new Dictionary<string, string> { ["count"] = "51", ["max"] = "50" });
 
-        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldBe("This would send 51 lines, and a payment can have at most 50. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.");
-        SharedResource.ErrorText(Localizer, "input.lines_too_many").ShouldBe("This would send more lines than a payment can have. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.");
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldBe("This would send 51 lines, and a payment can have at most 50. Go back and change the lines (all loans of a bucket sends one line per loan), or enter a smaller payment. Money from a bucket can also stay there.");
+        SharedResource.ErrorText(Localizer, "input.lines_too_many").ShouldBe("This would send more lines than a payment can have. Go back and change the lines (all loans of a bucket sends one line per loan), or enter a smaller payment. Money from a bucket can also stay there.");
     }
 
     [Fact]

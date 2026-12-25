@@ -1,5 +1,8 @@
 @page "/allocate"
 @using FinTrack.Budget.Contracts.V1.Allocations
+@using FinTrack.Budget.Contracts.V1.Buckets
+@using FinTrack.Budget.Contracts.V1.Loans
+@using FinTrack.Budget.Contracts.V1.Plans
 @using FinTrack.Budget.Contracts.V1.Overview
 @using FinTrack.Web.Formatting
 @using FinTrack.Web.Overview
@@ -15,7 +18,9 @@
 
 @* "Allocate a payment" (plan 1b step 18, B16): one payment split across plans, loans and buckets. Three stages that replace each other:
    the form, the Api's proposal with the choice for the remainder, and the summary to confirm before anything is written (DESIGN 1.6).
-   The rules and every decision live in AllocationFormModel, FinalAllocation, FinalCheck and AllocationRaiseOffer; this page binds them,
+   "Propose for me" (plan 2 step 29) asks for lines by priority; a tie is ordered in AllocationAskStep before anything can be confirmed.
+   The rules and every decision live in AllocationFormModel, AllocationPreview, AllocationAskOrder, FinalAllocation, FinalCheck and
+   AllocationRaiseOffer; this page binds them,
    calls the Api in order and shows what comes back. One group ID and one ID per line per form, so a double submit writes once. *@
 
 <PageTitle>@L["Allocation.PageTitle"]</PageTitle>
@@ -130,7 +135,7 @@
                         }
                     </div>
 
-                    @if (loansChanged)
+                    @if (figuresChanged)
                     {
                         <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L["Allocation.Notice.Stale"]</MudAlert>
                     }
@@ -139,8 +144,11 @@
                         <ErrorAlert Error="formError" />
                     }
 
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Allocation.Propose.Help"]</MudText>
+
                     <div class="fintrack-form-actions">
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="PreviewAsync" Disabled="busy">@L[loansChanged ? "Allocation.PreviewAgain" : "Allocation.Preview"]</MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => PreviewAsync(SecondaryMode)" Disabled="busy" Class="fintrack-touch-target">@L[ModeKey(SecondaryMode)]</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="() => PreviewAsync(PrimaryMode)" Disabled="busy" Class="fintrack-touch-target">@L[figuresChanged ? "Allocation.PreviewAgain" : ModeKey(PrimaryMode)]</MudButton>
                     </div>
                 </MudStack>
             </MudCardContent>
@@ -154,47 +162,55 @@
                 <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-3">@L["Allocation.Preview.Help"]</MudText>
 
                 <MudHidden Breakpoint="Breakpoint.SmAndDown">
-                    <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
-                        <thead>
-                            <tr>
-                                <th scope="col">@L["Allocation.Column.Target"]</th>
-                                <th scope="col" class="fintrack-amount-column">@L["Allocation.Column.Asked"]</th>
-                                <th scope="col" class="fintrack-amount-column">@L["Allocation.Column.Proposed"]</th>
-                                <th scope="col">@L["Allocation.Column.Why"]</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var row in preview.Rows)
-                            {
+                    @if (preview.Rows.Count > 0)
+                    {
+                        <MudSimpleTable Elevation="0" Outlined="true" Dense="true">
+                            <thead>
                                 <tr>
-                                    <td>@row.Target.Describe(L, CultureInfo.CurrentCulture)</td>
-                                    <td class="fintrack-amount-column"><Amount Value="row.Requested" /></td>
-                                    <td class="fintrack-amount-column"><Amount Value="row.Proposed" Class="@(row.IsCapped ? "fintrack-strong" : null)" /></td>
-                                    <td><AllocationRowStatus Row="row" /></td>
+                                    <th scope="col">@L["Allocation.Column.Target"]</th>
+                                    <th scope="col" class="fintrack-amount-column">@L["Allocation.Column.Asked"]</th>
+                                    <th scope="col" class="fintrack-amount-column">@L["Allocation.Column.Proposed"]</th>
+                                    <th scope="col">@L["Allocation.Column.Why"]</th>
                                 </tr>
-                                @foreach (var share in row.Shares ?? [])
+                            </thead>
+                            <tbody>
+                                @foreach (var row in preview.Rows)
                                 {
-                                    <tr class="fintrack-share-row">
-                                        <td>@share.Loan.Describe(L, CultureInfo.CurrentCulture)</td>
+                                    <tr>
+                                        <td>@row.Target.Describe(L, CultureInfo.CurrentCulture)</td>
                                         <td class="fintrack-amount-column">
-                                            <span class="fintrack-share-caption">@L["Allocation.Column.Outstanding"]</span>
-                                            <Amount Value="share.Outstanding" />
-                                        </td>
-                                        <td class="fintrack-amount-column"><Amount Value="share.Proposed" Class="@(share.IsNotSent ? "fintrack-muted" : null)" /></td>
-                                        <td>
-                                            @if (share.IsNotSent)
+                                            @if (!row.IsPlanned)
                                             {
-                                                <span class="fintrack-icon-text fintrack-muted">
-                                                    <MudIcon Icon="@Icons.Material.Outlined.Block" Size="Size.Small" aria-hidden="true" />
-                                                    <span>@L["Allocation.NotSent"]</span>
-                                                </span>
+                                                <Amount Value="row.Requested" />
                                             }
                                         </td>
+                                        <td class="fintrack-amount-column"><Amount Value="row.Proposed" Class="@(row.IsCapped ? "fintrack-strong" : null)" /></td>
+                                        <td><AllocationRowStatus Row="row" /></td>
                                     </tr>
+                                    @foreach (var share in row.Shares ?? [])
+                                    {
+                                        <tr class="fintrack-share-row">
+                                            <td>@share.Loan.Describe(L, CultureInfo.CurrentCulture)</td>
+                                            <td class="fintrack-amount-column">
+                                                <span class="fintrack-share-caption">@L["Allocation.Column.Outstanding"]</span>
+                                                <Amount Value="share.Outstanding" />
+                                            </td>
+                                            <td class="fintrack-amount-column"><Amount Value="share.Proposed" Class="@(share.IsNotSent ? "fintrack-muted" : null)" /></td>
+                                            <td>
+                                                @if (share.IsNotSent)
+                                                {
+                                                    <span class="fintrack-icon-text fintrack-muted">
+                                                        <MudIcon Icon="@Icons.Material.Outlined.Block" Size="Size.Small" aria-hidden="true" />
+                                                        <span>@L["Allocation.NotSent"]</span>
+                                                    </span>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
                                 }
-                            }
-                        </tbody>
-                    </MudSimpleTable>
+                            </tbody>
+                        </MudSimpleTable>
+                    }
                 </MudHidden>
 
                 <MudHidden Breakpoint="Breakpoint.MdAndUp">
@@ -204,8 +220,11 @@
                             <div class="fintrack-period-card">
                                 <MudText Typo="Typo.subtitle2" HtmlTag="h3">@row.Target.Describe(L, CultureInfo.CurrentCulture)</MudText>
                                 <dl class="fintrack-summary mt-1">
-                                    <dt>@L["Allocation.Column.Asked"]</dt>
-                                    <dd><Amount Value="row.Requested" /></dd>
+                                    @if (!row.IsPlanned)
+                                    {
+                                        <dt>@L["Allocation.Column.Asked"]</dt>
+                                        <dd><Amount Value="row.Requested" /></dd>
+                                    }
                                     <dt>@L["Allocation.Column.Proposed"]</dt>
                                     <dd><Amount Value="row.Proposed" Class="@(row.IsCapped ? "fintrack-strong" : null)" /></dd>
                                     <dt>@L["Allocation.Column.Why"]</dt>
@@ -243,21 +262,49 @@
                     </div>
                 </MudHidden>
 
-                @if (preview.HasRemainder)
+                @if (preview.NothingPlanned && preview.HasRemainder)
                 {
-                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4">@L["Allocation.Remainder.Title", Money(preview.Remainder)]</MudText>
-                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-1">@L["Allocation.Remainder.Help"]</MudText>
-                    <MudRadioGroup T="string" @bind-Value="model.RemainderKey" Class="fintrack-radio-list">
-                        @foreach (var choice in remainderChoices)
-                        {
-                            <MudRadio T="string" Value="@choice.Key" Color="Color.Primary">@ChoiceLabel(choice)</MudRadio>
-                        }
-                    </MudRadioGroup>
-                    @if (showRemainderError)
+                    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4">
+                        <MudText Typo="Typo.body2" HtmlTag="p">@L["Allocation.NothingPlanned"]</MudText>
+                        <MudLink Href="buckets" Typo="Typo.body2">@L["Allocation.NothingPlanned.Buckets"]</MudLink>
+                    </MudAlert>
+                }
+
+                @if (order is not null)
+                {
+                    <AllocationAskStep Order="order" Busy="busy" />
+                }
+                else if (preview.HasRemainder)
+                {
+                    var toPlace = preview.LeftAfter(model!.UsePreselected);
+                    @if (preview.Preselected is { } preselected)
                     {
-                        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-2" role="alert">
-                            @SharedResource.ErrorText(L, AllocationFormModel.RemainderRequired)
-                        </MudAlert>
+                        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4">@L["Allocation.LeftOver.Title", Money(preview.Remainder)]</MudText>
+                        <div class="fintrack-preselected">
+                            <MudCheckBox T="bool" Value="model.UsePreselected" ValueChanged="UsePreselectedChanged" Color="Color.Primary" Disabled="busy"
+                                         Label="@L["Allocation.Preselected", Money(preselected.Amount), preselected.Target.Describe(L, CultureInfo.CurrentCulture)]" />
+                        </div>
+                        @if (toPlace.Amount <= 0m)
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Allocation.LeftOver.AllPlaced"]</MudText>
+                        }
+                    }
+                    @if (toPlace.Amount > 0m)
+                    {
+                        <MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4">@L["Allocation.Remainder.Title", Money(toPlace)]</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-1">@L["Allocation.Remainder.Help"]</MudText>
+                        <MudRadioGroup T="string" @bind-Value="model.RemainderKey" Class="fintrack-radio-list">
+                            @foreach (var choice in remainderChoices)
+                            {
+                                <MudRadio T="string" Value="@choice.Key" Color="Color.Primary">@ChoiceLabel(choice)</MudRadio>
+                            }
+                        </MudRadioGroup>
+                        @if (showRemainderError)
+                        {
+                            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Dense="true" Class="mt-2" role="alert">
+                                @SharedResource.ErrorText(L, AllocationFormModel.RemainderRequired)
+                            </MudAlert>
+                        }
                     }
                 }
                 else
@@ -282,7 +329,11 @@
                 <MudButton Variant="Variant.Text" OnClick="BackToForm" Disabled="busy">@L["Entries.Back"]</MudButton>
                 @if (notice == AllocateNotice.Stale)
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="PreviewAsync" Disabled="busy">@L["Allocation.PreviewAgain"]</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="() => PreviewAsync(mode)" Disabled="busy">@L["Allocation.PreviewAgain"]</MudButton>
+                }
+                else if (order is not null)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="UseOrderAsync" Disabled="busy">@L["Allocation.Ask.Use"]</MudButton>
                 }
                 else
                 {
@@ -364,7 +415,7 @@
                 <MudButton Variant="Variant.Text" OnClick="BackToPreview" Disabled="busy">@L["Entries.Back"]</MudButton>
                 @if (submitError is not null)
                 {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="PreviewAsync" Disabled="busy">@L["Allocation.PreviewAgain"]</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => PreviewAsync(mode)" Disabled="busy">@L["Allocation.PreviewAgain"]</MudButton>
                 }
                 @if (raiseOffer is not null)
                 {
@@ -383,6 +434,9 @@
     // Amounts open the numeric keyboard on phones.
     private const InputMode DecimalKeyboard = InputMode.@decimal;
 
+    private sealed record Figures(
+        IReadOnlyList<BucketDto> Buckets, IReadOnlyList<BucketSummaryDto> Overview, IReadOnlyList<PlanDto> Plans, IReadOnlyList<LoanDto> Loans);
+
     private enum AllocateStage { Form, Preview, Summary }
 
     private enum AllocateNotice { None, Stale, LoanCannotTakeRemainder, NothingToSend }
@@ -392,6 +446,9 @@
     private AllocateNotice notice;
     private AllocationDraft? draft;
     private AllocationPreview? preview;
+    private AllocationAskOrder? order;
+    // The button last used: "Preview again" repeats it, and it decides which field errors are shown.
+    private AllocationMode mode;
     private FinalAllocation? final;
     private FinalCheck? check;
     private AllocationSummary? summary;
@@ -406,7 +463,7 @@
     private string? tagText;
     private bool showErrors;
     private bool showRemainderError;
-    private bool loansChanged;
+    private bool figuresChanged;
     private bool busy;
 
     /// <summary>Where the payment comes from, from <c>?source=</c> (the Repay form's link): <c>outside</c> or a bucket's key; ignored unless offered.</summary>
@@ -430,9 +487,18 @@
     public string? LenderQuery { get; set; }
 
     // From what is chosen now, so a change of the remainder's choice (for example "Leave it in the source") lifts it.
-    private ErrorInfo? CurrentTooManyLines => preview is null || model is null || draft is null ? null : FinalAllocation.TooManyLinesOf(preview, model.ChosenRemainder(draft));
+    private ErrorInfo? CurrentTooManyLines => preview is null || model is null || draft is null || order is not null
+        ? null
+        : FinalAllocation.TooManyLinesOf(preview, model.ChosenRemainder(draft, preview), model.UsePreselected);
 
     private bool TooManyLines => CurrentTooManyLines is not null;
+
+    // The primary button of the form is "Preview"; after the figures changed it is "Preview again", which repeats the mode last used.
+    private AllocationMode PrimaryMode => figuresChanged ? mode : AllocationMode.Manual;
+
+    private AllocationMode SecondaryMode => PrimaryMode == AllocationMode.Manual ? AllocationMode.Automatic : AllocationMode.Manual;
+
+    private static string ModeKey(AllocationMode mode) => mode == AllocationMode.Automatic ? "Allocation.Propose" : "Allocation.Preview";
 
     private DateTime? DateValue => model?.OccurredOn.ToDateTime(TimeOnly.MinValue);
 
@@ -455,6 +521,30 @@
     private async Task LoadAsync()
     {
         loadError = null;
+        var (read, error) = await ReadAllAsync();
+        if (read is not { } all)
+        {
+            loadError = error;
+            return;
+        }
+
+        // The layout shows pages only with saved settings.
+        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
+        model = AllocationFormModel.Create(all.Buckets, all.Overview, all.Plans, all.Loans, Settings.Settings.ReportingCurrency, today, CultureInfo.CurrentCulture);
+        model.Preselect(SourceQuery, AmountQuery, LoanQuery, DateQuery, LenderQuery);
+    }
+
+    // The buckets, sources, plans or loans changed since they were read: read them all again. What was typed stays.
+    private async Task ReloadAllAsync()
+    {
+        if ((await ReadAllAsync()).Read is { } all)
+        {
+            model!.ReplaceAll(all.Buckets, all.Overview, all.Plans, all.Loans);
+        }
+    }
+
+    private async Task<(Figures? Read, ErrorInfo? Error)> ReadAllAsync()
+    {
         var bucketsRead = Buckets.ListAsync(includeArchived: true, CancellationToken.None);
         var overviewRead = Overview.GetAsync(CancellationToken.None);
         var plansRead = Plans.ListAsync(includeEnded: false, CancellationToken.None);
@@ -467,14 +557,10 @@
         var loans = await loansRead;
         if (buckets.Value is not { } bucketList || overview.Value is not { } overviewValue || plans.Value is not { } planList || loans.Value is not { } loanList)
         {
-            loadError = ErrorInfo.From(new ApiResult[] { buckets, overview, plans, loans }.First(result => !result.IsSuccess));
-            return;
+            return (null, ErrorInfo.From(new ApiResult[] { buckets, overview, plans, loans }.First(result => !result.IsSuccess)));
         }
 
-        // The layout shows pages only with saved settings.
-        var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
-        model = AllocationFormModel.Create(bucketList, overviewValue.Buckets, planList, loanList, Settings.Settings.ReportingCurrency, today, CultureInfo.CurrentCulture);
-        model.Preselect(SourceQuery, AmountQuery, LoanQuery, DateQuery, LenderQuery);
+        return (new Figures(bucketList, overviewValue.Buckets, planList, loanList), null);
     }
 
     // After a save the overview changes too (Unallocated created or emptied): the sources follow it, the model drops a source that is gone.
@@ -501,7 +587,7 @@
     }
 
     private string? FieldError(string field) =>
-        showErrors && model!.Validate().TryGetValue(field, out var error) ? SharedResource.ErrorText(L, error, CultureInfo.CurrentCulture) : null;
+        showErrors && model!.Validate(mode).TryGetValue(field, out var error) ? SharedResource.ErrorText(L, error, CultureInfo.CurrentCulture) : null;
 
     private string CurrencyLabel(string? code) => code is null ? string.Empty : L["Currency." + code];
 
@@ -561,19 +647,21 @@
         }
     }
 
-    // What the first, and again every "Preview again", asks the Api: the lines as typed. A refusal keeps the form with its explanation.
-    private async Task PreviewAsync()
+    // What "Preview", "Propose for me" and every "Preview again" ask the Api: the lines as typed, alone or followed by those of the
+    // priorities. A refusal keeps the form with its explanation.
+    private async Task PreviewAsync(AllocationMode asked)
     {
         if (busy)
         {
             return;
         }
 
+        mode = asked;
         showErrors = true;
         formError = null;
-        loansChanged = false;
+        figuresChanged = false;
         ResetConfirmation();
-        draft = model!.ToDraft();
+        draft = model!.ToDraft(mode);
         if (draft is null)
         {
             stage = AllocateStage.Form;
@@ -598,11 +686,11 @@
             }
 
             var outcome = AllocationPreview.Read(draft, result.Value!, out preview);
-            if (outcome == PreviewReadOutcome.LoansChanged)
+            if (outcome == PreviewReadOutcome.FiguresChanged)
             {
-                // A share names a loan that was not loaded: read plans and loans again; the figures changed, so ask again.
-                await ReloadPlansAndLoansAsync();
-                loansChanged = true;
+                // The answer names something that was not loaded: read everything again; the figures changed, so ask again.
+                await ReloadAllAsync();
+                figuresChanged = true;
                 stage = AllocateStage.Form;
                 return;
             }
@@ -614,14 +702,93 @@
                 return;
             }
 
-            model.KeepRemainderIfOffered(draft);
-            remainderChoices = model.RemainderChoices(draft);
+            ShowProposal();
+            order = AllocationAskOrder.For(preview);
             stage = AllocateStage.Preview;
         }
         finally
         {
             busy = false;
         }
+    }
+
+    // A new proposal ticks the preselection again and offers what is not in it.
+    private void ShowProposal()
+    {
+        model!.KeepRemainderIfOffered(draft!, preview);
+        remainderChoices = model.RemainderChoices(draft!, preview);
+    }
+
+    private void UsePreselectedChanged(bool use)
+    {
+        model!.UsePreselected = use;
+        remainderChoices = model.RemainderChoices(draft!, preview);
+        if (model.ChosenRemainder(draft!, preview) is null)
+        {
+            model.RemainderKey = null;
+        }
+
+        notice = AllocateNotice.None;
+        previewError = null;
+        showRemainderError = false;
+    }
+
+    // The owner's order is confirmed by previewing exactly the lines that would be written: they must come back unchanged.
+    private async Task UseOrderAsync()
+    {
+        if (busy || order is null)
+        {
+            return;
+        }
+
+        notice = AllocateNotice.None;
+        previewError = null;
+        var answer = order.Answer();
+        if (answer.TooManyLines is { } tooMany)
+        {
+            previewError = tooMany;
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var result = await Allocations.PreviewAsync(answer.ToPreviewRequest(), CancellationToken.None);
+            if (!result.IsSuccess)
+            {
+                await ExplainPreviewRefusalAsync(ErrorInfo.From(result));
+                return;
+            }
+
+            if (!answer.IsConfirmedBy(result.Value!))
+            {
+                notice = AllocateNotice.Stale;
+                return;
+            }
+
+            preview = answer.Preview;
+            order = null;
+            ShowProposal();
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // A line's own plan or loan may be what is gone: back to the form, as for the first preview, with the refusal explained.
+    private async Task ExplainPreviewRefusalAsync(ErrorInfo refusal)
+    {
+        if (!AllocationRefusal.ReadsPlansAndLoansAgain(refusal.Code))
+        {
+            previewError = refusal;
+            return;
+        }
+
+        await ReloadPlansAndLoansAsync();
+        ResetConfirmation();
+        formError = refusal;
+        stage = AllocateStage.Form;
     }
 
     // Before the summary the exact request is previewed once more: what is shown is what the Api would take.
@@ -636,7 +803,7 @@
         previewError = null;
         showRemainderError = false;
 
-        final = FinalAllocation.Build(draft, preview, model!.ChosenRemainder(draft), model.RemainderId);
+        final = FinalAllocation.Build(draft, preview, model!.ChosenRemainder(draft, preview), model.RemainderId, model.UsePreselected);
         if (final is null)
         {
             showRemainderError = true;
@@ -660,18 +827,7 @@
             var result = await Allocations.PreviewAsync(final.ToPreviewRequest(), CancellationToken.None);
             if (!result.IsSuccess)
             {
-                // A line's own plan or loan may be what is gone: back to the form, as for the first preview, with the refusal explained.
-                var refusal = ErrorInfo.From(result);
-                if (AllocationRefusal.ReadsPlansAndLoansAgain(refusal.Code))
-                {
-                    await ReloadPlansAndLoansAsync();
-                    ResetConfirmation();
-                    formError = refusal;
-                    stage = AllocateStage.Form;
-                    return;
-                }
-
-                previewError = refusal;
+                await ExplainPreviewRefusalAsync(ErrorInfo.From(result));
                 return;
             }
 
@@ -814,6 +970,7 @@
     private void ResetConfirmation()
     {
         preview = null;
+        order = null;
         final = null;
         check = null;
         summary = null;

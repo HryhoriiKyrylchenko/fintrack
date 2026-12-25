@@ -1,0 +1,79 @@
+@* The ask step of a proposal by priority (plan 2 C15): the tied targets, what each wants, and buttons that put them in order. The order
+   lives in AllocationAskOrder; the page sends it. Focus stays with the moved target, and the move is announced. *@
+@using FinTrack.Web.Formatting
+@inject IStringLocalizer<SharedResource> L
+
+<MudText Typo="Typo.h6" HtmlTag="h2" Class="mt-4">@L["Allocation.Ask.Title"]</MudText>
+<MudText Typo="Typo.body2" HtmlTag="p" Class="mb-1">@L["Allocation.Ask.Why." + Order.Stage, Order.Priority, Money(Order.Remainder)]</MudText>
+<MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" Class="mb-2">@L["Allocation.Ask.Help"]</MudText>
+
+<ol class="fintrack-plain-list">
+    @for (var position = 0; position < Order.Targets.Count; position++)
+    {
+        var index = position;
+        var tied = Order.Targets[index];
+        var key = tied.Target.Key;
+        var name = tied.Target.Describe(L, CultureInfo.CurrentCulture);
+        <li class="fintrack-ask-item" @key="key">
+            <div class="fintrack-ask-item__text">
+                <MudText Typo="Typo.body1">@L["Allocation.Ask.Item", index + 1, name]</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="fintrack-figures">@L["Allocation.Ask.Wants", Money(tied.Wanted)]</MudText>
+            </div>
+            <MudIconButton @ref="upButtons[key]" Icon="@Icons.Material.Outlined.ArrowUpward" Size="Size.Medium" Disabled="@(Busy || !Order.CanMoveUp(index))"
+                           OnClick="@(() => Move(index, up: true))" aria-label="@L["Allocation.Ask.MoveUp", name]" />
+            <MudIconButton @ref="downButtons[key]" Icon="@Icons.Material.Outlined.ArrowDownward" Size="Size.Medium" Disabled="@(Busy || !Order.CanMoveDown(index))"
+                           OnClick="@(() => Move(index, up: false))" aria-label="@L["Allocation.Ask.MoveDown", name]" />
+        </li>
+    }
+</ol>
+
+<span class="mud-sr-only" role="status" aria-live="polite">@announcement</span>
+
+@code {
+    private readonly Dictionary<string, MudIconButton> upButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, MudIconButton> downButtons = new(StringComparer.Ordinal);
+    private (string Key, bool Up)? moved;
+    private string? announcement;
+
+    /// <summary>The tied targets in the owner's order.</summary>
+    [Parameter, EditorRequired]
+    public AllocationAskOrder Order { get; set; } = default!;
+
+    /// <summary>Whether the order is being sent; it cannot be changed then.</summary>
+    [Parameter]
+    public bool Busy { get; set; }
+
+    private static string Money(Money money) => MoneyFormatter.Format(money, CultureInfo.CurrentCulture);
+
+    private void Move(int index, bool up)
+    {
+        var target = Order.Targets[index].Target;
+        if (up)
+        {
+            Order.MoveUp(index);
+        }
+        else
+        {
+            Order.MoveDown(index);
+        }
+
+        moved = (target.Key, up);
+        announcement = L["Allocation.Ask.Moved", target.Describe(L, CultureInfo.CurrentCulture), PositionOf(target.Key) + 1, Order.Targets.Count];
+    }
+
+    private int PositionOf(string key) => Order.Targets.Select(tied => tied.Target.Key).ToList().IndexOf(key);
+
+    // The same button of the moved target keeps the focus; at an end it is disabled, so the other one takes it.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (moved is not { } last)
+        {
+            return;
+        }
+
+        moved = null;
+        var index = PositionOf(last.Key);
+        var up = last.Up ? Order.CanMoveUp(index) : !Order.CanMoveDown(index);
+        await (up ? upButtons : downButtons)[last.Key].FocusAsync();
+    }
+}

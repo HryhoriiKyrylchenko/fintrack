@@ -69,7 +69,7 @@ public sealed class OwnerSettingsState(ApiClient api)
         var result = await api.PutAsync(Path, request, cancellationToken).ConfigureAwait(false);
         if (result.IsSuccess)
         {
-            Set(SettingsStatus.Saved, new OwnerSettingsDto(request.ReportingCurrency, request.TimeZone, request.Locale), errorCode: null);
+            Set(SettingsStatus.Saved, new OwnerSettingsDto(request.ReportingCurrency, request.TimeZone, request.Locale) { RemainderPolicy = request.RemainderPolicy }, errorCode: null);
         }
 
         return result;

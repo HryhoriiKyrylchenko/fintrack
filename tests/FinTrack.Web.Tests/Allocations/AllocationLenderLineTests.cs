@@ -225,13 +225,13 @@ public class AllocationLenderLineTests
     }
 
     [Fact]
-    public void AShareOfALoanThatIsNotAmongTheLoadedLoans_IsReadAsLoansChanged()
+    public void AShareOfALoanThatIsNotAmongTheLoadedLoans_IsReadAsTheFiguresChanged()
     {
         var draft = LenderModel().ToDraft()!;
         var unknown = Loan(Cushion, null, 90m, 0m, LoanStatus.Open);
         var answer = LenderAnswer(draft, 0m, 1000m, null, (LargeLoan, 900m), (unknown, 100m));
 
-        AllocationPreview.Read(draft, answer, out var preview).ShouldBe(PreviewReadOutcome.LoansChanged);
+        AllocationPreview.Read(draft, answer, out var preview).ShouldBe(PreviewReadOutcome.FiguresChanged);
 
         preview.ShouldBeNull();
         AllocationPreview.From(draft, answer).ShouldBeNull();

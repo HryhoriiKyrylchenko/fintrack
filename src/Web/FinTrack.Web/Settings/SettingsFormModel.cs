@@ -21,8 +21,9 @@ public sealed class SettingsFormModel
     private const decimal SampleAmount = 1234.56m;
     private static readonly DateOnly SampleDate = new(2026, 1, 15);
 
-    private SettingsFormModel(Currency reportingCurrency, string timeZone, string locale)
+    private SettingsFormModel(Currency reportingCurrency, string timeZone, string locale, RemainderPolicy remainderPolicy = RemainderPolicy.Ask)
     {
+        RemainderPolicy = remainderPolicy;
         ReportingCurrency = reportingCurrency;
         TimeZone = timeZone;
         Locale = locale;
@@ -30,6 +31,9 @@ public sealed class SettingsFormModel
 
     /// <summary>The currencies offered for reporting (plan 1a D7).</summary>
     public static IReadOnlyList<Currency> ReportingCurrencies { get; } = [Currency.Pln, Currency.Eur, Currency.Usd];
+
+    /// <summary>The choices of what a preview preselects when money is left over, in the order offered; not on the first-run screen.</summary>
+    public static IReadOnlyList<RemainderPolicy> RemainderPolicies { get; } = Enum.GetValues<RemainderPolicy>();
 
     /// <summary>The chosen reporting currency.</summary>
     public Currency ReportingCurrency { get; set; }
@@ -39,6 +43,9 @@ public sealed class SettingsFormModel
 
     /// <summary>The chosen locale name.</summary>
     public string Locale { get; set; }
+
+    /// <summary>What a preview preselects when money is left over; <c>Ask</c> on first run.</summary>
+    public RemainderPolicy RemainderPolicy { get; set; }
 
     /// <summary>Whether a time zone and a locale are chosen.</summary>
     public bool IsComplete => !string.IsNullOrEmpty(TimeZone) && !string.IsNullOrEmpty(Locale);
@@ -63,7 +70,7 @@ public sealed class SettingsFormModel
     public static SettingsFormModel FromSettings(OwnerSettingsDto settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        return new SettingsFormModel(settings.ReportingCurrency, settings.TimeZone, settings.Locale);
+        return new SettingsFormModel(settings.ReportingCurrency, settings.TimeZone, settings.Locale, settings.RemainderPolicy);
     }
 
     /// <summary>
@@ -83,7 +90,7 @@ public sealed class SettingsFormModel
     }
 
     /// <summary>The Api request for these values.</summary>
-    public SaveOwnerSettingsRequest ToRequest() => new(ReportingCurrency, TimeZone, Locale);
+    public SaveOwnerSettingsRequest ToRequest() => new(ReportingCurrency, TimeZone, Locale, RemainderPolicy);
 
     /// <summary>How an amount in the chosen currency and a date look in the chosen locale; <c>null</c> when the locale is not known here.</summary>
     public LocalePreview? Preview()
@@ -104,7 +111,7 @@ public sealed class SettingsFormModel
         }
     }
 
-    private OwnerSettingsDto ToDto() => new(ReportingCurrency, TimeZone, Locale);
+    private OwnerSettingsDto ToDto() => new(ReportingCurrency, TimeZone, Locale) { RemainderPolicy = RemainderPolicy };
 
     // RegionInfo needs a specific culture ("pl-PL"); a neutral one ("pl") has no region.
     private static Currency? CurrencyOfRegion(string locale)

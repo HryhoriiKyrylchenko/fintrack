@@ -12,6 +12,19 @@ namespace FinTrack.Web.Tests.Buckets;
 /// <summary>How a bucket appears in the list: its name (the system bucket's from the resources), its kind, and what can be done with it.</summary>
 public sealed class BucketRowTests : IDisposable
 {
+    [Theory]
+    [InlineData(BucketStatus.Active, BucketSystemRole.None, true)]
+    [InlineData(BucketStatus.Active, BucketSystemRole.Unallocated, true)]
+    [InlineData(BucketStatus.Archived, BucketSystemRole.None, false)]
+    public void AnyActiveBucket_CanBeEdited_AndShowsItsPriority(BucketStatus status, BucketSystemRole role, bool editable)
+    {
+        var bucket = new BucketDto(Guid.CreateVersion7(), "Holiday", Currency.Pln, BucketKind.Savings, null, status, role);
+
+        new BucketRow(bucket).CanEdit.ShouldBe(editable);
+        new BucketRow(bucket).Priority.ShouldBeNull();
+        new BucketRow(bucket with { Priority = 4 }).Priority.ShouldBe(4);
+    }
+
     private readonly ServiceProvider services = new ServiceCollection()
         .AddSingleton<ILoggerFactory>(NullLoggerFactory.Instance)
         .AddLocalization()
@@ -26,20 +39,20 @@ public sealed class BucketRowTests : IDisposable
 
         row.DisplayName(Localizer).ShouldBe("Cushion");
         row.IsSystem.ShouldBeFalse();
-        row.CanRename.ShouldBeTrue();
+        row.CanEdit.ShouldBeTrue();
         row.CanArchive.ShouldBeTrue();
         row.CanUnarchive.ShouldBeFalse();
         Localizer[row.KindKey].Value.ShouldBe("Savings");
     }
 
     [Fact]
-    public void Unallocated_IsNamedFromTheResources_WithItsCurrency_AndCannotBeChanged()
+    public void Unallocated_IsNamedFromTheResources_WithItsCurrency_AndHasOnlyItsPriorityToEdit()
     {
         var row = new BucketRow(Bucket(null) with { Currency = Currency.Eur, SystemRole = BucketSystemRole.Unallocated });
 
         row.DisplayName(Localizer).ShouldBe("Unallocated (EUR)");
         row.IsSystem.ShouldBeTrue();
-        row.CanRename.ShouldBeFalse();
+        row.CanEdit.ShouldBeTrue();
         row.CanArchive.ShouldBeFalse();
         row.CanUnarchive.ShouldBeFalse();
     }
@@ -50,7 +63,7 @@ public sealed class BucketRowTests : IDisposable
         var row = new BucketRow(Bucket("Old") with { Status = BucketStatus.Archived });
 
         row.IsArchived.ShouldBeTrue();
-        row.CanRename.ShouldBeFalse();
+        row.CanEdit.ShouldBeFalse();
         row.CanArchive.ShouldBeFalse();
         row.CanUnarchive.ShouldBeTrue();
     }

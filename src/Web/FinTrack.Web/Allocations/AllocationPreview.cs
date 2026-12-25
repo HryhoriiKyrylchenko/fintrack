@@ -52,6 +52,7 @@ public static class AllocationCapLabels
 /// <param name="CappedBy">Why the proposal is below the request, or <c>null</c>.</param>
 /// <param name="Shares">For a line to all loans of a bucket, each open loan's share in the Api's order; otherwise <c>null</c>.</param>
 /// <param name="ShareIds">For such a line, the form line's entry IDs of the shares.</param>
+/// <param name="IsPlanned">Whether the line was added by priority: the owner asked nothing, so <paramref name="Requested"/> is not shown.</param>
 public sealed record AllocationPreviewRow(
     Guid LineId,
     AllocationTarget Target,
@@ -59,7 +60,8 @@ public sealed record AllocationPreviewRow(
     Money Proposed,
     AllocationCap? CappedBy,
     IReadOnlyList<AllocationShare>? Shares = null,
-    ShareEntryIds? ShareIds = null)
+    ShareEntryIds? ShareIds = null,
+    bool IsPlanned = false)
 {
     /// <summary>Whether the line is to all loans of a bucket.</summary>
     public bool IsLenderLine => Shares is not null;
@@ -92,21 +94,46 @@ public enum PreviewReadOutcome
     /// <summary>The answer does not match the lines asked (a bug or a foreign answer).</summary>
     Unexpected,
 
-    /// <summary>A share names a loan that is not among the loaded ones: the loans changed since they were read.</summary>
-    LoansChanged,
+    /// <summary>
+    /// The answer names a share, a planned line, a tied or a preselected target that is not among the loaded ones: the figures changed
+    /// since they were read.
+    /// </summary>
+    FiguresChanged,
 }
 
+/// <summary>Where the owner's setting would put the remainder (plan 2 C14): the Api's target and amount.</summary>
+/// <param name="Target">What it would pay.</param>
+/// <param name="Amount">How much of the remainder, above zero and at most all of it.</param>
+public sealed record AllocationPreselected(AllocationTarget Target, Money Amount);
+
 /// <summary>
-/// The Api's proposal for an allocation (plan 1b step 18): one row per line in the order asked, and the remainder the owner must place.
+/// The Api's proposal for an allocation (plan 1b step 18, plan 2 C15): one row per line in the order asked, then the lines planned by
+/// priority, the remainder the owner must place, and possibly a tie to order (<see cref="Ask"/>) or a preselected place for the rest.
 /// </summary>
 public sealed class AllocationPreview
 {
-    private AllocationPreview(AllocationPreviewDto dto, IReadOnlyList<AllocationPreviewRow> rows)
+    private AllocationPreview(
+        AllocationDraft draft, Money amount, Money remainder, IReadOnlyList<AllocationPreviewRow> rows, AllocationAsk? ask, AllocationPreselected? preselected)
     {
-        Amount = dto.Amount;
-        Remainder = dto.Remainder;
+        Draft = draft;
+        Amount = amount;
+        Remainder = remainder;
         Rows = rows;
+        Ask = ask;
+        Preselected = preselected;
     }
+
+    /// <summary>The allocation as asked.</summary>
+    public AllocationDraft Draft { get; }
+
+    /// <summary>The tie the owner must order before anything can be confirmed, or <c>null</c>.</summary>
+    public AllocationAsk? Ask { get; }
+
+    /// <summary>Where the owner's setting would put the remainder, or <c>null</c>.</summary>
+    public AllocationPreselected? Preselected { get; }
+
+    /// <summary>Whether a proposal by priority added no line and asks nothing (no priority, or nothing due): to be said in words.</summary>
+    public bool NothingPlanned => Draft.Mode == AllocationMode.Automatic && Ask is null && Rows.All(row => !row.IsPlanned);
 
     /// <summary>The payment, as the Api read it.</summary>
     public Money Amount { get; }
@@ -114,11 +141,18 @@ public sealed class AllocationPreview
     /// <summary>What is left of the payment after the proposed lines; the owner chooses where it goes.</summary>
     public Money Remainder { get; }
 
-    /// <summary>One row per line, in the order asked.</summary>
+    /// <summary>One row per line in the order asked, then the planned lines.</summary>
     public IReadOnlyList<AllocationPreviewRow> Rows { get; }
 
     /// <summary>Whether something is left to place (only then a choice is asked for).</summary>
     public bool HasRemainder => Remainder.Amount > 0m;
+
+    /// <summary>What the owner still has to place: the remainder, less the preselected part when it is taken.</summary>
+    public Money LeftAfter(bool usePreselected) => usePreselected && Preselected is { } ticked ? Remainder - ticked.Amount : Remainder;
+
+    /// <summary>This proposal with its tie answered: <paramref name="rows"/> and what is left.</summary>
+    internal AllocationPreview Answered(IReadOnlyList<AllocationPreviewRow> rows, Money remainder) =>
+        new(Draft, Amount, remainder, rows, null, null);
 
     /// <summary>
     /// The preview of <paramref name="draft"/> from the Api's answer; <c>null</c> when the answer does not match the lines asked (a bug or a
@@ -129,7 +163,9 @@ public sealed class AllocationPreview
     /// <summary>
     /// Reads the Api's answer to <paramref name="draft"/>. A line to all loans of a bucket must come back with its <c>loans</c>, each a
     /// loan of that lender among the loaded ones (<see cref="AllocationTarget.LenderLoans"/>); a loan not among them is
-    /// <see cref="PreviewReadOutcome.LoansChanged"/>. Lines are matched by index.
+    /// <see cref="PreviewReadOutcome.FiguresChanged"/>. The asked lines are matched by index; only in <c>Automatic</c> may planned lines
+    /// (plans and loans) follow them and may there be a tie. A planned, tied or preselected target that is not loaded is
+    /// <see cref="PreviewReadOutcome.FiguresChanged"/> too.
     /// </summary>
     public static PreviewReadOutcome Read(AllocationDraft draft, AllocationPreviewDto dto, out AllocationPreview? preview)
     {
@@ -137,13 +173,16 @@ public sealed class AllocationPreview
         ArgumentNullException.ThrowIfNull(dto);
 
         preview = null;
-        if (dto.Lines.Count != draft.Lines.Count)
+        var automatic = draft.Mode == AllocationMode.Automatic;
+        if ((automatic ? dto.Lines.Count < draft.Lines.Count : dto.Lines.Count != draft.Lines.Count)
+            || (dto.Ask is not null && (!automatic || dto.Preselected is not null))
+            || dto.Remainder.Currency != draft.Amount.Currency)
         {
             return PreviewReadOutcome.Unexpected;
         }
 
         var rows = new List<AllocationPreviewRow>();
-        var loansChanged = false;
+        var changed = false;
         for (var index = 0; index < draft.Lines.Count; index++)
         {
             var asked = draft.Lines[index];
@@ -177,7 +216,7 @@ public sealed class AllocationPreview
             {
                 if (asked.Target.LenderLoans.FirstOrDefault(known => known.Loan.Id == loan.LoanId) is not { } row)
                 {
-                    loansChanged = true;
+                    changed = true;
                     continue;
                 }
 
@@ -187,14 +226,85 @@ public sealed class AllocationPreview
             rows.Add(new AllocationPreviewRow(asked.Id, asked.Target, line.Requested, line.Proposed, line.CappedBy, shares, asked.ShareIds));
         }
 
-        if (loansChanged)
+        var loaded = draft.Targets.ToDictionary(target => target.Key, StringComparer.Ordinal);
+        var fixedKeys = draft.Lines.Select(line => line.Target.Key).ToHashSet(StringComparer.Ordinal);
+        var named = new HashSet<string>(fixedKeys, StringComparer.Ordinal);
+        foreach (var line in dto.Lines.Skip(draft.Lines.Count))
         {
-            return PreviewReadOutcome.LoansChanged;
+            if (!IsPlannedLine(line, draft.Amount.Currency) || !named.Add(AllocationTarget.KeyOf(line)))
+            {
+                return PreviewReadOutcome.Unexpected;
+            }
+
+            var key = AllocationTarget.KeyOf(line);
+            if (!loaded.TryGetValue(key, out var target))
+            {
+                changed = true;
+                continue;
+            }
+
+            // A lender line of the owner's fixes every loan of that lender.
+            if (target.ConflictKeys.Overlaps(fixedKeys))
+            {
+                return PreviewReadOutcome.Unexpected;
+            }
+
+            rows.Add(new AllocationPreviewRow(draft.PlannedIds.For(key), target, line.Requested, line.Proposed, null, IsPlanned: true));
         }
 
-        preview = new AllocationPreview(dto, rows);
+        AllocationAsk? ask = null;
+        if (dto.Ask is { } tie)
+        {
+            var outcome = AllocationAsk.Read(draft, tie, dto.Remainder, loaded, fixedKeys, out ask);
+            if (outcome == PreviewReadOutcome.Unexpected)
+            {
+                return outcome;
+            }
+
+            changed |= outcome == PreviewReadOutcome.FiguresChanged;
+        }
+
+        AllocationPreselected? preselected = null;
+        if (dto.Preselected is { } suggested)
+        {
+            var targetsNamed = (suggested.PlanId is null ? 0 : 1) + (suggested.LoanId is null ? 0 : 1) + (suggested.BucketId is null ? 0 : 1);
+            if (targetsNamed != 1
+                || suggested.Amount.Currency != draft.Amount.Currency
+                || suggested.Amount.Amount <= 0m
+                || suggested.Amount > dto.Remainder)
+            {
+                return PreviewReadOutcome.Unexpected;
+            }
+
+            // The Api names Unallocated by its bucket's ID; the lines name it by its currency.
+            var key = suggested.BucketId is { } bucketId && bucketId == draft.UnallocatedBucketId
+                ? AllocationTarget.KeyOf(null, null, null, draft.Amount.Currency)
+                : AllocationTarget.KeyOf(suggested.PlanId, suggested.LoanId, suggested.BucketId, null);
+            if (loaded.TryGetValue(key, out var target))
+            {
+                preselected = new AllocationPreselected(target, suggested.Amount);
+            }
+            else
+            {
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            return PreviewReadOutcome.FiguresChanged;
+        }
+
+        preview = new AllocationPreview(draft, dto.Amount, dto.Remainder, rows, ask, preselected);
         return PreviewReadOutcome.Read;
     }
+
+    // A planned line is a plan or a loan that gets exactly what it asks.
+    private static bool IsPlannedLine(AllocationPreviewLineDto line, Currency currency) =>
+        (line.PlanId is null) != (line.LoanId is null)
+        && line.BucketId is null && line.Unallocated is null && line.LoansOfBucketId is null && line.Loans is null
+        && line.CappedBy is null && line.Proposed == line.Requested
+        && line.Proposed.Currency == currency && line.Proposed.Amount > 0m;
 }
 
 /// <summary>What to do with the remainder of a preview: send it to a target, or (from a bucket) leave it where it is.</summary>

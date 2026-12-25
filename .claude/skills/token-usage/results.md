@@ -240,3 +240,18 @@ One `ledger` call on Sonnet. The session also made the two model coverage fixes 
 | **total** | | 145 | | | 19.6M | 195.4k |
 
 Lesson: about the same as the other M back-end step, 25 (19.6M against 18.7M), with two follow-up fixes included. One `ledger` call for the whole step took 5.9M and peaked at 254.6k, more than step 25's two slices together (4.8M). The main session was 55 % (10.8M; step 25: 45 %).
+
+### Step 28 (back end, C), session `6f9d8ee0`
+
+Two `ledger` slices: the first on Opus (planner and handler), the second on Sonnet (edges and docs).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 56 | 130.9k | 244.4k | 9.7M | 68.5k |
+| ledger (slice 1: planner, handler) | Opus | 28 | - | 310.7k | 5.9M | 95.0k |
+| ledger (slice 2: edges and docs) | Sonnet | 19 | - | 179.4k | 2.0M | 34.7k |
+| code-reviewer (review) | Opus | 5 | - | 182.8k | 0.3M | 14.3k |
+| test-writer (verification run) | Sonnet | 23 | - | 130.2k | 2.1M | 29.3k |
+| **total** | | 131 | | | 20.2M | 241.8k |
+
+Lesson: a C step at the cost of an M back-end step (step 27: 19.6M). One review and no fix round by an agent kept it there. The main session was 48 % (9.7M; step 27: 55 %) and held 130.9k before the first delegation; slice 1 was 29 % (5.9M) and peaked at 310.7k.

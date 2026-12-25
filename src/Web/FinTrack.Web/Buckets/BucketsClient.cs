@@ -20,6 +20,10 @@ public sealed class BucketsClient(ApiClient api)
     public Task<ApiResult> RenameAsync(Guid id, RenameBucketRequest request, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{id:D}/rename", request, cancellationToken);
 
+    /// <summary>Sets or (without a priority in the request) clears the priority of the bucket <paramref name="id"/>.</summary>
+    public Task<ApiResult> SetPriorityAsync(Guid id, SetBucketPriorityRequest request, CancellationToken cancellationToken) =>
+        api.PostAsync($"{Path}/{id:D}/priority", request, cancellationToken);
+
     /// <summary>Archives the bucket <paramref name="id"/>; only an empty bucket can be archived (<c>bucket.not_empty</c>).</summary>
     public Task<ApiResult> ArchiveAsync(Guid id, CancellationToken cancellationToken) =>
         api.PostAsync($"{Path}/{id:D}/archive", cancellationToken);

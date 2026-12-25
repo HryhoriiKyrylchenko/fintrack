@@ -139,6 +139,36 @@
   <data name="Settings.Preview" xml:space="preserve">
     <value>Example: {0} · {1}</value>
   </data>
+  <data name="Settings.Remainder" xml:space="preserve">
+    <value>When money is left over</value>
+  </data>
+  <data name="Settings.Remainder.Help" xml:space="preserve">
+    <value>Only preselects a choice when you allocate a payment. Nothing is saved until you confirm, and you can always choose something else.</value>
+  </data>
+  <data name="Settings.Remainder.Ask" xml:space="preserve">
+    <value>Ask me each time</value>
+  </data>
+  <data name="Settings.Remainder.Ask.Help" xml:space="preserve">
+    <value>Nothing is preselected: you choose where the rest of a payment goes.</value>
+  </data>
+  <data name="Settings.Remainder.ExtraDeposit" xml:space="preserve">
+    <value>Extra deposit</value>
+  </data>
+  <data name="Settings.Remainder.ExtraDeposit.Help" xml:space="preserve">
+    <value>Preselects a deposit into the bucket with the best priority that has room under its limit. Nothing is preselected when two buckets share the best one.</value>
+  </data>
+  <data name="Settings.Remainder.RepayLoan" xml:space="preserve">
+    <value>Repay a loan</value>
+  </data>
+  <data name="Settings.Remainder.RepayLoan.Help" xml:space="preserve">
+    <value>Preselects a repayment of your oldest open loan.</value>
+  </data>
+  <data name="Settings.Remainder.Prepay" xml:space="preserve">
+    <value>Prepay a plan</value>
+  </data>
+  <data name="Settings.Remainder.Prepay.Help" xml:space="preserve">
+    <value>Preselects paying a plan in advance, for the bucket with the best priority that has such a plan and room left. Nothing is preselected when two buckets share the best one.</value>
+  </data>
   <data name="Settings.Save" xml:space="preserve">
     <value>Save</value>
   </data>
@@ -418,11 +448,11 @@
   <data name="Buckets.SystemHint" xml:space="preserve">
     <value>Created by the app for money that is not distributed yet. It cannot be renamed or archived.</value>
   </data>
-  <data name="Buckets.Rename" xml:space="preserve">
-    <value>Rename</value>
+  <data name="Buckets.Edit" xml:space="preserve">
+    <value>Edit</value>
   </data>
-  <data name="Buckets.RenameNamed" xml:space="preserve">
-    <value>Rename {0}</value>
+  <data name="Buckets.EditNamed" xml:space="preserve">
+    <value>Edit {0}</value>
   </data>
   <data name="Buckets.Archive" xml:space="preserve">
     <value>Archive</value>
@@ -448,14 +478,26 @@
   <data name="Buckets.CreateTitle" xml:space="preserve">
     <value>New bucket</value>
   </data>
-  <data name="Buckets.RenameTitle" xml:space="preserve">
-    <value>Rename {0}</value>
+  <data name="Buckets.EditTitle" xml:space="preserve">
+    <value>Edit {0}</value>
   </data>
   <data name="Buckets.Name" xml:space="preserve">
     <value>Name</value>
   </data>
+  <data name="Buckets.Priority.Invalid" xml:space="preserve">
+    <value>Enter a whole number from 1 to 99, or leave it empty.</value>
+  </data>
   <data name="Buckets.Name.Help" xml:space="preserve">
     <value>Up to 60 characters.</value>
+  </data>
+  <data name="Buckets.Priority" xml:space="preserve">
+    <value>Priority (optional)</value>
+  </data>
+  <data name="Buckets.Priority.Help" xml:space="preserve">
+    <value>1 to 99; 1 comes first. “Propose for me” on a payment serves the buckets with a priority in this order. Empty: not included.</value>
+  </data>
+  <data name="Buckets.PriorityNotSaved" xml:space="preserve">
+    <value>{0} was saved, but its priority could not be confirmed. The reason is below; save again to set it.</value>
   </data>
   <data name="Buckets.Name.Required" xml:space="preserve">
     <value>Enter a name.</value>
@@ -505,8 +547,8 @@
   <data name="Buckets.Created" xml:space="preserve">
     <value>Bucket {0} created.</value>
   </data>
-  <data name="Buckets.Renamed" xml:space="preserve">
-    <value>Bucket renamed to {0}.</value>
+  <data name="Buckets.Saved" xml:space="preserve">
+    <value>{0} saved.</value>
   </data>
   <data name="Buckets.ArchiveTitle" xml:space="preserve">
     <value>Archive {0}?</value>
@@ -1612,6 +1654,12 @@
   <data name="Buckets.Column.Limit" xml:space="preserve">
     <value>Limit</value>
   </data>
+  <data name="Buckets.Column.Priority" xml:space="preserve">
+    <value>Priority</value>
+  </data>
+  <data name="Buckets.PriorityLine" xml:space="preserve">
+    <value>Priority: {0}</value>
+  </data>
   <data name="Buckets.SetLimit" xml:space="preserve">
     <value>Set limit</value>
   </data>
@@ -1967,10 +2015,10 @@
     <value>Choose where the rest of the payment goes.</value>
   </data>
   <data name="Error.input.lines_too_many" xml:space="preserve">
-    <value>This would send more lines than a payment can have. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.</value>
+    <value>This would send more lines than a payment can have. Go back and change the lines (all loans of a bucket sends one line per loan), or enter a smaller payment. Money from a bucket can also stay there.</value>
   </data>
   <data name="Error.input.lines_too_many.WithParams" xml:space="preserve">
-    <value>This would send {count} lines, and a payment can have at most {max}. Go back and change the lines (all loans of a bucket sends one line per loan), or leave the rest where it is.</value>
+    <value>This would send {count} lines, and a payment can have at most {max}. Go back and change the lines (all loans of a bucket sends one line per loan), or enter a smaller payment. Money from a bucket can also stay there.</value>
   </data>
   <data name="Allocation.PageTitle" xml:space="preserve">
     <value>Allocate a payment · FinTrack</value>
@@ -2006,7 +2054,7 @@
     <value>Where it goes</value>
   </data>
   <data name="Allocation.Lines.Help" xml:space="preserve">
-    <value>Add a line for each plan, loan or bucket. The proposal fits every line to what it can take, and you place what is left next.</value>
+    <value>Add a line for each plan, loan or bucket, or let “Propose for me” add them by priority. The proposal fits every line to what it can take, and you place what is left next.</value>
   </data>
   <data name="Allocation.Line.Title" xml:space="preserve">
     <value>Line {0}</value>
@@ -2052,6 +2100,63 @@
   </data>
   <data name="Allocation.PreviewAgain" xml:space="preserve">
     <value>Preview again</value>
+  </data>
+  <data name="Allocation.Propose" xml:space="preserve">
+    <value>Propose for me</value>
+  </data>
+  <data name="Allocation.Propose.Help" xml:space="preserve">
+    <value>“Propose for me” adds lines by your buckets’ priorities (1 first) from what their plans and loans ask now. Lines you filled in stay; empty lines are ignored.</value>
+  </data>
+  <data name="Allocation.ByPriority" xml:space="preserve">
+    <value>By priority</value>
+  </data>
+  <data name="Allocation.NothingPlanned" xml:space="preserve">
+    <value>Nothing was added by priority. Only buckets with a priority take part, and only with what their plans and loans ask now that your own lines do not already cover.</value>
+  </data>
+  <data name="Allocation.NothingPlanned.Buckets" xml:space="preserve">
+    <value>Set priorities on Buckets</value>
+  </data>
+  <data name="Allocation.Ask.Title" xml:space="preserve">
+    <value>Which comes first?</value>
+  </data>
+  <data name="Allocation.Ask.Why.Shortfall" xml:space="preserve">
+    <value>Buckets with priority {0} have plans that lack money from earlier months. Together they want more than the {1} left to share.</value>
+  </data>
+  <data name="Allocation.Ask.Why.Loan" xml:space="preserve">
+    <value>Buckets with priority {0} are waiting for loans to be repaid. Together the loans owe more than the {1} left to share.</value>
+  </data>
+  <data name="Allocation.Ask.Why.Due" xml:space="preserve">
+    <value>Buckets with priority {0} have plans that ask for money this month. Together they want more than the {1} left to share.</value>
+  </data>
+  <data name="Allocation.Ask.Help" xml:space="preserve">
+    <value>Put them in order. The first gets what it wants, then the next, as far as the money lasts. Nothing is saved yet.</value>
+  </data>
+  <data name="Allocation.Ask.Item" xml:space="preserve">
+    <value>{0}. {1}</value>
+  </data>
+  <data name="Allocation.Ask.Wants" xml:space="preserve">
+    <value>Wants {0}</value>
+  </data>
+  <data name="Allocation.Ask.MoveUp" xml:space="preserve">
+    <value>Move {0} up</value>
+  </data>
+  <data name="Allocation.Ask.MoveDown" xml:space="preserve">
+    <value>Move {0} down</value>
+  </data>
+  <data name="Allocation.Ask.Moved" xml:space="preserve">
+    <value>{0} is now number {1} of {2}.</value>
+  </data>
+  <data name="Allocation.Ask.Use" xml:space="preserve">
+    <value>Use this order</value>
+  </data>
+  <data name="Allocation.LeftOver.Title" xml:space="preserve">
+    <value>Left over: {0}</value>
+  </data>
+  <data name="Allocation.Preselected" xml:space="preserve">
+    <value>Put {0} into {1}, as your setting “When money is left over” suggests</value>
+  </data>
+  <data name="Allocation.LeftOver.AllPlaced" xml:space="preserve">
+    <value>The ticked choice places all of it. Untick it to choose yourself.</value>
   </data>
   <data name="Allocation.Preview.Header" xml:space="preserve">
     <value>Payment of {0} from: {1}</value>
@@ -2102,7 +2207,7 @@
     <value>Where should the remaining {0} go?</value>
   </data>
   <data name="Allocation.Remainder.Help" xml:space="preserve">
-    <value>Only places that are not already one of your lines are offered.</value>
+    <value>Only places that are not already in the proposal are offered.</value>
   </data>
   <data name="Allocation.Remainder.Leave" xml:space="preserve">
     <value>Leave it in {0}</value>
@@ -2145,6 +2250,9 @@
   </data>
   <data name="Allocation.Summary.Taken" xml:space="preserve">
     <value>Amount taken</value>
+  </data>
+  <data name="Allocation.Summary.IncludesLeftOver" xml:space="preserve">
+    <value>Includes {0} left over, placed as your setting suggests.</value>
   </data>
   <data name="Allocation.Summary.Prepayment" xml:space="preserve">
     <value>{0} is due now; the rest prepays later months.</value>

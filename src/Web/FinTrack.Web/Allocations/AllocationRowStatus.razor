@@ -1,4 +1,4 @@
-@* The "Why" of one preview line: the cap's reason, "Not sent" when it is proposed at zero, "As asked" when nothing capped it. Icon and words. *@
+@* The "Why" of one preview line: the cap's reason, "Not sent" when it is proposed at zero, "As asked" when nothing capped it, "By priority" for a planned line. Icon and words. *@
 @inject IStringLocalizer<SharedResource> L
 
 <span class="fintrack-icon-text-list">
@@ -13,7 +13,14 @@
             <span>@L["Allocation.NotSent"]</span>
         </span>
     }
-    @if (!Row.IsCapped)
+    @if (Row.IsPlanned)
+    {
+        <span class="fintrack-icon-text">
+            <MudIcon Icon="@Icons.Material.Outlined.LowPriority" Size="Size.Small" aria-hidden="true" />
+            <span>@L["Allocation.ByPriority"]</span>
+        </span>
+    }
+    else if (!Row.IsCapped)
     {
         <span class="fintrack-icon-text">
             <MudIcon Icon="@Icons.Material.Outlined.CheckCircleOutline" Size="Size.Small" Color="Color.Success" aria-hidden="true" />
