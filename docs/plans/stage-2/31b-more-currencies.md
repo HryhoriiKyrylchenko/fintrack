@@ -1,0 +1,32 @@
+# Step 31b. More currencies (C)
+
+Phase 2, Stage 2b: charts, goals, automatic allocation. Status: todo. Branch: `stage-2/31b-more-currencies`.
+Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C28](decisions.md#c28) (refines [C5](decisions.md#c5)), [C18](decisions.md#c18).
+- **Goal:** 15 currencies instead of 3, with rates for past days too, and no currency able to break the others' rates (C28).
+- **What we do (tests first, in this order, so the app works after each part):**
+  1. **FX, before any currency is registered** (`senior-implementer`):
+     - `FxRateSet.NotPublished`: optional element `notPublished` (codes asked and absent from the answer), `MapOptional`, not written when empty. No upcaster; `ref_fx_rate_ranges` is untouched.
+     - `Parse` and `ParseSeries`: an absent quoted code goes to `NotPublished`; a code present but not a number above zero still refuses the whole answer, and so does a day without any quoted code. Only the bad-answer tests that expect a refusal for an absent code change.
+     - `GetRatesOnAsync`: `FxRateCoverage` still picks the set (which day). A date is also uncovered when that set neither has a rate for an asked currency nor names it in `NotPublished` (which currencies); the request then starts at that set's date. All or nothing per date stays.
+     - `ReferenceCollection.FillMissingAsync` (or an equally narrow name): one update per returned day already stored, an aggregation-pipeline update with `$mergeObjects: [<fetched rates>, <stored rates>]`, so a stored value always wins, and a union for `notPublished`. Order: insert missing sets, fill, refresh `fetchedAt` of the newest day, record the range. The answer of the same call merges in memory by the same rule.
+     - `GetRateAsync`: today's newest set is used only when it knows both currencies (a rate or `NotPublished`); otherwise it fetches and stores the result, so a retired currency does not cause a request on every call.
+     - Log the codes (never a rate) of currencies left out of an answer.
+     - Tests: raw BSON of a set with and without `notPublished`, and of a pre-31b set (PLN and USD only) read unchanged; an old set filled once with its PLN and USD values and `_id` unchanged, then a second call without a request; two concurrent fills; a series starting before a currency's first day still answers the others; a retired currency is a gap without a second request; upgrade day (a set fetched today without the asked currency); offline on upgrade day keeps the old currencies' rates; a value published later fills a `notPublished` code. The CsCheck property's calendar gains a first day, a hole and a retirement per currency, and pre-31b sets: every success is the true rate, and every gap after a successful fetch was not published.
+  2. **Kernel** (`senior-implementer`): register CZK, DKK, HUF, RON, SEK, GBP, CHF, NOK, CAD, AUD, CNY (2 decimals) and JPY (0).
+     - `CurrencyTests` pins every code with its decimals and says that a code is never removed.
+     - Zero decimals (JPY is the first): properties for `Money.Split`, `Money.Convert`, `MoneyJsonConverter` and storage (`"1235"`), `ProportionalRepayment.Distribute`, `Goal`'s required monthly amount (rounded up to a whole yen), automatic allocation, and a transfer JPY to EUR (rate at 12 places). The code reads `DecimalPlaces` everywhere, so these should pass unchanged; a failure is a bug to fix here (in Budget: `ledger`).
+     - Correct the remark in `NetWorthValuation` that the supported currencies always come together.
+     - The live test (`AgainstTheRealService`, explicit) asks ten years for every currency within the 5 s limit, and a day in 1999 (CNY not published, the others answered).
+  3. **Web** (`frontend-implementer`):
+     - One list, `CurrencyChoices.All` (PLN, EUR, USD, then by code), replaces the lists in `AccountFormModel`, `BucketFormModel`, `EntryFormModel` (used by `AllocationFormModel` too) and `SettingsFormModel`. A test requires it to hold exactly `Currency.All`, and a `Currency.<code>` text for each. The fields stay `MudSelect` (C28); check that the open list scrolls and stays on screen at 360 px.
+     - `SettingsFormModel.Preview` would throw for JPY (`Money.From(1234.56)`): use `Money.Round`. First run prefills the region's currency (`en-GB` now GBP, `ja-JP` JPY); the fallback is named explicitly as PLN, not "the first of the list".
+     - The entry form offers `Unallocated` for the reporting currency and the currencies of the owner's buckets, not for all 15 (C28).
+     - Tests: `MoneyInput` and `MoneyFormatter` for JPY (`1,235`; `1.5` refused with a text that reads well for 0 decimals); `CsvWriter` for JPY. The chart axis keeps its two decimals: a tick is not an amount.
+  4. **Docs:** ARCHITECTURE 2.2 (how reference data is written), 3 (the currencies, current and historical rates), rows in `docs/DECISIONS.md`, DESIGN (the currency list's order, the precision examples), `.claude/rules/backend.md` (FX rates), CLAUDE.md (C1 to C28), GETTING-STARTED (*First run*, *Exchange rates*: the list, CNY rates from 13 Jan 2000, what happens when a currency is no longer published, the backup below).
+- **End to end** (`fintrack_e2e_31b`, network on): before the first start, seed `ref_fx_rates` with pre-31b sets (PLN and USD only, published values) for the last three month ends and the newest rate date (`fetchedAt` today), and `ref_fx_rate_ranges` with ranges covering the month ends.
+  - Buckets in PLN, CHF and JPY with opening balances three months back: the Overview's total, the net worth report and the monthly report are converted on the same day, without a gap.
+  - The seeded sets keep `_id` and their PLN and USD values and gain the other currencies. Restart offline: the same figures.
+  - Switch the reporting currency to JPY: amounts in JPY have no decimals anywhere; a deposit of `10.5` JPY is refused; an allocation of 100 JPY over three loans sums exactly.
+- **Done when:** the above holds; all four currency fields at 360 and 1280 px, light and dark; databases of earlier steps read unchanged.
+- **Rollback:** a build from before this step cannot read a database that holds a new currency or a `notPublished` (strict reading), so take a backup before the first start on real data.
+- **Depends on:** 31. **Agent:** `senior-implementer` (FX and kernel), then `frontend-implementer`; docs and the end-to-end run by the orchestrator.
