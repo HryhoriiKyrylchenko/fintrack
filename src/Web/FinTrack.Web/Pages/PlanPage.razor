@@ -101,7 +101,16 @@ else
     <ul class="fintrack-plain-list mb-4">
         @foreach (var version in detail.Versions)
         {
-            <li class="fintrack-figures">@L["Plans.Versions.Line", MoneyFormatter.Format(version.Amount, CultureInfo.CurrentCulture), MonthText.Format(version.From, CultureInfo.CurrentCulture)]</li>
+            <li>
+                @* No gap: on a phone the label wraps below its amount and must stay closer to it than to the next one. *@
+                <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="0">
+                    <span class="fintrack-figures">@L["Plans.Versions.Line", MoneyFormatter.Format(version.Amount, CultureInfo.CurrentCulture), MonthText.Format(version.From, CultureInfo.CurrentCulture)]</span>
+                    @if (version.SupersededInSameMonth)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Update" Class="fintrack-wrapping-chip">@L["Plans.Versions.Superseded"]</MudChip>
+                    }
+                </MudStack>
+            </li>
         }
     </ul>
 

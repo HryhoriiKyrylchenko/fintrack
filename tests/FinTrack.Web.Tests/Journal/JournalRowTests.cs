@@ -58,8 +58,8 @@ public sealed class JournalRowTests : IDisposable
     [Fact]
     public void ABalanceObservedEntry_IsNoLongerSpecial()
     {
-        JournalRow.MovesNoMoneyType(JournalEntryType.BalanceObserved).ShouldBeFalse();
-        JournalRow.MovesNoMoneyType(JournalEntryType.LimitChanged).ShouldBeTrue();
+        JournalRow.IsDefinitionType(JournalEntryType.BalanceObserved).ShouldBeFalse();
+        JournalRow.IsDefinitionType(JournalEntryType.LimitChanged).ShouldBeTrue();
         Row(Single(JournalEntryType.BalanceObserved, Cushion, 5m)).MovesNoMoney.ShouldBeFalse();
     }
 

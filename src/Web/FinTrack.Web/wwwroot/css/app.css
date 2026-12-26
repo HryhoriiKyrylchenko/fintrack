@@ -375,6 +375,14 @@ h1:focus {
     padding: 4px 0;
 }
 
+/* A label that is a whole sentence wraps instead of overflowing a narrow screen. */
+.mud-chip.fintrack-wrapping-chip {
+    height: auto;
+    min-height: 24px;
+    padding-block: 4px;
+    white-space: normal;
+}
+
 /* A bucket's name heading its plans in the one table of the Plans list. */
 .mud-simple-table table tbody tr.fintrack-group-row th {
     text-align: start;

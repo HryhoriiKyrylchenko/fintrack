@@ -114,13 +114,10 @@ public sealed class JournalRow(
     public bool IsDefinition => IsDefinitionType(Entry.Type);
 
     /// <summary>
-    /// Whether the entry moves no money (a definition). The Amount column stays empty, the "No money moved" label shows,
-    /// a reversed one has its line struck through, and the switch hides it.
+    /// Whether the entry moves no money (a definition). The Amount column stays empty, the "No money moved" label shows
+    /// and a reversed one has its line struck through.
     /// </summary>
     public bool MovesNoMoney => IsDefinition;
-
-    /// <summary>Whether this is a reversal of an entry that moves no money and is among the loaded entries (the switch hides it with that entry).</summary>
-    public bool CancelsLoadedNoMoneyEntry => IsReversal && Entry.ReversedEntryId is { } id && loaded.TryGetValue(id, out var cancelled) && MovesNoMoneyType(cancelled.Type);
 
     /// <summary>Whether the line is struck through: a reversed entry that moves no money has no amount to strike.</summary>
     public bool IsLineStruck => IsReversed && MovesNoMoney;
@@ -136,20 +133,6 @@ public sealed class JournalRow(
         JournalEntryType.PlanCreated or JournalEntryType.PlanAmountChanged or JournalEntryType.PlanEndChanged
         or JournalEntryType.PlanPaused or JournalEntryType.PlanPauseChanged or JournalEntryType.ShortfallWaived
         or JournalEntryType.LimitChanged or JournalEntryType.RepaymentPlanChanged;
-
-    /// <summary>Whether entries of <paramref name="type"/> move no money: the definitions.</summary>
-    public static bool MovesNoMoneyType(JournalEntryType type) => IsDefinitionType(type);
-
-    /// <summary>The rows to show: all of them, or without the entries that move no money when the switch is off; the order is kept.</summary>
-    public static IReadOnlyList<JournalRow> Visible(IReadOnlyList<JournalRow> rows, bool showDefinitions)
-    {
-        ArgumentNullException.ThrowIfNull(rows);
-        return showDefinitions ? rows : [.. rows.Where(row => !row.MovesNoMoney && !row.CancelsLoadedNoMoneyEntry)];
-    }
-
-    /// <summary>Whether there are rows but the switch hides every one of them.</summary>
-    public static bool AllHidden(IReadOnlyList<JournalRow> rows, bool showDefinitions) =>
-        rows.Count > 0 && Visible(rows, showDefinitions).Count == 0;
 
     /// <summary>The accessible name of the "Towards a plan" link: which entry it belongs to (its date and line).</summary>
     public string PlanLinkLabel(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
@@ -220,13 +203,14 @@ public sealed class JournalRow(
             : localizer["Journal.UnknownBucket"];
 }
 
-/// <summary>The Journal screen's filters (plan 1a step 17): a bucket and a period, each optional; a loan for its history (plan 1b step 7) and a plan (step 16).</summary>
+/// <summary>The Journal screen's filters (plan 1a step 17): a bucket and a period, each optional; a loan for its history (plan 1b step 7) and a plan (step 16); the switch for entries that move no money.</summary>
 /// <param name="BucketId">Only entries that touch this bucket.</param>
 /// <param name="From">Only entries on or after this day.</param>
 /// <param name="To">Only entries on or before this day.</param>
 /// <param name="LoanId">Only the loan's borrow, its repayments and reversals of them.</param>
 /// <param name="PlanId">Only the plan's entries and the contributions linked to it.</param>
-public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To, Guid? LoanId = null, Guid? PlanId = null)
+/// <param name="ShowDefinitions">Whether entries that move no money are listed; off, only the types that move money are asked for.</param>
+public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To, Guid? LoanId = null, Guid? PlanId = null, bool ShowDefinitions = true)
 {
     /// <summary>The period ends before it starts.</summary>
     public const string PeriodInvalid = "input.period_invalid";
@@ -235,12 +219,12 @@ public sealed record JournalFilter(Guid? BucketId, DateOnly? From, DateOnly? To,
     public static JournalFilter None { get; } = new(null, null, null);
 
     /// <summary>Whether any filter is set.</summary>
-    public bool IsActive => BucketId is not null || From is not null || To is not null || LoanId is not null || PlanId is not null;
+    public bool IsActive => BucketId is not null || From is not null || To is not null || LoanId is not null || PlanId is not null || !ShowDefinitions;
 
     /// <summary>Why the period cannot be asked for, or <c>null</c>.</summary>
     public ErrorInfo? PeriodError => From is { } from && To is { } to && from > to ? ErrorInfo.From(AppError.Validation(PeriodInvalid)) : null;
 
-    /// <summary>The route of the Journal with this filter's bucket, plan and loan in the address (the period is not part of it).</summary>
+    /// <summary>The route of the Journal with this filter's bucket, plan and loan in the address (the period and the switch are not part of it).</summary>
     public string Href
     {
         get
@@ -341,6 +325,12 @@ public sealed class JournalClient(ApiClient api)
     public Task<ApiResult> ReverseAsync(ReverseEntryRequest request, CancellationToken cancellationToken) =>
         api.PostAsync("v1/journal/reversals", request, cancellationToken);
 
+    /// <summary>Whether the switch for entries that move no money, turned off, still asks for <paramref name="type"/>.</summary>
+    public static bool IsAskedWithoutDefinitions(JournalEntryType type) =>
+        // Never name Reversal: on the server a reversal takes the type of the entry it cancels, so naming it returns every reversal, those
+        // of hidden entries too. The reversal of an entry that moves money comes with that entry's type. BalanceObserved is never returned.
+        !JournalRow.IsDefinitionType(type) && type is not (JournalEntryType.Reversal or JournalEntryType.BalanceObserved);
+
     /// <summary>The route of a page: the filter's values in the Api's spelling, the page size and the cursor.</summary>
     public static string PagePath(JournalFilter filter, string? cursor)
     {
@@ -370,6 +360,11 @@ public sealed class JournalClient(ApiClient api)
         if (filter.To is { } to)
         {
             parts.Add($"to={to.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        }
+
+        if (!filter.ShowDefinitions)
+        {
+            parts.Add("types=" + string.Join(',', Enum.GetValues<JournalEntryType>().Where(IsAskedWithoutDefinitions)));
         }
 
         parts.Add($"limit={PageSize.ToString(CultureInfo.InvariantCulture)}");

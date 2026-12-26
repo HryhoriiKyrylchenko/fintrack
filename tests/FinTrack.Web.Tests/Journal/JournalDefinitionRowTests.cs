@@ -12,7 +12,7 @@ namespace FinTrack.Web.Tests.Journal;
 
 /// <summary>
 /// The Journal rows of plan, limit and repayment-plan entries (plan 1b step 16): the line that carries their values, the "No money
-/// moved" mark, the reversal dialog's title without an amount, the plan link of a contribution, the kind switch, and the URL filters.
+/// moved" mark, the reversal dialog's title without an amount, the plan link of a contribution, the switch's part of the filter, and the URL filters.
 /// </summary>
 public sealed class JournalDefinitionRowTests
 {
@@ -196,56 +196,6 @@ public sealed class JournalDefinitionRowTests
     }
 
     [Fact]
-    public void TheKindSwitch_HidesDefinitionRows_AndKeepsTheOrder()
-    {
-        var deposit = JRow(Entry(JournalEntryType.Deposit, amount: Pln(5m)));
-        var limit = JRow(Limit(10m));
-        var spend = JRow(Entry(JournalEntryType.Spend, amount: Pln(1m)));
-        IReadOnlyList<JournalRow> rows = [deposit, limit, spend];
-
-        JournalRow.Visible(rows, showDefinitions: true).ShouldBe([deposit, limit, spend]);
-        JournalRow.Visible(rows, showDefinitions: false).ShouldBe([deposit, spend]);
-    }
-
-    [Fact]
-    public void WhenEveryLoadedRowIsHidden_TheListIsHiddenCompletely_NotEmpty()
-    {
-        IReadOnlyList<JournalRow> onlyDefinitions = [JRow(Limit(10m)), JRow(Created(null))];
-
-        JournalRow.AllHidden(onlyDefinitions, showDefinitions: false).ShouldBeTrue();
-        JournalRow.AllHidden(onlyDefinitions, showDefinitions: true).ShouldBeFalse();
-        JournalRow.AllHidden([], showDefinitions: false).ShouldBeFalse();
-        JournalRow.AllHidden([.. onlyDefinitions, JRow(Entry(JournalEntryType.Deposit, amount: Pln(5m)))], showDefinitions: false).ShouldBeFalse();
-    }
-
-    [Fact]
-    public void TheKindSwitch_AlsoHidesAReversalOfALoadedDefinition_ButNotOfAnEntryThatIsNotLoadedOrNotADefinition()
-    {
-        var limit = Limit(10m);
-        var deposit = Entry(JournalEntryType.Deposit, amount: Pln(5m));
-        var ofLimit = Entry(JournalEntryType.Reversal) with { BucketId = null, ReversedEntryId = limit.Id };
-        var ofDeposit = Entry(JournalEntryType.Reversal) with { BucketId = null, ReversedEntryId = deposit.Id };
-        var ofUnknown = Entry(JournalEntryType.Reversal) with { BucketId = null, ReversedEntryId = Guid.CreateVersion7() };
-        var all = new[] { limit, deposit, ofLimit, ofDeposit, ofUnknown };
-        var rows = all.Select(entry => JRow(entry, all)).ToList();
-
-        rows[2].CancelsLoadedNoMoneyEntry.ShouldBeTrue();
-        JournalRow.Visible(rows, showDefinitions: false).ShouldBe([rows[1], rows[3], rows[4]]);
-        JournalRow.Visible(rows, showDefinitions: true).Count.ShouldBe(5);
-    }
-
-    [Fact]
-    public void WhenOnlyDefinitionsAndTheirReversalsAreLoaded_EverythingIsHidden()
-    {
-        var limit = Limit(10m);
-        var ofLimit = Entry(JournalEntryType.Reversal) with { BucketId = null, ReversedEntryId = limit.Id };
-        var rows = new[] { limit, ofLimit }.Select(entry => JRow(entry, limit, ofLimit)).ToList();
-
-        JournalRow.AllHidden(rows, showDefinitions: false).ShouldBeTrue();
-        JournalRow.AllHidden(rows, showDefinitions: true).ShouldBeFalse();
-    }
-
-    [Fact]
     public void DefinitionEntries_CanBeReversed_UnlessTheirBucketIsArchived()
     {
         var archived = Bucket("Old", Currency.Pln) with { Status = BucketStatus.Archived };
@@ -354,6 +304,54 @@ public sealed class JournalDefinitionRowTests
             .ShouldBe($"v1/journal?planId={PlanId:D}&limit=25");
         JournalClient.PagePath(new JournalFilter(BucketId, new DateOnly(2026, 1, 1), Date, LoanId, PlanId), "AQ")
             .ShouldBe($"v1/journal?bucketId={BucketId:D}&loanId={LoanId:D}&planId={PlanId:D}&from=2026-01-01&to=2026-11-15&limit=25&cursor=AQ");
+    }
+
+    private const string TypesThatMoveMoney = "OpeningBalance,Deposit,Spend,Transfer,Adjustment,Borrow,Repayment";
+
+    [Fact]
+    public void TheSwitch_IsOnByDefault_AndTurnedOffItIsAFilterThatClearingTurnsOnAgain()
+    {
+        JournalFilter.None.ShowDefinitions.ShouldBeTrue();
+        JournalFilter.FromQuery(null, null, null).ShowDefinitions.ShouldBeTrue();
+        JournalFilter.None.IsActive.ShouldBeFalse();
+        (JournalFilter.None with { ShowDefinitions = false }).IsActive.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void TheSwitch_IsNotInTheAddress_AndSurvivesAChangeOfTheLinks()
+    {
+        var off = JournalFilter.None with { ShowDefinitions = false };
+
+        off.Href.ShouldBe("journal");
+        off.HasSameLinksAs(JournalFilter.None).ShouldBeTrue();
+        (off with { PlanId = PlanId }).ShowDefinitions.ShouldBeFalse();
+        new JournalFilter(BucketId, null, null, ShowDefinitions: false).KnownBucketOnly(new Dictionary<Guid, BucketDto>()).ShowDefinitions.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void APage_AsksForTheTypesThatMoveMoney_OnlyWhenTheSwitchIsOff()
+    {
+        JournalClient.PagePath(JournalFilter.None with { ShowDefinitions = true }, null).ShouldBe("v1/journal?limit=25");
+        JournalClient.PagePath(JournalFilter.None with { ShowDefinitions = false }, null)
+            .ShouldBe($"v1/journal?types={TypesThatMoveMoney}&limit=25");
+        JournalClient.PagePath(new JournalFilter(BucketId, null, Date, ShowDefinitions: false), "AQ")
+            .ShouldBe($"v1/journal?bucketId={BucketId:D}&to=2026-11-15&types={TypesThatMoveMoney}&limit=25&cursor=AQ");
+    }
+
+    // A new entry type must be put on one side here: asked for while the switch is off, or left out.
+    [Fact]
+    public void EveryEntryType_IsEitherAskedForOrLeftOut_WhenTheSwitchIsOff()
+    {
+        JournalEntryType[] leftOut =
+        [
+            JournalEntryType.Reversal, JournalEntryType.PlanCreated, JournalEntryType.PlanAmountChanged, JournalEntryType.PlanEndChanged,
+            JournalEntryType.PlanPaused, JournalEntryType.PlanPauseChanged, JournalEntryType.ShortfallWaived, JournalEntryType.LimitChanged,
+            JournalEntryType.RepaymentPlanChanged, JournalEntryType.BalanceObserved,
+        ];
+        var asked = TypesThatMoveMoney.Split(',').Select(Enum.Parse<JournalEntryType>).ToList();
+
+        asked.Concat(leftOut).ShouldBe(Enum.GetValues<JournalEntryType>(), ignoreOrder: true);
+        Enum.GetValues<JournalEntryType>().Where(JournalClient.IsAskedWithoutDefinitions).ShouldBe(asked);
     }
 
     [Fact]

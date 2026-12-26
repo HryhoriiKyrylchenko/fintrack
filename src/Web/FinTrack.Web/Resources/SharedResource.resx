@@ -1570,6 +1570,9 @@
   <data name="Plans.Versions.Line" xml:space="preserve">
     <value>{0} from {1}</value>
   </data>
+  <data name="Plans.Versions.Superseded" xml:space="preserve">
+    <value>Replaced by a later change for the same month</value>
+  </data>
   <data name="Plans.Pauses" xml:space="preserve">
     <value>Pauses</value>
   </data>
@@ -1974,15 +1977,6 @@
   </data>
   <data name="Journal.Filter.ShowDefinitions" xml:space="preserve">
     <value>Show entries that move no money</value>
-  </data>
-  <data name="Journal.AllHidden.Title" xml:space="preserve">
-    <value>Nothing to show yet</value>
-  </data>
-  <data name="Journal.AllHidden.More" xml:space="preserve">
-    <value>Every entry loaded so far moves no money (plan, limit and repayment-plan entries), and they are hidden. Choose Load more to look further back, or turn the switch on.</value>
-  </data>
-  <data name="Journal.AllHidden.NoMore" xml:space="preserve">
-    <value>Every entry moves no money (plan, limit and repayment-plan entries), and they are hidden. Turn the switch on to see them.</value>
   </data>
   <data name="Plans.ShowInJournal" xml:space="preserve">
     <value>Show in the Journal</value>

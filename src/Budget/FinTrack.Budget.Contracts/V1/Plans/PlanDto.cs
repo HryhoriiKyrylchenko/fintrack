@@ -71,7 +71,11 @@ public sealed record PlanDetailDto(
 /// <param name="Id">The ID of the entry that wrote it: the plan's own ID for the first version, a <c>PlanAmountChanged</c>'s for a later one.</param>
 /// <param name="From">The first month the amount applies to.</param>
 /// <param name="Amount">The monthly amount, above zero.</param>
-public sealed record PlanVersionDto(Guid Id, YearMonth From, Money Amount);
+/// <param name="SupersededInSameMonth">
+/// Whether a later version of the plan, in replay order, starts in the same month: that one wins, so this amount applies to no
+/// month. Added in plan 2 step 31.
+/// </param>
+public sealed record PlanVersionDto(Guid Id, YearMonth From, Money Amount, bool SupersededInSameMonth = false);
 
 /// <summary>A pause of a plan with its latest values (plan 1b B10).</summary>
 /// <param name="Id">The pause's ID: the ID of its <c>PlanPaused</c> entry.</param>
