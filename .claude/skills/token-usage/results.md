@@ -289,3 +289,15 @@ One `senior-implementer` call on Opus for the step, and a second one for a follo
 | **total** | | 124 | | | 16.9M | 215.1k |
 
 Lesson: the cheapest M back-end step since step 25 (16.9M; step 27: 19.6M, step 25: 18.7M). The main session was 36 % (6.1M; step 27: 55 %) with 45 turns. The verification run cost almost as much as the main session (5.8M, 34 %).
+
+### Step 31 (Web, M, with a small contract slice), session `a52d6a15`
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 34 | 125.4k | 180.2k | 4.8M | 27.3k |
+| test-writer (verification run and mutations) | Sonnet | 40 | - | 165.1k | 4.2M | 47.9k |
+| frontend-implementer (journal switch and plan label) | Sonnet | 19 | - | 148.5k | 1.9M | 38.7k |
+| code-reviewer (review) | Opus | 7 | - | 106.8k | 0.4M | 11.4k |
+| **total** | | 100 | | | 11.4M | 125.2k |
+
+Lesson: the cheapest of the last four steps (11.4M; step 30: 16.9M). The main session was 42 % (4.8M; step 30: 36 %), and the verification run 37 % (4.2M), more than twice the implementation (1.9M).
