@@ -30,6 +30,8 @@ const stateDir = join(repoRoot, ".claude", "state");
 const logFile = join(repoRoot, ".claude", "metrics", "events.jsonl");
 const exempt = "docs/plans/";
 const keepDays = 30;
+// The main session's own agent type. It is never a subagent, so its events are no agent runs.
+const mainAgent = "orchestrator";
 const onlyTheDeveloperMerges = "only the developer merges a pull request. Report that it is ready, with its address.";
 
 // git subcommands that change nothing. Anything else is a write.
@@ -79,7 +81,7 @@ async function checkTool(call) {
 function checkEdit(call, path) {
     if (path.startsWith(".claude/state/")) return "gate records are written by scripts/dev/verify.ps1 and the reviewer's verdict only.";
     if (path.startsWith("../") || /^[A-Za-z]:/.test(path)) return null; // outside the repository, such as the scratchpad
-    if (call.agent_type === "orchestrator" && !call.agent_id && /^(?:src|tests)\//.test(path)) {
+    if (call.agent_type === mainAgent && !call.agent_id && /^(?:src|tests)\//.test(path)) {
         return "the orchestrator does not edit code; give the change to the agent that owns the area (skill run-plan-step).";
     }
     if (call.agent_type === "planner" && !path.startsWith("docs/")) return "the planner writes only in docs/.";
@@ -208,6 +210,7 @@ function onlyExempt(commit) {
 // ---- Agents ----
 
 function agentStarted({ agent_type: agent, agent_id: id }) {
+    if (agent === mainAgent) return;
     log({ event: "agent-start", agent, id });
     if (agent === "code-reviewer") reviewSeen(id);
 }
@@ -226,7 +229,7 @@ function reviewStart(id) {
 }
 
 function agentStopped({ agent_type: agent, agent_id: id, last_assistant_message: message, stop_hook_active: again }) {
-    if (!agent) return; // a helper of Claude Code itself
+    if (!agent || agent === mainAgent) return; // without a type: a helper of Claude Code itself
     if (agent !== "code-reviewer") {
         log({ event: "agent-stop", agent, id, ...(agent === "plan-reviewer" ? { verdict: verdictOf(message) } : {}) });
         return;

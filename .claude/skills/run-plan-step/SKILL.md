@@ -40,10 +40,12 @@ Brief the agent with only what it needs:
 
 Read the code yourself, fixes included: a fix can hide the gap that it should close.
 
+Before phase 3, settle every doubt that a look at the code can answer, also one about the UI (a z-index, a breakpoint). Only a doubt that needs the running app goes to the end-to-end run, as a scenario row.
+
 ## 3. Verify
 
 1. Do the docs sync (`finish-step`, item 8).
-2. Run `pwsh scripts/dev/verify.ps1` in the background, and nothing else that builds. It must pass on the content that is reviewed.
+2. Run `pwsh scripts/dev/verify.ps1` in the background, and nothing else that builds. It must pass on the content that is reviewed. Do not pipe its output: a pipe hides the exit code. When it ends, read `node .claude/hooks/gate.mjs status`; only that shows that the pass was recorded.
 3. A failure goes to the agent that owns the code, with the log's path. Find the cause of a failure that nobody can explain; do not run it again until it passes.
 
 **Handover.** Then write a "Handover" block at the end of the step file: what was built (files), each decision taken, the test total, the phase that comes next and what is left. If your context is over about 150k tokens, stop here and tell the developer: "Start a new session with `/run-plan-step N`; it goes on from the handover." Otherwise go on.

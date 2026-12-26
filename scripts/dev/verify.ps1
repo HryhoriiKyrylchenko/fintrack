@@ -4,8 +4,8 @@
     Runs the checks of the skill finish-step that need no judgement, and records the result as a gate.
 
 .DESCRIPTION
-    In this order: hygiene of the changed files (hygiene.mjs), the self-test of the Claude Code hooks when they or
-    a script (.mjs) in scripts/dev changed, a parse check of changed PowerShell files, the Release build, the whole
+    In this order: hygiene of the changed files (hygiene.mjs), the self-test of the Claude Code hooks when they,
+    this script or a script (.mjs) in scripts/dev changed, a parse check of changed PowerShell files, the Release build, the whole
     test suite, the Debug build and the Sonar rules. It stops at the first step that fails.
 
     The builds, tests and Sonar are left out when only documentation, .claude, .github or scripts differ from
@@ -37,6 +37,9 @@ $logs = Join-Path ([IO.Path]::GetTempPath()) "fintrack-verify/$(Get-Date -Format
 $gate = Join-Path $repoRoot '.claude/hooks/gate.mjs'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $failed = $false
+# The catch block reads both.
+$tree = $null
+$recorded = $false
 
 function Write-Result([string] $Name, [string] $Text) {
     Write-Host ('  {0,-14} {1}' -f $Name, $Text)
@@ -98,7 +101,10 @@ Push-Location $repoRoot
 try {
     New-Item -ItemType Directory -Force $logs | Out-Null
     $tree = node $gate tree
-    if ($LASTEXITCODE -ne 0 -or -not $tree) { throw 'the content hash could not be made (gate.mjs tree).' }
+    if ($LASTEXITCODE -ne 0 -or -not $tree) {
+        $tree = $null
+        throw 'the content hash could not be made (gate.mjs tree).'
+    }
 
     $base = git rev-parse --verify --quiet origin/main
     if (-not $base) { $base = 'main' }
@@ -121,7 +127,7 @@ try {
         $run.Lines | Where-Object { $_ -like 'note:*' } | ForEach-Object { Write-Host "    $_" }
     }
 
-    if ($Full -or @($changed -match '^(\.claude/|scripts/dev/[^/]+\.mjs$)').Count -gt 0) {
+    if ($Full -or @($changed -match '^(\.claude/|scripts/dev/([^/]+\.mjs|verify\.ps1)$)').Count -gt 0) {
         $run = Invoke-Logged 'hooks' { node .claude/hooks/test-hooks.mjs }
         if ($run.Code -ne 0) { Stop-Step 'hooks' "exit $($run.Code)" $run.Lines $run.Log }
         else { Write-Result 'hooks' ($run.Lines | Select-Object -Last 1) }
@@ -148,11 +154,17 @@ try {
     }
 
     node $gate record ($failed ? 'fail' : 'pass') $tree
+    $recorded = $true
     if ($LASTEXITCODE -ne 0) { $failed = $true }
 }
 catch {
     Write-Host "verify: could not run: $_ (line $($_.InvocationInfo.ScriptLineNumber))"
     $failed = $true
+    # A crash is a failed run: without a record it is missing from the gate's state and from the log.
+    if ($tree -and -not $recorded) {
+        try { node $gate record fail $tree }
+        catch { Write-Host "verify: the failure could not be recorded: $_" }
+    }
 }
 finally {
     Pop-Location

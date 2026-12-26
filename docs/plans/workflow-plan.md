@@ -64,7 +64,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | W1 | Roles and rules (guidance only) | - | done |
 | W2 | Enforced gates | W1 | done |
 | W3 | Orchestrator | W2 | done |
-| - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | todo |
+| - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | done |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | todo |
 | W5 | CI | pilot | todo |
 
@@ -112,6 +112,52 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | Findings by the developer that the gates missed | not measured | recorded, and each turned into a check |
 
 A gate that only costs time is removed.
+
+**Result (26 Dec 2026, PR #139, session `c8cb4429`).** The step went from `/run-plan-step 31b` to an open pull request with green CI in about two hours, in one session, without a handover. The developer merged it without asking for changes.
+
+| Measure | Result | Target met |
+|---|---|---|
+| The orchestrator's context at the start | 44k (28k in the dry run of W3) | no |
+| Context at the first delegation | 75k | yes |
+| Total cache reads | 24.4M; the main session 6.7M of it (28 %; step 28: 48 %) | yes, just |
+| Stops that need the developer | 1: the bug in `verify.ps1` (a gate that looks wrong is theirs to decide) | yes |
+| Findings by the developer that the gates missed | none reported at the merge | yes |
+
+What each check found:
+
+| Check | Time | Cache reads | Found |
+|---|---|---|---|
+| `verify.ps1` | 3 to 6 min a run, 3 runs | - | No fault in the code; the first run crashed on its own bug |
+| `code-reviewer`, two rounds | 3 min and 39 s | 1.2M | One MINOR: a sentence in the step file |
+| End-to-end run and recheck | 40 and 7 min | 8.6M | The step's one real fault: on low phone screens the bottom navigation covered the end of an open list |
+| Hand mutations | 6 min | 0.2M | Nothing: 5 of 5 caught |
+
+- **Every gate stays.** One step is too little to remove one, and the two that found nothing in the code are the cheapest.
+- **What worked:**
+  - Slices with fresh agents and a settled list of decisions in each brief: no fix round for the back end, and no agent had to be replaced.
+  - The script for the step's context, and the docs written while the Web agent worked.
+  - The mutations by a fresh agent with exact instructions (0.2M).
+- **What did not:**
+  1. **`verify.ps1` had never run with Sonar findings.** It crashed while printing them, so it could not record a pass (fixed in PR #139). No test covered that path. The crash is not in the log either: the report shows two runs and no failure.
+  2. **A doubt was passed on instead of settled.** The Web agent had reported that the navigation's level might cover a list. The orchestrator sent that to the browser run, although the two levels are a lookup in the CSS. It cost a second `verify.ps1`, a second review and a recheck.
+  3. **The end-to-end run is now the largest part** (35 % of the cache reads, more than the main session) and set the pace for 40 minutes. The agent wrote its scripts again; that is what W4 is for.
+  4. **The report shows runs that are none:** 12 rows "orchestrator, no start logged". They have no transcript and stop seconds after the orchestrator's replies, so they are probably helpers of Claude Code that carry the session's agent name.
+  5. **The exit code of `verify.ps1` was lost** behind a pipe to `tail`: the failed run was reported as "exit code 0". Only its text and the gate's state showed the failure.
+  6. **A new property test was flaky** in its check that it is not empty. The next slice found it by chance.
+  7. **The start is above the target.** Not measured which part of the 44k is the skill, the memory notes, the connectors' instructions or the editor.
+
+**Changes that follow from it.** The developer approved P1 to P5 on 26 Dec 2026, and they are made in the same change as this result; P6 is open.
+
+| # | Change | Where | Answers |
+|---|---|---|---|
+| P1 | A test that runs `verify.ps1`'s Sonar step with findings; a crash is recorded as a failed run. A change to `verify.ps1` alone now runs the self-test too | `verify.ps1`, hook self-test | 1 |
+| P2 | Leave out `agent-stop` events of the main session's own agent type | `gate.mjs` and, for older logs, `workflow-report.mjs` | 4 |
+| P3 | "Settle every doubt that a look at the code can answer before phase 3; only what needs a running app goes to the end-to-end run" | skill `run-plan-step`, phase 2 | 2 |
+| P4 | "Run `verify.ps1` without a pipe, and read `gate.mjs status` after it" | skill `run-plan-step`, phase 3 | 5 |
+| P5 | A new property test with a check that it is not empty runs 20 times before it is reported | `.claude/rules/tests.md` | 6 |
+| P6 | Start the next step in the terminal without the connectors it does not need, and compare the context at the start | the developer | 7 |
+
+W4 stays before step 32b, as planned, and its `e2e-session.ps1` and check helpers come first: they aim at the largest cost. The final token figures come from the log at the next step's start; the ones here were taken from the transcript after the merge.
 
 ### W4. Shared verification harness
 - `e2e-session.ps1 start|stop` (a generated `fintrack_e2e_*` name, waiting, clean-up) and a module of check helpers in the skill `e2e-run`.
