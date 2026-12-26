@@ -177,7 +177,12 @@ Branch `stage-2/32-mutation-testing`, from `main` at `4753197` (5231 tests). Sta
 | Budget.Infrastructure | 84.9 % | 60 | 1 | 4.5 min |
 | Accounts.Infrastructure | 84.8 % | 16 | 0 | 2 min |
 
-Every candidate was applied by hand and the owning test project run; Stryker was not run again after the new tests, so there is no "after" score. 59 new test cases close the gaps below (5231 tests before, 5290 now, 3 explicit and skipped; Shared.Tests 18, Accounts.Domain 9, Accounts.Application 14, Budget.Domain 3, Budget.Application 7, Shared.Infrastructure 7, Accounts.Infrastructure 1). **No production code changed: no survivor revealed a bug.**
+How the candidates were checked (corrected on 26 Dec 2026: this paragraph first said that every one was applied by hand):
+
+- **Applied to the source,** with the owning test project run: most mutants behind the gaps below, and of the equivalent ones the JSON converters, the BSON serializers, `FinTrackJson` 83, `AllocationPlanner` 106, `PlanSchedule` 175-176 and 573, `BudgetState` 288, `LedgerCollections` 60, `MongoLedger` 213, `FrankfurterFxRateProvider` 291 and `MongoAccountsStore` 18. Many were applied several at once, so which test catches which mutant is partly reasoned.
+- **Only read,** about 50: the other equivalent mutants of Budget.Domain and Budget.Application, `FinTrackJson` 82, `ValidationBehavior` 35, `GetHealth` 40-48, `MongoOptionsValidator` 36, `EntrySourceSerializer` 17-19, the races below, and, among the gaps with a new test, `Goal` 30, `ReplayOrder` 24, 34, 35 and 43, and `ReplayPosition` 15, 24, 25, 37 and 43.
+
+Stryker was not run again after the new tests, so there is no "after" score. 59 new test cases close the gaps below (5231 tests before, 5290 now, 3 explicit and skipped; Shared.Tests 18, Accounts.Domain 9, Accounts.Application 14, Budget.Domain 3, Budget.Application 7, Shared.Infrastructure 7, Accounts.Infrastructure 1). **No production code changed: no survivor revealed a bug.**
 
 ### Gaps found and closed
 

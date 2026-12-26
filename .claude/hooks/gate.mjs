@@ -6,14 +6,24 @@
 //   PreToolUse                   `git push` and `gh pr create` need both gates; no subagent writes with git or
 //                                gh; nobody merges a pull request; some agents may not edit some folders
 // Command line:
-//   node .claude/hooks/gate.mjs status                         the gates of the working tree and of HEAD
+//   node .claude/hooks/gate.mjs status                         the gates of the working tree and of HEAD, and the
+//                                                              session's context size
 //   node .claude/hooks/gate.mjs tree                           the hash of the working tree
-//   node .claude/hooks/gate.mjs record <pass|fail> <tree>      only scripts/dev/verify.ps1 calls this
+//   node .claude/hooks/gate.mjs hashes                         that hash, and the hash without the documents
+//   node .claude/hooks/gate.mjs full-pass <code>               the last full pass on that code: time, Sonar line
+//   node .claude/hooks/gate.mjs context                        only the line with the session's context size
+//   node .claude/hooks/gate.mjs record <pass|fail> <tree> [<code> [full <Sonar line>]]
+//                                                              only scripts/dev/verify.ps1 calls this
 //
 // A record belongs to a hash of the content: every tracked and untracked file that git does not ignore, without
 // docs/plans/ (a Result note is written after the checks). So a commit keeps a gate, an edit makes it stale,
 // and undoing the edit makes it valid again. Records are in .claude/state/, the log in .claude/metrics/
 // (both ignored by git).
+//
+// A second hash leaves out the documents (docs/, *.md in the root and in .claude/). A full run of verify.ps1 (both
+// builds, all tests, Sonar) that passed is recorded for it, so that a later change of documents only does not need
+// them again. A failed run on the same code takes that record away. It opens no gate by itself: a push still needs
+// a `verify` pass for exactly the content.
 //
 // These hooks prevent mistakes; they are no security boundary. That is the ruleset on `main`.
 // Test: node .claude/hooks/test-hooks.mjs. No npm package.
@@ -21,7 +31,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -272,13 +282,25 @@ function verdictOf(message) {
 
 // ---- Command line ----
 
-function commandLine([name, result, tree]) {
+function commandLine([name, ...args]) {
+    const [result, tree, code, scope, sonar] = args;
     if (name === "tree") {
         console.log(workingTree());
-    } else if (name === "record" && ["pass", "fail"].includes(result) && tree) {
+    } else if (name === "hashes") {
+        // From one look at the files, so that both belong to the same content.
+        const files = workingFiles();
+        console.log(`${digest(files)} ${digest(files.filter(([path]) => !isDocument(path)))}`);
+    } else if (name === "full-pass" && isHash(args[0])) {
+        const full = readJson(join(stateDir, `${args[0]}.code.json`));
+        if (full?.result === "pass" && full.sonar) console.log(`${full.at.slice(0, 10)} ${full.at.slice(11, 16)} UTC\n${full.sonar}`);
+    } else if (name === "context") {
+        printContext();
+    } else if (name === "record" && ["pass", "fail"].includes(result) && tree && (!code || isHash(code))) {
         const changed = workingTree() !== tree;
         const outcome = changed ? "fail" : result;
         record("verify", tree, { result: outcome, ...(changed ? { note: "files changed during the run" } : {}) });
+        if (code && outcome === "fail") rmSync(join(stateDir, `${code}.code.json`), { force: true });
+        else if (code && scope === "full" && sonar) record("code", code, { result: "pass", sonar });
         log({ event: "verify", tree, result: outcome, changed });
         if (changed) console.log("Files changed during the run.");
         process.exit(changed ? 1 : 0);
@@ -287,6 +309,7 @@ function commandLine([name, result, tree]) {
         console.log(describe("Working tree", working));
         console.log(head === working ? "HEAD          the same content" : describe("HEAD", head));
         if (onlyExempt("HEAD")) console.log(`HEAD differs from main only in ${exempt} or not at all: a push needs no gates.`);
+        printContext();
     } else {
         console.error("usage: node .claude/hooks/gate.mjs status | tree");
         process.exit(2);
@@ -299,6 +322,37 @@ function describe(title, tree) {
     return `${title.padEnd(13)} ${tree.slice(0, 12)}  verify: ${shown(verify, verify?.result)}  review: ${shown(review, review?.verdict)}`;
 }
 
+// ---- The session's context ----
+
+// The orchestrator hands over above a size that nothing else tells it. The size is that of the last request of the
+// main session in its transcript. Without one, nothing is printed: this is a hint and must never fail a command.
+// Only the number leaves the transcript.
+function printContext() {
+    try {
+        const id = process.env.CLAUDE_CODE_SESSION_ID;
+        if (!id || !/^[\w-]+$/.test(id)) return;
+        const projects = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
+        const file = readdirSync(projects).map(name => join(projects, name, `${id}.jsonl`)).find(existsSync);
+        if (!file) return;
+        const lines = readFileSync(file, "utf8").split("\n");
+        for (let i = lines.length - 1; i >= 0; i--) {
+            // Most lines have no usage, and some are large: they are not parsed.
+            if (!lines[i].includes("\"usage\"")) continue;
+            let entry;
+            try { entry = JSON.parse(lines[i]); } catch { continue; } // the last line can be half written
+            const usage = entry?.message?.usage;
+            if (!usage || entry.type !== "assistant" || entry.isSidechain) continue;
+            const tokens = [usage.input_tokens, usage.cache_read_input_tokens, usage.cache_creation_input_tokens].reduce((sum, n) => sum + (Number(n) || 0), 0);
+            // A reply that Claude Code made up itself (an API error) counts nothing.
+            if (tokens === 0) continue;
+            console.log(`${"Context".padEnd(13)} ${Math.round(tokens / 1000)}k tokens (hand over after phase 3 above 150k)`);
+            return;
+        }
+    } catch {
+        // No transcript that can be read: no line.
+    }
+}
+
 // ---- Content hashes and records ----
 
 function committedTree(commit) {
@@ -309,9 +363,22 @@ function committedTree(commit) {
     }));
 }
 
-// The same hash for the files on disk: staged into a copy of the index, with new objects in a folder that is
-// deleted again, so that neither the index nor the repository changes.
 function workingTree() {
+    return digest(workingFiles());
+}
+
+// What no build, test or Sonar rule reads. Everything else counts as code, also scripts, hooks and settings.
+function isDocument(path) {
+    return path.startsWith("docs/") || /^(?:\.claude\/.*|[^/]+)\.md$/.test(path);
+}
+
+function isHash(text) {
+    return /^[0-9a-f]{40}$/.test(text ?? "");
+}
+
+// The files on disk as they would be committed: staged into a copy of the index, with new objects in a folder that
+// is deleted again, so that neither the index nor the repository changes.
+function workingFiles() {
     const temp = mkdtempSync(join(tmpdir(), "fintrack-gate-"));
     try {
         const gitPath = name => resolve(repoRoot, git(["rev-parse", "--git-path", name]));
@@ -321,10 +388,10 @@ function workingTree() {
         const env = { ...process.env, GIT_INDEX_FILE: index, GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: gitPath("objects") };
         git(["add", "-A"], false, env);
         // <mode> <object> <stage>\t<path>
-        return digest(git(["ls-files", "-s", "-z"], false, env).split("\0").filter(Boolean).map(line => {
+        return git(["ls-files", "-s", "-z"], false, env).split("\0").filter(Boolean).map(line => {
             const [, mode, object, path] = /^(\d+) (\w+) \d\t([\s\S]*)$/.exec(line);
             return [path, mode, object];
-        }));
+        });
     } finally {
         rmSync(temp, { recursive: true, force: true });
     }

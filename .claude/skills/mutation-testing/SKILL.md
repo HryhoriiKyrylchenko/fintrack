@@ -47,7 +47,9 @@ dotnet build -c Release --no-incremental
 ## Read the result
 
 - Read the survivors and the doubtful kills, not the score. The score varies between runs: a slow machine turns tests into time-outs, which count as kills (one run counted 294 time-outs and took three times as long). MTP support is a preview, so which tests run for a mutant is not fully reliable.
+- An agent (`test-writer`) makes the first classification, one project group per call: it reads the survivor list and the classes that earlier rounds accepted. The orchestrator gets the counts per project and class and the doubts, not the lists: they stay in its context for the rest of the step.
 - Classify each survivor: **missing test** (write it, tests first, invented amounts) or **equivalent** (say why: equal boundaries, an unreachable arm, a cached value that equals the computed one). Check doubtful ones by applying the mutant by hand and running the suite.
+- Report for each survivor how it was checked: **applied alone**, **applied in a batch** (name the batch; which test catches which mutant is then partly reasoned) or **by reading**. The audit, the Result note and the pull request take their wording from these counts: "every" and "each" only if no survivor is left in the other groups.
 - A mutant applied by hand may not compile here (IDE0052, CS8601) because Stryker builds without the code-style rules. Build it with `-p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false`, then restore the code.
 - Record the round in `docs/testing/test-audit.md`: scores before and after, survivors by class, gaps closed with their new tests, new limits.
 

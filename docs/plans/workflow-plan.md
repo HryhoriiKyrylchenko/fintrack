@@ -65,6 +65,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | W2 | Enforced gates | W1 | done |
 | W3 | Orchestrator | W2 | done |
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | done |
+| - | Second run: plan 2 step 32 in the terminal, with a retrospective | pilot | done; P7 to P14 made |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | todo |
 | W5 | CI | pilot | todo |
 
@@ -158,6 +159,62 @@ What each check found:
 | P6 | Start the next step in the terminal without the connectors it does not need, and compare the context at the start | the developer | 7 |
 
 W4 stays before step 32b, as planned, and its `e2e-session.ps1` and check helpers come first: they aim at the largest cost. The final token figures come from the log at the next step's start; the ones here were taken from the transcript after the merge.
+
+### Second run: plan 2 step 32, in the terminal
+
+**Result (26 Dec 2026, PR #141, session `ae0a1d30`).** A step of another kind: mutation testing, with no production code and no end-to-end run. It went from `/run-plan-step 32` to an open pull request with green CI in 3 h 15 min, in one session started with `claude --agent orchestrator`. The developer merged it without asking for changes. It ran on Opus and Sonnet 5.5, the pilot on 5.6, so small differences in tokens mean little.
+
+| Measure | Pilot (31b) | Step 32 | Target met |
+|---|---|---|---|
+| The orchestrator's context at the start | 44k | 44k | no |
+| Context at the first delegation | 75k | 69k | yes |
+| Total cache reads | 24.4M | 33.9M up to the final report, 35.3M in all; the main session 13.9M of the 33.9M (41 %) | no |
+| Stops that need the developer | 1 | 2: the go-ahead for Stryker, which its skill demands, and low memory (10 min of waiting together) | yes, both were theirs to decide |
+| Findings by the developer that the gates missed | none | none at the merge; this retrospective found one (1 below) | no |
+
+Where the time went: Stryker 84 min (19 of them lost when it was stopped), the survivors 40, the replay timing 21, `verify.ps1` 14, waiting for the developer 10, the hand mutations 8, the review 4.
+
+What each check found:
+
+| Check | Time | Cache reads | Found |
+|---|---|---|---|
+| Stryker and the survivors | 124 min | 11.7M (five `test-writer` calls) | 59 missing tests, and a test fake that hid the order of the reports; no fault in production code |
+| `verify.ps1` | 7, 4 and 3 min | - | Two Sonar findings in the new test code |
+| `code-reviewer`, two rounds | 4 min and 13 s | 3.7M | Two MINOR: wrong facts in the audit. It did not see 1 below |
+| Hand mutations | 8 min, 6 of them the clean rebuild | 0.4M | Nothing: 4 of 4 caught |
+
+- **What worked:**
+  - The terminal: the same start, the same gates, and questions to the developer work.
+  - The survivors in small jobs, one project group each, with a result file that fed the next brief.
+  - The orchestrator settled the doubts itself: it read the change to the shared fake and checked an "equivalent" that rested on an assumption. It also corrected an agent's count of new tests (18, not 15).
+  - The pilot's fixes: `verify.ps1` printed its Sonar findings and recorded the pass, its exit code was kept, and the report shows no false agent runs.
+- **What did not:**
+  1. **The record claims more than was done.** The audit, the step file, the pull request and the merge commit say that every candidate mutant was applied by hand. The agents' reports say otherwise: about 50 were judged by reading only (most of the equivalent ones in Budget, and ten that got a new test), and many others were applied in batches, so which test catches which mutant was partly reasoned. The orchestrator had noted some of this in its own result files and still wrote "every". No test is known to be wrong.
+  2. **The handover rule was not followed.** The skill says to stop after phase 3 when the context is over about 150k. It was 177k, and the orchestrator went on without a word. The 30 turns after it read 5.7M; from a fresh session they would have cost about 2M (an estimate). Nothing shows the orchestrator its context size, so the rule depends on a guess.
+  3. **An agent's "out of budget" was believed.** The first survivor job gave up after about 15 of its 90 turns, for a reason the log does not show. It then went on by itself and was fixing its compile error when the orchestrator stopped it and started a fresh agent. The loss was small (0.8M), but the final report repeats the wrong reason.
+  4. **The orchestrator read the survivor lists itself.** Lists, earlier audit and classification took its context from 92k to 124k before the first survivor job, and every later turn paid for that.
+  5. **The hand mutations repeated finished work.** Three of the four had already been applied in the survivor jobs, and the fourth was a variant on a line tried before.
+  6. **Two corrected facts in a document cost a full build and test run** (3 min) and a second review, because the audit is outside `docs/plans/`.
+  7. **Memory was not checked before Stryker.** 327 leftover test databases and 1 GB of free memory came to light only after Claude Code had stopped the run. The skill `mutation-testing` now says to check both first (PR #141).
+  8. **All four finished survivor jobs ran into the same two hooks** (`git checkout --`, inline Python) and undid their mutations with a reverse `sed`. That is what `mutate.mjs` in W4 is for.
+  9. **A finding was not passed on.** After the final report the developer asked about a bug that an agent had mentioned at the start. It was probably a crash in the new timing test, already fixed, but no message had said so.
+
+**The start (P6).** The terminal alone changes nothing: 43.8k against 44.2k in the editor. The connectors were loaded in both, so P6 as written is still not tested. Their instructions are only about 8k characters, though (without their tool definitions, which the log does not show). The list of skills has 22k, the `CLAUDE.md` files and rules 22k, and this skill 7k. The 28k of the W3 dry run was no fair measure: its clone loaded 3.5k characters of instructions and no memory notes. The target of 35k rests on it.
+
+**Changes that follow from it.** The developer approved all of them on 26 Dec 2026, and they are made on the same branch as this result.
+
+| # | Change | Where | Answers |
+|---|---|---|---|
+| P7 | Correct "every candidate was applied by hand" to what was done: alone, in a batch, or by reading | `test-audit.md`, step file 32 | 1 |
+| P8 | Each survivor is reported as "applied alone", "applied in a batch" or "by reading", and the Result note takes its wording from that. The reviewer gets the agents' result files and checks the claims of verification against them | skills `mutation-testing` and `run-plan-step`, phase 4 | 1 |
+| P9 | Show the session's context size when `verify.ps1` has ended, so that the handover rule has a number | `gate.mjs`, skill `run-plan-step`, phase 3 | 2 |
+| P10 | An agent that stops early: compare its turns with `maxTurns`, and let it go on with `SendMessage` before a fresh one starts | `orchestrator.md` | 3 |
+| P11 | An agent does the first classification of the survivors; the orchestrator gets the counts and the doubts | skill `mutation-testing` | 4 |
+| P12 | No separate hand mutations in a step that applied Stryker's survivors by hand | skill `finish-step`, item 2 | 5 |
+| P13 | `verify.ps1` leaves out builds and tests when only documents changed since a pass on the same code. This loosens a gate, so "documents" are only `docs/`, and `*.md` in the root and in `.claude/`; every other file counts as code | `verify.ps1`, `gate.mjs`, hook self-test | 6 |
+| P14 | The final report names each fault that an agent met and fixed on the way, in one line | skill `run-plan-step`, phase 5 | 9 |
+
+The merge commit and the pull request keep the wrong sentence of 1. W4 stays next, before step 32b, and `mutate.mjs` should also take a batch, report each mutation on its own and restore the files itself (1 and 8).
 
 ### W4. Shared verification harness
 - `e2e-session.ps1 start|stop` (a generated `fintrack_e2e_*` name, waiting, clean-up) and a module of check helpers in the skill `e2e-run`.

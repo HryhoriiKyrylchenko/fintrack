@@ -5,18 +5,21 @@
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stepContext, workflowReport } from "./test-workflow.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+// What the stub dotnet of verify.ps1 prints when the tests pass, and what a run that leaves nothing out calls.
+const passing = "'total: 3'; 'failed: 0'; 'skipped: 0'";
+const everything = "build,test,build,sonar";
 
 const sections = {
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
-    pushes, reviews, edits, hygiene, verifyScript, stepContext, workflowReport,
+    pushes, reviews, edits, hygiene, verifyScript, shortRuns, shortRunRecords, contextSize, stepContext, workflowReport,
 };
 export const sectionNames = Object.keys(sections);
 
@@ -113,6 +116,9 @@ function commands(repo, check, bySubagent) {
         ["& \"C:/Program Files/GitHub CLI/gh.exe\" pr merge 1", false, 2, "PowerShell"],
         ["node .claude/hooks/gate.mjs record pass 1234", false, 2],
         ["node .claude/hooks/gate.mjs status", false, 0],
+        ["node .claude/hooks/gate.mjs record pass 1234 5678 full clean", false, 2],
+        ["node \".claude/hooks/gate.mjs\" record pass 1234 5678 full clean", true, 2],
+        ["node .claude/hooks/gate.mjs full-pass 1234 && node .claude/hooks/gate.mjs context", false, 0],
     ];
     for (const [command, subagent, expected, tool = "Bash"] of cases) {
         if (subagent !== bySubagent) continue;
@@ -305,23 +311,42 @@ function hygiene(repo, check) {
     check("hygiene: what a later commit removed is still found", history.status === 1 && /commit \w+: src\/a\.cs:2: .*payment card/.test(history.stdout) && /commit \w+: local\.settings\.json: /.test(history.stdout), history.stdout);
 }
 
-// The real verify.ps1. A stub dotnet, first on the PATH, and a stub Sonar check stand in for the builds.
-function verifyScript(repo, check) {
+// A repository in which the real verify.ps1 runs. A stub dotnet, first on the PATH, and a stub Sonar check stand in
+// for the builds; both note their calls.
+function verifySandbox(repo) {
     // The stub self-test is on main, so that only the changed verify.ps1 can start it.
     write(repo, ".claude/hooks/test-hooks.mjs", "console.log(\"the stub self-test ran\");\n");
     commit(repo, "stub self-test");
     git(repo, "branch", "-f", "main", "HEAD");
     write(repo, "src/a.cs", "class A { int x; }\n");
     copyFileSync(join(here, "../../scripts/dev/verify.ps1"), join(repo, "scripts/dev/verify.ps1"));
-    write(repo, "scripts/dev/sonar-check.ps1", "param([string] $Base)\n1..45 | ForEach-Object { \"finding $_ of the stub\" }\n'sonar-check: 45 findings in 1 changed files.'\nexit 1\n");
+    write(repo, "scripts/dev/sonar-check.ps1", "param([string] $Base)\nAdd-Content (Join-Path $PSScriptRoot '../../.claude/metrics/stubs/calls.txt') 'sonar'\n1..45 | ForEach-Object { \"finding $_ of the stub\" }\n'sonar-check: 45 findings in 1 changed files.'\nexit 1\n");
     // In an ignored folder, so that what a stub does is no change of the content.
     const stubs = join(repo, ".claude/metrics/stubs"), temp = join(repo, ".claude/metrics/temp");
+    const config = join(repo, ".claude/metrics/config"), calls = join(stubs, "calls.txt");
     mkdirSync(temp, { recursive: true });
     const dotnet = test => write(repo, ".claude/metrics/stubs/dotnet.ps1",
-        `if ($args[0] -eq 'test') { ${test} }\nelse { '    0 Warning(s)' }\nexit 0\n`);
+        `Add-Content (Join-Path $PSScriptRoot 'calls.txt') $args[0]\nif ($args[0] -eq 'test') { ${test} }\nelse { '    0 Warning(s)' }\nexit 0\n`);
     const path = Object.keys(process.env).find(name => name.toUpperCase() === "PATH") ?? "PATH";
-    const env = { ...process.env, [path]: stubs + delimiter + process.env[path], TEMP: temp, TMP: temp, TMPDIR: temp };
-    const run = (extra = {}) => spawnSync("pwsh", ["-NoProfile", "-File", join(repo, "scripts/dev/verify.ps1")], { cwd: repo, encoding: "utf8", timeout: 90000, env: { ...env, ...extra } });
+    // Without the session of whoever runs this test.
+    const env = { ...process.env, [path]: stubs + delimiter + process.env[path], TEMP: temp, TMP: temp, TMPDIR: temp, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: "" };
+    const run = (extra = {}, args = []) => spawnSync("pwsh", ["-NoProfile", "-File", join(repo, "scripts/dev/verify.ps1"), ...args], { cwd: repo, encoding: "utf8", timeout: 90000, env: { ...env, ...extra } });
+    // What the last run built, tested and checked.
+    const called = () => {
+        const names = existsSync(calls) ? readFileSync(calls, "utf8").trim().split(/\r?\n/).join() : "";
+        rmSync(calls, { force: true });
+        return names;
+    };
+    return { dotnet, run, called, env, config };
+}
+
+function codeRecords(repo) {
+    const dir = join(repo, ".claude/state");
+    return existsSync(dir) ? readdirSync(dir).filter(name => name.endsWith(".code.json")).sort().map(name => `${name} ${readFileSync(join(dir, name), "utf8")}`).join("") : "";
+}
+
+function verifyScript(repo, check) {
+    const { dotnet, run } = verifySandbox(repo);
     const logged = () => {
         const file = join(repo, ".claude/metrics/events.jsonl");
         return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(e => e.event === "verify").map(e => e.result) : [];
@@ -333,18 +358,154 @@ function verifyScript(repo, check) {
         check(`verify.ps1: ${name}`, passed, `exit ${result.status}, expected ${status}; recorded ${stored(repo, "verify")?.result}; logged ${logged()}. ${result.error?.message ?? ""} ${output.slice(-1500)}`);
     };
 
-    dotnet("'total: 3'; 'failed: 0'; 'skipped: 0'");
+    dotnet(passing);
     expect("Sonar findings are printed and do not fail the run", run(), 0, "pass", "pass",
         ["hooks          the stub self-test ran", "Sonar          sonar-check: 45 findings", "    finding 1 of the stub", "    finding 40 of the stub", "verify: PASSED"], ["finding 41 of the stub"]);
 
     dotnet("throw 'the stub crashed'");
-    expect("a crash is recorded as a failed run", run(), 1, "fail", "pass,fail", ["could not run: the stub crashed", "verify: FAILED"]);
+    // -Full: the code has not changed since that pass, so a plain run would not call dotnet.
+    expect("a crash is recorded as a failed run", run({}, ["-Full"]), 1, "fail", "pass,fail", ["could not run: the stub crashed", "verify: FAILED"]);
 
     // Without a content hash there is nothing to record.
     const before = stored(repo, "verify")?.at;
     const noHash = run({ GIT_DIR: join(repo, "no-such-folder") });
     expect("a crash before the content hash records nothing", noHash, 1, "fail", "pass,fail", ["could not run: the content hash could not be made"]);
     check("verify.ps1: the earlier record stays", stored(repo, "verify")?.at === before, "it was written again");
+}
+
+// One check of a run of verify.ps1: its exit code, what it built and tested, its output and the gate of the content.
+function expectRun(repo, check, sandbox, name, { args = [], status = 0, calls, shown = [], hidden = [], recorded = status === 0 ? "pass" : "fail" }) {
+    const result = sandbox.run({}, args);
+    const output = `${result.stdout}${result.stderr}`, called = sandbox.called(), gate = stored(repo, "verify")?.result ?? null;
+    const passed = result.status === status && called === calls && gate === recorded
+        && shown.every(text => output.includes(text)) && !hidden.some(text => output.includes(text));
+    check(`verify.ps1: ${name}`, passed, `exit ${result.status}, expected ${status}; called ${called}; recorded ${gate}. ${result.error?.message ?? ""} ${output.slice(-1500)}`);
+}
+
+// A change of documents only, after a full pass.
+function shortRuns(repo, check) {
+    const sandbox = verifySandbox(repo);
+    const expect = (name, expected) => expectRun(repo, check, sandbox, name, expected);
+    const short = ["build, tests   left out: only documents changed since the full pass of 2", "UTC (-Full runs them)",
+        "Sonar          left out; that pass said: sonar-check: 45 findings in 1 changed files.", "hooks          the stub self-test ran", "changed files parse", "verify: PASSED"];
+    const full = { calls: everything, hidden: ["left out"] };
+    sandbox.dotnet(passing);
+
+    expect("the first run does everything", full);
+    const record = codeRecords(repo);
+    check("verify.ps1: a full pass is recorded for the code", record.includes("45 findings"), record || "no record");
+
+    write(repo, "docs/note.md", "Spec\n");
+    write(repo, "README.md", "Read me\n");
+    write(repo, ".claude/skills/x/SKILL.md", "Skill\n");
+    expect("only documents changed: no builds, tests or Sonar, and the new content passes", { calls: "", shown: short });
+    write(repo, "docs/note.md", "Spec, again\n");
+    expect("a short run after a short run", { calls: "", shown: short });
+    check("verify.ps1: a short run does not renew the full pass", codeRecords(repo) === record, codeRecords(repo));
+    expect("-Full runs everything", { ...full, args: ["-Full"] });
+
+    appendFileSync(join(repo, "scripts/dev/sonar-check.ps1"), "# changed\n");
+    expect("a changed script runs everything", full);
+    appendFileSync(join(repo, ".claude/hooks/shell-parts.mjs"), "// changed\n");
+    expect("a changed hook runs everything", full);
+    write(repo, "src/a.cs", "class A { int y; }\n");
+    expect("changed code runs everything", full);
+
+    // Which files count as documents, from the second hash alone.
+    const codeHash = () => execFileSync(process.execPath, [join(repo, ".claude/hooks/gate.mjs"), "hashes"], { cwd: repo, encoding: "utf8" }).trim().split(" ")[1];
+    for (const [file, document] of [["docs/deep/figure.png", true], ["NOTES.md", true], [".claude/rules/x.md", true],
+        ["src/notes.md", false], ["scripts/dev/notes.md", false], [".github/pull_request_template.md", false], ["docs-old/x.md", false],
+        [".claude/settings.json", false], [".claude/x.md.mjs", false], [".gitignore", false]]) {
+        const before = codeHash();
+        const old = existsSync(join(repo, file)) ? readFileSync(join(repo, file), "utf8") : null;
+        write(repo, file, `${old ?? ""}# x\n`);
+        check(`gate: ${file} ${document ? "is a document" : "counts as code"}`, (codeHash() === before) === document, `the hash ${codeHash() === before ? "stayed" : "changed"}`);
+        if (old === null) rmSync(join(repo, file));
+        else write(repo, file, old);
+    }
+}
+
+// What may create and remove the record of a full pass.
+function shortRunRecords(repo, check) {
+    const sandbox = verifySandbox(repo);
+    const expect = (name, expected) => expectRun(repo, check, sandbox, name, expected);
+    sandbox.dotnet(passing);
+
+    // As on a branch that changes scripts only.
+    write(repo, "src/a.cs", "class A { }\n");
+    expect("no code differs from main", { calls: "", shown: ["left out: no code differs from main"] });
+    check("verify.ps1: a run that left the builds out records no full pass", codeRecords(repo) === "", codeRecords(repo));
+    write(repo, "src/a.cs", "class A { int x; }\n");
+
+    sandbox.dotnet("'total: 3'; 'failed: 1'; 'skipped: 0'");
+    expect("a first run that fails", { status: 1, calls: "build,test" });
+    check("verify.ps1: and records no full pass", codeRecords(repo) === "", codeRecords(repo));
+
+    sandbox.dotnet(passing);
+    expect("then a full pass", { calls: everything });
+    sandbox.dotnet("'total: 3'; 'failed: 1'; 'skipped: 0'");
+    expect("a failed full run on the same code", { args: ["-Full"], status: 1, calls: "build,test" });
+    check("verify.ps1: removes the full pass", codeRecords(repo) === "", codeRecords(repo));
+    sandbox.dotnet(passing);
+    write(repo, "docs/note.md", "Spec\n");
+    expect("so a change of documents runs everything again", { calls: everything, hidden: ["left out"] });
+
+    sandbox.dotnet("throw 'the stub crashed'");
+    expect("a crashed run on the same code", { args: ["-Full"], status: 1, calls: "build,test" });
+    check("verify.ps1: removes the full pass after a crash", codeRecords(repo) === "", codeRecords(repo));
+
+    sandbox.dotnet(passing);
+    expect("a full pass once more", { calls: everything });
+    // Only a document changes, so the code hash stays: the run still proves nothing.
+    sandbox.dotnet(`Set-Content docs/during.md 'x' -NoNewline; ${passing}`);
+    // `recorded: null`: the gate belongs to the content at the start, and the new content has none.
+    expect("files changed during a full run", { args: ["-Full"], status: 1, calls: everything, recorded: null, shown: ["Files changed during the run."] });
+    check("verify.ps1: it leaves no full pass", codeRecords(repo) === "", codeRecords(repo));
+    sandbox.dotnet(`Set-Content docs/during.md 'y' -NoNewline; ${passing}`);
+    expect("and records none without an earlier one", { args: ["-Full"], status: 1, calls: everything, recorded: null });
+    check("verify.ps1: still no full pass", codeRecords(repo) === "", codeRecords(repo));
+}
+
+// The line with the session's context size, from an invented transcript.
+function contextSize(repo, check) {
+    const sandbox = verifySandbox(repo);
+    const line = "Context       177k tokens (hand over after phase 3 above 150k)";
+    const reply = (input, read, created, extra = {}) => JSON.stringify({ type: "assistant", isSidechain: false, ...extra,
+        message: { role: "assistant", content: [{ type: "text", text: "invented words" }], usage: { input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: created, output_tokens: 9000 } } });
+    write(sandbox.config, "projects/another/other-session.jsonl", `${reply(1, 1, 1)}\n`);
+    write(sandbox.config, "projects/this/session-1.jsonl", [
+        reply(1000, 40000, 2000),
+        reply(2000, 170000, 5000),
+        reply(3, 20000, 100, { isSidechain: true }),
+        JSON.stringify({ type: "user", message: { role: "user", content: "what is \"usage\"?" } }),
+        reply(0, 0, 0),
+        "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tok",
+    ].join("\n"));
+    const gate = (command, extra) => spawnSync(process.execPath, [join(repo, ".claude/hooks/gate.mjs"), command], { cwd: repo, encoding: "utf8", env: { ...sandbox.env, ...extra } });
+    const session = { CLAUDE_CODE_SESSION_ID: "session-1" };
+
+    const context = gate("context", session);
+    check("gate: context is the last main-session reply of the transcript, and only the number", context.status === 0 && context.stdout === `${line}\n` && context.stderr === "", `exit ${context.status}. ${context.stdout}${context.stderr}`);
+    const status = gate("status", session);
+    check("gate: status prints the context", status.status === 0 && status.stdout.includes(line) && status.stdout.includes("Working tree") && !status.stdout.includes("invented words"), status.stdout + status.stderr);
+    for (const [name, extra] of [["without a session ID", {}], ["without a transcript", { CLAUDE_CODE_SESSION_ID: "session-2" }],
+        ["without the folder of the transcripts", { ...session, CLAUDE_CONFIG_DIR: join(repo, "no-such-folder") }]]) {
+        const without = gate("status", extra);
+        check(`gate: no context line ${name}`, without.status === 0 && without.stdout.includes("Working tree") && !without.stdout.includes("Context") && without.stderr === "", `exit ${without.status}. ${without.stdout}${without.stderr}`);
+    }
+    // A folder where the transcript should be cannot be read.
+    mkdirSync(join(sandbox.config, "projects/this/session-3.jsonl"));
+    const unreadable = gate("status", { CLAUDE_CODE_SESSION_ID: "session-3" });
+    check("gate: a transcript that cannot be read does not fail status", unreadable.status === 0 && !unreadable.stdout.includes("Context") && unreadable.stderr === "", `exit ${unreadable.status}. ${unreadable.stderr}`);
+
+    const runs = [["a run that passes prints the context", passing, session, 0, true],
+        ["a run that fails prints it too", "'total: 3'; 'failed: 1'; 'skipped: 0'", session, 1, true],
+        ["a run without a session prints none", passing, {}, 0, false]];
+    for (const [name, test, extra, expected, shown] of runs) {
+        sandbox.dotnet(test);
+        const result = sandbox.run(extra, ["-Full"]);
+        check(`verify.ps1: ${name}`, result.status === expected && result.stdout.includes(line) === shown, `exit ${result.status}, expected ${expected}. ${result.stdout.slice(-800)}${result.stderr}`);
+    }
 }
 
 // ---- Helpers ----

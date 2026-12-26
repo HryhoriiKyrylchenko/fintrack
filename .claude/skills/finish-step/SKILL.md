@@ -19,6 +19,7 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
 | None: it uses the results in its brief | `code-reviewer` |
 
 **The gates.** `pwsh scripts/dev/verify.ps1` runs items 3, 4 (the whole suite) and 6 in one go and prints a short verdict, with the logs' path. Run it in the background, after the docs sync, while no other build runs. Its result and the verdict of `code-reviewer` are stored for exactly the content they saw, and a hook blocks `git push` and `gh pr create` without both.
+- When only documents changed since a full pass on the same code (`docs/`, `*.md` in the root and in `.claude/`), `verify.ps1` leaves out the builds, the tests and Sonar by itself and says so; `-Full` runs them.
 - Any later change makes both stale, a comment or a doc too. Only `docs/plans/` is exempt, so the Result note comes last; the push still scans every commit for secrets and personal data. A new commit does not take such a value out of the history: stop and tell the developer.
 - `node .claude/hooks/gate.mjs status` shows where the gates stand. Commit and push in two commands.
 - Sonar findings do not fail the run: fix them, or name the reason for each that stays.
@@ -28,6 +29,7 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
 
 1. **Tests first** were written for every new rule and every failure branch. Properties (CsCheck) cover each new invariant or calculation. A new Budget command is in `BudgetModelTests` (generator, `Kind`, its case, the accepted-and-rejected coverage check) and `StateKeepsChangingTests`.
 2. **Hand mutations:** break the new code 3 to 5 times, one change at a time, each compiling. Confirm that a test fails each time, then restore the code. Report each mutation and how many tests caught it, and report equivalent mutants honestly. Stryker runs on whole projects only, in its own step.
+   - Leave them out in a step that ran Stryker and applied its survivors by hand: they would repeat that work. Say so in the Result note. New production code that Stryker did not see still gets them.
    - Use a harness script (a `.ps1` in the scratchpad), run from the repository root:
      - one exact replacement per mutation, checked to match exactly once;
      - one test project and filter per mutation, chosen to catch it;

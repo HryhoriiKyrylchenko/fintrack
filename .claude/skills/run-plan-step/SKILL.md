@@ -48,17 +48,17 @@ Before phase 3, settle every doubt that a look at the code can answer, also one 
 2. Run `pwsh scripts/dev/verify.ps1` in the background, and nothing else that builds. It must pass on the content that is reviewed. Do not pipe its output: a pipe hides the exit code. When it ends, read `node .claude/hooks/gate.mjs status`; only that shows that the pass was recorded.
 3. A failure goes to the agent that owns the code, with the log's path. Find the cause of a failure that nobody can explain; do not run it again until it passes.
 
-**Handover.** Then write a "Handover" block at the end of the step file: what was built (files), each decision taken, the test total, the phase that comes next and what is left. If your context is over about 150k tokens, stop here and tell the developer: "Start a new session with `/run-plan-step N`; it goes on from the handover." Otherwise go on.
+**Handover.** Then write a "Handover" block at the end of the step file: what was built (files), each decision taken, the test total, the phase that comes next and what is left. `verify.ps1` and `gate.mjs status` print the size of your context. Over 150k tokens, stop here and tell the developer the size and: "Start a new session with `/run-plan-step N`; it goes on from the handover." Otherwise go on. Copy what the next session needs from the scratchpad into the block: a new session does not have that folder.
 
 ## 4. Validate
 
 Run these two at the same time. Neither changes a file in the repository, and nobody edits until both have replied: a verdict counts only for the content that the reviewer began with.
-- **`code-reviewer`:** the step file, the branch, the output of `verify.ps1`, and each decision taken during the step, for its verdict. "Check the docs against the code. No builds and no test runs."
+- **`code-reviewer`:** the step file, the branch, the output of `verify.ps1`, each decision taken during the step, and the agents' reports or result files behind each claim of a check ("applied by hand", "each", "all"), for its verdict. "Check the docs against the code, and each claim of a check against the reports: a claim that says more than they do is a finding. No builds and no test runs."
 - **`test-writer`, job 1, the end-to-end run only,** if the step asks for one: the scenario rows, the database `fintrack_e2e_<step>`, the edge cases, and earlier scripts to copy. "Change no file in the repository. The hand mutations come later." The run starts the app, which builds, so `verify.ps1` must have ended.
 
 Then:
 - **CHANGES REQUIRED, or a fault in the run:** a fix round (orchestrator.md, "Escalation"), then `verify.ps1` and the review again. Repeat the end-to-end run only for what the fix touches. MINOR findings are fixed in the same round, or listed in the Result note.
-- **APPROVE:** `test-writer` makes the 3 to 5 hand mutations, each with the test project that should catch it. It restores every file, so both gates hold again; `node .claude/hooks/gate.mjs status` shows it. A mutation that survives needs a test, which makes both gates stale.
+- **APPROVE:** `test-writer` makes the 3 to 5 hand mutations (not after a Stryker round, `finish-step`, item 2), each with the test project that should catch it. It restores every file, so both gates hold again; `node .claude/hooks/gate.mjs status` shows it. A mutation that survives needs a test, which makes both gates stale.
 - Open two to four screenshots yourself: the main result at 360 px dark and at 1280 px light, and what the run flags.
 
 ## 5. Close
@@ -71,6 +71,7 @@ Then:
    - Anything else is a fault: find the cause, fix it, and pass both gates again before the next push.
 5. Stop the agents that still run. Then report:
    - the pull request's address, what was built, open findings and what was not verified;
+   - each fault that an agent met and fixed on the way, in one line: what it was, and whether it was in production code, in a test or in a script;
    - the title and the description for the merge commit, each in its own code block, ready to paste;
    - the run in two lines, from `node scripts/dev/workflow-report.mjs <branch>`.
 
