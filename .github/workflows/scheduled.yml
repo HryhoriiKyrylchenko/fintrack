@@ -155,6 +155,15 @@ jobs:
             args: >-
               --project FinTrack.Budget.Infrastructure.csproj
               --test-case-filter "FullyQualifiedName!~ReplaySpeedTests"
+          - name: Accounts.Domain
+            tests: tests/FinTrack.Accounts.Domain.Tests
+            args: --project FinTrack.Accounts.Domain.csproj
+          - name: Accounts.Application
+            tests: tests/FinTrack.Accounts.Application.Tests
+            args: --project FinTrack.Accounts.Application.csproj
+          - name: Accounts.Infrastructure
+            tests: tests/FinTrack.Accounts.Infrastructure.IntegrationTests
+            args: --project FinTrack.Accounts.Infrastructure.csproj
 
     steps:
       - name: Check out

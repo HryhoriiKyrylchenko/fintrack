@@ -546,4 +546,47 @@ public class GetMonthlyReportHandlerTests
         (await budget.ReportAsync(new YearMonth(2027, 2))).ShouldFailWith(BudgetErrorCodes.ReportMonthInFuture, ErrorKind.BusinessRule);
         (await Read(budget)).Month.ShouldBe(new YearMonth(2027, 1));
     }
+
+    [Fact]
+    public async Task TheWaivers_OfSeveralPlansInOneCurrency_AreAdded()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        var firstPlan = budget.Plan(budget.Bucket("Car", Currency.Pln), 500m, M2, Today);
+        var secondPlan = budget.Plan(budget.Bucket("Roof", Currency.Pln), 400m, M2, Today);
+        budget.Waive(firstPlan, 300m, Currency.Pln, Day(2026, 12, 3));
+        budget.Waive(secondPlan, 200m, Currency.Pln, Day(2026, 12, 4));
+
+        var section = (await Read(budget, M)).Currencies.ShouldHaveSingleItem();
+
+        section.Waived.ShouldBe(Pln(500m));
+    }
+
+    [Fact]
+    public async Task AnEndedPlan_IsListedWhenOnlyALatePaymentOrOnlyAWaiverFallsInTheMonth()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        var paidLate = budget.Bucket("PaidLate", Currency.Pln);
+        var waived = budget.Bucket("Waived", Currency.Pln);
+        var paidLatePlan = budget.Plan(paidLate, 100m, new YearMonth(2026, 9), Today, to: M2);
+        var waivedPlan = budget.Plan(waived, 100m, new YearMonth(2026, 9), Today, to: M2);
+        budget.Deposit(paidLate, 200m, Day(2026, 12, 3), paidLatePlan);
+        budget.Waive(waivedPlan, 200m, Currency.Pln, Day(2026, 12, 3));
+
+        var section = (await Read(budget, M)).Currencies.ShouldHaveSingleItem();
+
+        ShouldHavePlans(section, ("PaidLate", 0m, 200m, 0m, 0m, null), ("Waived", 0m, 0m, 200m, 0m, null));
+    }
+
+    [Fact]
+    public async Task AMonthWhoseIncomeAndSpendingCancelOut_StillHasItsSection()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        var cushion = budget.Bucket("Cushion", Currency.Pln);
+        budget.Deposit(cushion, 100m, Day(2026, 11, 3));
+        budget.Spend(cushion, 100m, Day(2026, 11, 4));
+
+        var section = (await Read(budget, M1)).Currencies.ShouldHaveSingleItem();
+
+        ShouldHaveFigures(section, 0m, 0m, ("Income", 100m), ("Spends", 100m));
+    }
 }

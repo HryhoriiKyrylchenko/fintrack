@@ -2,6 +2,8 @@
   <!-- Budget's stored format and its handlers against a real MongoDB (plan 1a D14). -->
   <ItemGroup>
     <ProjectReference Include="../../src/Budget/FinTrack.Budget.Infrastructure/FinTrack.Budget.Infrastructure.csproj" />
+    <!-- The replay timing also reads the Accounts ledger (reconciliation, plan 2 step 32); a test project is not a context. -->
+    <ProjectReference Include="../../src/Accounts/FinTrack.Accounts.Infrastructure/FinTrack.Accounts.Infrastructure.csproj" />
   </ItemGroup>
 
   <!-- The generated journals of the month-end properties, and the in-memory journal reads the MongoDB ones are compared with (plan 2 step 30). -->

@@ -64,7 +64,7 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
             {
                 case Bucket bucket:
                     var position = buckets.FindIndex(stored => stored.Id == bucket.Id);
-                    var stamped = NextVersion(bucket);
+                    var stamped = NextVersion(bucket, Version);
                     if (position < 0)
                     {
                         buckets.Add(stamped);
@@ -76,7 +76,7 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
 
                     break;
                 case OwnerSettings saved:
-                    settings = NextVersion(saved);
+                    settings = NextVersion(saved, Version);
                     break;
                 default:
                     throw new InvalidOperationException($"Unexpected document {document.GetType().Name}.");
@@ -91,14 +91,16 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
         buckets.Find(bucket => bucket.Id == id)?.Version ?? (settings?.Id == id ? settings.Version : null);
 
     // The real store writes version + 1 and the read returns it; the domain objects themselves never change,
-    // so the copy is made through the private constructor, as the database mapping does.
-    private static T NextVersion<T>(T document)
+    // so the copy is made through the private constructor, as the database mapping does. A first save stamps CreatedAt (the real store does), one second later per commit.
+    private static T NextVersion<T>(T document, long commitNumber)
         where T : class, Shared.Kernel.Persistence.IMutableDocument
     {
         var constructor = typeof(T).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).Single();
         var arguments = constructor.GetParameters()
             .Select(parameter => parameter.Name == "version"
                 ? document.Version + 1
+                : parameter.Name == "createdAt" && document.CreatedAt == default
+                    ? DateTimeOffset.UnixEpoch.AddSeconds(commitNumber + 1)
                 : typeof(T).GetProperties().Single(property => string.Equals(property.Name, parameter.Name, StringComparison.OrdinalIgnoreCase)).GetValue(document))
             .ToArray();
         return (T)constructor.Invoke(arguments);

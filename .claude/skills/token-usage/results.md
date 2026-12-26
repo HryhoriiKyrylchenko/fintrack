@@ -301,3 +301,22 @@ Lesson: the cheapest M back-end step since step 25 (16.9M; step 27: 19.6M, step 
 | **total** | | 100 | | | 11.4M | 125.2k |
 
 Lesson: the cheapest of the last four steps (11.4M; step 30: 16.9M). The main session was 42 % (4.8M; step 30: 36 %), and the verification run 37 % (4.2M), more than twice the implementation (1.9M).
+
+### Step 31b (back end and Web, C), session `c8cb4429`
+
+Three slices (FX, kernel currencies, Web), then the workflow pilot's fixes to `verify.ps1` on the same branch. Session `8ee85da2` (the W2 gates) is left out.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 84 | 75.4k | 216.5k | 10.3M | 51.1k |
+| backend-implementer (slice 2: kernel currencies) | Opus | 20 | - | 241.8k | 3.5M | 59.8k |
+| backend-implementer (slice 1: FX) | Opus | 10 | - | 174.2k | 1.0M | 50.7k |
+| frontend-implementer (slice 3: Web) | Sonnet | 22 | - | 205.7k | 3.1M | 30.6k |
+| test-writer (hand mutations) | Sonnet | 6 | - | 50.4k | 0.2M | 4.8k |
+| test-writer (end-to-end run) | Sonnet | 52 | - | 277.8k | 8.6M | 56.5k |
+| code-reviewer (review) | Opus | 11 | - | 217.4k | 1.2M | 17.6k |
+| backend-implementer (verify.ps1 and workflow log fixes) | Sonnet | 10 | - | 97.0k | 0.6M | 16.1k |
+| code-reviewer (review of the workflow fixes) | Opus | 8 | - | 110.3k | 0.6M | 11.4k |
+| **total** | | 223 | | | 29.2M | 298.5k |
+
+Lesson: more than the other back-end C step, 28 (29.2M against 20.2M), though the first pilot of `step-context.mjs` cut the context at the first delegation to 75.4k (step 28: 130.9k). The end-to-end run was the largest part (8.6M, 29 %), and the three slices together 7.6M (26 %); the main session was 35 % (10.3M; step 28: 48 %).

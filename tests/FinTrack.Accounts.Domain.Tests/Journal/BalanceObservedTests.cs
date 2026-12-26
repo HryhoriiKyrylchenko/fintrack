@@ -85,6 +85,7 @@ public class BalanceObservedTests
         var observed = Create(Pln(10m), Today, Info).Value;
 
         observed.HasSameContent(BalanceObserved.Create(EntryId, Owner, Bank, Pln(10m), Today, Today, Info, FakeClock.DefaultStart.AddHours(1)).Value).ShouldBeTrue();
+        observed.HasSameContent(null!).ShouldBeFalse();
         observed.HasSameContent(Create(Pln(10.01m), Today, Info).Value).ShouldBeFalse();
         observed.HasSameContent(Create(Pln(10m), Today.AddDays(-1), Info).Value).ShouldBeFalse();
         observed.HasSameContent(Create(Pln(10m), Today, EntryInfo.None).Value).ShouldBeFalse();

@@ -29,10 +29,13 @@ cd ../FinTrack.Budget.Infrastructure.IntegrationTests
 dotnet stryker --config-file ../../stryker-config.json --project FinTrack.Budget.Infrastructure.csproj --test-case-filter "FullyQualifiedName!~ReplaySpeedTests"
 ```
 
+Accounts: from `tests/FinTrack.Accounts.Domain.Tests` with `--project FinTrack.Accounts.Domain.csproj`, from `tests/FinTrack.Accounts.Application.Tests` with `--project FinTrack.Accounts.Application.csproj`, and from `tests/FinTrack.Accounts.Infrastructure.IntegrationTests` with `--project FinTrack.Accounts.Infrastructure.csproj` (needs MongoDB; no filter or extra `--test-project`).
+
 - The weekly job (`.github/workflows/scheduled.yml`, `mutation`) runs the same list. A new context's projects follow the same pattern; add them to that matrix in the same change.
 - The `--test-case-filter` matters: Stryker's MTP runner runs explicit tests while it captures coverage, and the timing tests make the run time out with every mutant left "Pending".
 - Not the Web project (Stryker cannot compile Blazor WebAssembly) and not the Api (thin by design); both are covered by hand mutations.
-- The HTML report is in `StrykerOutput/<time>/reports/` (ignored by git).
+- The HTML report is in `StrykerOutput/<time>/reports/` (ignored by git); `mutation-report.json` beside it lists every mutant with its status.
+- Before a round, drop the leftover test databases (below) and check free memory: the Infrastructure runs need about 4 GB free. The eight projects took about 65 minutes in the phase 2 round.
 
 **Afterwards, always**, from the repository root:
 

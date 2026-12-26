@@ -459,6 +459,30 @@ public class AccountHandlerTests
     }
 
     [Fact]
+    public async Task GetAccounts_PassesOnAFailureThatIsNotAnAppError()
+    {
+        store.Accounts.Add(StoredAccounts.Of(Guid.CreateVersion7(), "Wallet", Currency.Pln));
+        var failing = new FakeOwnerSettingsSender { Failure = new Error("The settings could not be read.") };
+
+        var result = await new GetAccountsHandler(new AccountsStateLoader(ledger, store), failing, clock).Handle(new GetAccounts(), Cancellation);
+
+        result.IsFailed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GetAccounts_ListsTheOldestAccountFirst_WhateverItsIdSaysAboutTheOrder()
+    {
+        var older = Guid.CreateVersion7(FakeClock.DefaultStart.AddDays(2));
+        var newer = Guid.CreateVersion7(FakeClock.DefaultStart);
+        store.Accounts.Add(StoredAccounts.Of(newer, "Newer", Currency.Pln, createdAt: FakeClock.DefaultStart.AddDays(-1)));
+        store.Accounts.Add(StoredAccounts.Of(older, "Older", Currency.Pln, createdAt: FakeClock.DefaultStart.AddDays(-5)));
+
+        var result = await new GetAccountsHandler(new AccountsStateLoader(ledger, store), new FakeOwnerSettingsSender(), clock).Handle(new GetAccounts(), Cancellation);
+
+        result.Value.Select(account => account.Id).ShouldBe([older, newer]);
+    }
+
+    [Fact]
     public async Task GetAccounts_ReadsTheStateLikeEveryQuery_ThenAsksForToday()
     {
         var result = await new GetAccountsHandler(new AccountsStateLoader(ledger, store), new FakeOwnerSettingsSender(log), clock).Handle(new GetAccounts(), Cancellation);

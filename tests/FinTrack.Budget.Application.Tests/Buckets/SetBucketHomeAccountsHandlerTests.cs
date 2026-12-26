@@ -186,6 +186,18 @@ public class SetBucketHomeAccountsHandlerTests
     }
 
     [Fact]
+    public async Task WhenAccountsCannotBeRead_ItsFailureAnswers_AndNothingIsWritten()
+    {
+        accounts.Failure = AppError.Conflict("ledger.version_changed");
+        var bucket = AddBucket();
+
+        var result = await Handle(new SetBucketHomeAccounts(bucket.Id, [First]));
+
+        result.ShouldFailWith("ledger.version_changed", ErrorKind.Conflict);
+        ledger.Commits.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task TheValidator_RequiresTheList()
     {
         var validator = new SetBucketHomeAccountsValidator();

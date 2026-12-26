@@ -6,12 +6,17 @@ using FinTrack.Budget.Application;
 using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
+using FinTrack.Budget.Application.Reconciliation;
+using FinTrack.Budget.Application.Reports;
 using FinTrack.Budget.Application.Loans;
 using FinTrack.Budget.Application.Overview;
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Contracts.V1.Allocations;
+using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Overview;
+using FinTrack.Budget.Contracts.V1.Reconciliation;
+using FinTrack.Budget.Contracts.V1.Reports;
 using FinTrack.Budget.Domain.State;
 using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Monetary;
@@ -47,7 +52,7 @@ namespace FinTrack.Budget.Infrastructure.IntegrationTests.Performance;
 /// Run (from the repository root, MongoDB as for the other integration tests), after <c>dotnet build -c Release</c>:
 /// <c>dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests -c Release --no-build --filter-class "*ReplaySpeedTests*" --explicit only --output Detailed</c>
 /// (add <c>--filter-method "*RealisticSize*"</c> or <c>"*LargeSize*"</c> for one size). Set <c>FINTRACK_REPLAY_SPEED_OUT</c> to a file
-/// path to get the tables appended to that file. The recorded figures are in <c>docs/plans/test-audit.md</c>.
+/// path to get the tables appended to that file. The recorded figures are in <c>docs/testing/test-audit.md</c>.
 /// </para>
 /// <para>
 /// The test owns a <see cref="BudgetFixture"/> (its own database and its own fake clock) because it moves the clock; the assembly
@@ -83,7 +88,7 @@ public sealed class ReplaySpeedTests
 
         var generator = new HistoryGenerator(own, clock, owner, years, volume, Cancellation);
         var generation = Stopwatch.StartNew();
-        await generator.RunAsync();
+        await generator.RunAllMonthsAsync();
         generation.Stop();
 
         BudgetSnapshot snapshot;
@@ -155,6 +160,11 @@ public sealed class ReplaySpeedTests
         }
 
         report.AppendLine(CultureInfo.InvariantCulture, $"({WarmUpCalls} warm-up calls, then {TimedCalls} timed calls; the deposit run adds {1 + WarmUpCalls + TimedCalls} entries to the journal.)");
+
+        await using var companion = new ReplayCompanion(own);
+        await companion.InitializeAsync(Cancellation);
+        report.AppendLine();
+        report.AppendLine(await MeasureReadsAsync(companion, owner, snapshot, years, firstMonth, today));
         Publish(report.ToString());
 
         snapshot.Journal.Count.ShouldBeInRange(minEntries, maxEntries);
@@ -185,6 +195,98 @@ public sealed class ReplaySpeedTests
         var median = (samples[(TimedCalls / 2) - 1] + samples[TimedCalls / 2]) / 2;
         var p95 = samples[(int)Math.Ceiling(0.95 * TimedCalls) - 1];
         return new Timing(name, cold, samples[0], median, p95, samples[^1]);
+    }
+
+    /// <summary>
+    /// The reads of plan 2 step 32, timed like the others, against the history already written: the monthly report (a month in the middle,
+    /// the current month), the net-worth history over five and ten years, one journal page (the first, one deep in the history) and the
+    /// reconciliation (today, a day in the middle) with home-account groups, which reads both ledgers. The Accounts history (four
+    /// accounts, one observation of each a month, home-account groups) is written first through the Accounts handlers, and the rate sets
+    /// of every day are stored beforehand; the provider's HTTP client fails if it is ever used.
+    /// </summary>
+    private static async Task<string> MeasureReadsAsync(ReplayCompanion companion, OwnerId owner, BudgetSnapshot snapshot, int years, YearMonth firstMonth, DateOnly today)
+    {
+        var lastMonth = YearMonth.FromDate(today);
+        var middleMonth = firstMonth.AddMonths(years * 12 / 2);
+        var middleDay = new DateOnly(middleMonth.Year, middleMonth.Month, 15);
+
+        var generation = Stopwatch.StartNew();
+        var bucketIds = snapshot.Buckets.Where(bucket => bucket.Name is not null).ToDictionary(bucket => bucket.Name!, bucket => bucket.Id);
+        var accounts = await companion.GenerateAccountsAsync(owner, bucketIds, firstMonth, years * 12, Cancellation);
+        var rangeStart = lastMonth.AddMonths(-120);
+        await companion.StoreRatesAsync(new DateOnly(rangeStart.Year, rangeStart.Month, 1), today, Cancellation);
+        generation.Stop();
+        var (accountCount, accountEntries, perType) = await companion.CountAccountsAsync(owner, Cancellation);
+
+        async Task<TDto> AskAsync<THandler, TQuery, TDto>(TQuery query)
+            where THandler : Mediator.IQueryHandler<TQuery, Result<TDto>>
+            where TQuery : Mediator.IQuery<Result<TDto>>
+        {
+            await using var scope = companion.ScopeFor(owner);
+            var result = await ActivatorUtilities.CreateInstance<THandler>(scope.ServiceProvider).Handle(query, Cancellation);
+            result.IsSuccess.ShouldBeTrue($"{typeof(TQuery).Name} should succeed: {string.Join("; ", result.Errors.Select(error => error is AppError app ? app.Code : error.Message))}");
+            return result.Value;
+        }
+
+        // Check once that the answers are real (not an empty or gapped one), then time them.
+        var net5 = await AskAsync<GetNetWorthHistoryHandler, GetNetWorthHistory, NetWorthHistoryDto>(new GetNetWorthHistory(lastMonth.AddMonths(-59), lastMonth));
+        var net10 = await AskAsync<GetNetWorthHistoryHandler, GetNetWorthHistory, NetWorthHistoryDto>(new GetNetWorthHistory(lastMonth.AddMonths(-119), lastMonth));
+        net5.Points.Count.ShouldBe(60);
+        net10.Points.Count.ShouldBe(120);
+        net10.Points.ShouldAllBe(point => point.Reporting.UnavailableReason == null, "every month end has a stored rate");
+        net10.Points[^1].Reporting.Amount.ShouldNotBeNull();
+
+        var today1 = await AskAsync<GetReconciliationHandler, GetReconciliation, IReadOnlyList<ReconciliationDto>>(new GetReconciliation());
+        var groups = today1.Sum(row => row.Groups.Count);
+        groups.ShouldBeGreaterThan(0, "the home accounts make groups");
+        var middle1 = await AskAsync<GetReconciliationHandler, GetReconciliation, IReadOnlyList<ReconciliationDto>>(new GetReconciliation(middleDay));
+        middle1.Sum(row => row.Groups.Count).ShouldBeGreaterThan(0);
+
+        var deepCursor = await DeepCursorAsync(companion, owner, snapshot.Journal.Count / 2);
+
+        var timings = new List<Timing>
+        {
+            await MeasureAsync("GetMonthlyReport, month in the middle", () => AskAsync<GetMonthlyReportHandler, GetMonthlyReport, MonthlyReportDto>(new GetMonthlyReport(middleMonth))),
+            await MeasureAsync("GetMonthlyReport, current month", () => AskAsync<GetMonthlyReportHandler, GetMonthlyReport, MonthlyReportDto>(new GetMonthlyReport())),
+            await MeasureAsync("GetNetWorthHistory, 5 years (60 points; stored rates)", () => AskAsync<GetNetWorthHistoryHandler, GetNetWorthHistory, NetWorthHistoryDto>(new GetNetWorthHistory(lastMonth.AddMonths(-59), lastMonth))),
+            await MeasureAsync("GetNetWorthHistory, 10 years (120 points; stored rates)", () => AskAsync<GetNetWorthHistoryHandler, GetNetWorthHistory, NetWorthHistoryDto>(new GetNetWorthHistory(lastMonth.AddMonths(-119), lastMonth))),
+            await MeasureAsync("GetJournal, first page (50 entries)", () => AskAsync<GetJournalHandler, GetJournal, JournalPageDto>(new GetJournal())),
+            await MeasureAsync("GetJournal, page after half of the journal (50 entries)", () => AskAsync<GetJournalHandler, GetJournal, JournalPageDto>(new GetJournal(Cursor: deepCursor))),
+            await MeasureAsync("GetReconciliation, today (both ledgers, home-account groups)", () => AskAsync<GetReconciliationHandler, GetReconciliation, IReadOnlyList<ReconciliationDto>>(new GetReconciliation())),
+            await MeasureAsync("GetReconciliation, day in the middle of the history", () => AskAsync<GetReconciliationHandler, GetReconciliation, IReadOnlyList<ReconciliationDto>>(new GetReconciliation(middleDay))),
+        };
+
+        companion.NetworkCalls.ShouldBe(0, "every rate must come from the stored sets");
+
+        var text = new StringBuilder();
+        text.AppendLine("-- Reads of plan 2 step 32 (monthly report, net worth, journal page, reconciliation) --");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Accounts ledger: {accountCount} accounts, {accountEntries} entries ({perType}); {accounts.Commands} commands sent; reconciliation answers {today1.Count} currencies with {groups} groups today.");
+        text.AppendLine(CultureInfo.InvariantCulture, $"Stored rate sets: one per calendar day, {new DateOnly(rangeStart.Year, rangeStart.Month, 1):yyyy-MM-dd} to {today:yyyy-MM-dd}; network calls: {companion.NetworkCalls}. Accounts and rates generation: {generation.Elapsed.TotalSeconds:F1} s.");
+        text.AppendLine("| Measured | Cold (ms) | Min (ms) | Median (ms) | P95 (ms) | Max (ms) |");
+        text.AppendLine("|---|---|---|---|---|---|");
+        foreach (var timing in timings)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"| {timing.Name} | {timing.Cold:F1} | {timing.Min:F1} | {timing.Median:F1} | {timing.P95:F1} | {timing.Max:F1} |");
+        }
+
+        text.AppendLine(CultureInfo.InvariantCulture, $"({WarmUpCalls} warm-up calls, then {TimedCalls} timed calls; nothing is written by these reads.)");
+        return text.ToString();
+    }
+
+    // The cursor after about <entries> entries, found by paging 200 at a time (a cursor is opaque; the page size does not matter).
+    private static async Task<string> DeepCursorAsync(ReplayCompanion companion, OwnerId owner, int entries)
+    {
+        string? cursor = null;
+        var seen = 0;
+        while (seen < entries)
+        {
+            await using var scope = companion.ScopeFor(owner);
+            var page = (await ActivatorUtilities.CreateInstance<GetJournalHandler>(scope.ServiceProvider).Handle(new GetJournal(Limit: GetJournal.MaxLimit, Cursor: cursor), Cancellation)).Value;
+            seen += page.Entries.Count;
+            cursor = page.NextCursor ?? throw new InvalidOperationException("The journal ended before its middle.");
+        }
+
+        return cursor ?? throw new InvalidOperationException("The journal is empty.");
     }
 
     private static async Task<double> TimeAsync(Func<Task> action)
@@ -245,7 +347,7 @@ public sealed class ReplaySpeedTests
 
         public List<int> MonthCommands { get; } = [];
 
-        public async Task RunAsync()
+        public async Task RunAllMonthsAsync()
         {
             for (month = 0; month < years * 12; month++)
             {

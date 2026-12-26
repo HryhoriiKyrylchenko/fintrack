@@ -48,3 +48,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   6. `Unallocated` in the entry form counts archived and system buckets too, and a target that a link or a reconciliation names is always offered. The Allocate form still offers `Unallocated` of the payment's currency.
   7. "Too many decimals" has its own text for currencies without decimals (`.WholeUnits`); no error code changed.
 - **Not verified:** CI (runs on the pull request); a real phone; a stage 2a database in the browser (the stored formats of earlier steps are covered by the raw-BSON tests only). 7 Sonar findings are left (cosmetic; most are older than this step).
+- *Merged as PR #139 (`5537ade`); CI green on the pull request and on `main` (5231 tests, 3 explicit skipped).*

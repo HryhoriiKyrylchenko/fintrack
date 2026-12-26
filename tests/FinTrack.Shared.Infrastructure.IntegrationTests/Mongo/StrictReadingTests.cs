@@ -16,6 +16,9 @@ public sealed class StrictReadingTests(MongoDatabaseFixture fixture)
         ["unknown enum value"] = document => document["kind"] = "Pension",
         ["enum stored as number"] = document => document["kind"] = 1,
         ["enum with other casing"] = document => document["kind"] = "investment",
+        ["enum as numeric text"] = document => document["kind"] = "1",
+        ["currency as integer"] = document => document["currency"] = 978,
+        ["decimal outside the .NET range"] = document => document["rate"] = Decimal128.MaxValue,
         ["unknown currency"] = document => document["currency"] = "XYZ",
         ["money with unknown currency"] = document => document["balance"]["currency"] = "XYZ",
         ["money with too many decimals"] = document => document["balance"]["amount"] = new Decimal128(1.234m),
@@ -55,6 +58,32 @@ public sealed class StrictReadingTests(MongoDatabaseFixture fixture)
         Corruptions[corruption](stored);
 
         Should.Throw<FormatException>(() => BsonSerializer.Deserialize<SampleDocument>(stored));
+    }
+
+    [Theory]
+    [InlineData("amount")]
+    [InlineData("currency")]
+    public void MoneyWithOnlyOneOfItsTwoElements_FailsBecauseTheOtherIsMissing(string kept)
+    {
+        var stored = SampleDocument.Create().ToBsonDocument();
+        var other = kept == "amount" ? "currency" : "amount";
+        stored["balance"].AsBsonDocument.Remove(other);
+
+        var exception = Should.Throw<FormatException>(() => BsonSerializer.Deserialize<SampleDocument>(stored));
+
+        exception.Message.ShouldContain("needs both");
+    }
+
+    [Fact]
+    public void OnlyTheStronglyTypedIds_GetTheIdSerializer()
+    {
+        var provider = new FinTrack.Shared.Infrastructure.Mongo.Serialization.StronglyTypedIdSerializationProvider();
+
+        provider.GetSerializer(typeof(SampleId)).ShouldNotBeNull();
+        // Value types that implement another generic interface of themselves (IEquatable of itself) are not identifiers.
+        provider.GetSerializer(typeof(int)).ShouldBeNull();
+        provider.GetSerializer(typeof(DateOnly)).ShouldBeNull();
+        provider.GetSerializer(typeof(Guid)).ShouldBeNull();
     }
 
     [Fact]

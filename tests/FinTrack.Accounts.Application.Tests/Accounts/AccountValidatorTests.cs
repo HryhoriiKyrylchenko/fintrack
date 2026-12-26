@@ -87,6 +87,8 @@ public class AccountValidatorTests
         Failures(Balances(null, Line()) with { Note = " Statement" }).ShouldContain(("Note", "NoSurroundingWhiteSpace"));
         Failures(Balances(null, Line()) with { Tags = ["a", "A"] }).ShouldContain(("Tags", EntryRules.DistinctTags));
         Failures(Balances(null, Line()) with { Tags = [" a"] }).ShouldContain(("Tags[0]", "NoSurroundingWhiteSpace"));
+        Failures(Balances(null, Line()) with { Tags = ["a\tb"] }).ShouldContain(("Tags[0]", AccountNameRules.NoControlCharacters));
+        Failures(Balances(null, Line()) with { Tags = ["bank"] }).ShouldBeEmpty();
     }
 
     private static RecordAccountBalances Balances(Guid? group, params AccountBalanceLine[] lines) => new(group, Today, null, [], lines);

@@ -1,4 +1,4 @@
-# Test audits: after phase 1a (19 Nov 2026) and in phase 1b (step 19, 5 Dec 2026)
+# Test audits: after phase 1a (19 Nov 2026), in phase 1b (step 19, 5 Dec 2026) and in phase 2 (step 32, 26 Dec 2026)
 
 Between phase 1a and the 1b plan: are the tests reliable (no flaky tests), and do they check real behaviour (no tests that pass whatever the code does)? Branch `stage-1b/00-test-audit`, starting from `main` at `c9a5634` (1387 tests). Mutation testing first covered only the two Budget projects with 1a's rules; a second round (branch `stage-1b/00-test-audit-shared`, from `b0b6a1b`) added Stage 0's kernel and both Infrastructure projects, see [Second round](#second-round-stage-0-code-and-infrastructure). Phase 1b's code went through the same audit in plan 1b step 19, with the replay timing: see [Phase 1b round](#phase-1b-round-plan-1b-step-19-5-dec-2026).
 
@@ -162,6 +162,62 @@ An earlier run of the same generated journals (the seed is fixed) gave medians o
 
 Keeping every month end costs about the same as one replay, as C6 assumed. The overview's large-size median varied by about 30 ms between the two runs while its loader and replay did not; the step changes nothing on that path but the plans' dated contributions, so this is read as machine noise (compare the earlier 69.9 and 74.4). Not timed: reading `Plans` on every checkpoint (each checkpoint builds its own, lazily); step 15 times what it reads.
 
+## Phase 2 round (plan 2 step 32, 26 Dec 2026)
+
+Branch `stage-2/32-mutation-testing`, from `main` at `4753197` (5231 tests). Stage 2 added the Accounts context (three projects, first time under Stryker), goals, automatic allocation, proportional repayment, the reports, reconciliation and the FX code of step 31b. Same tool and configuration as in 1b (Stryker.NET, MTP runner, `stryker-config.json` unchanged), eight projects; the migration tool is left out (one-time, proven by its own run and tests).
+
+| Project | Score | Survived | No coverage | Run |
+|---|---|---|---|---|
+| Shared.Kernel | 88.7 % | 20 | 22 | 1.5 min |
+| Budget.Domain | 96.6 % | 34 | 3 | 10.5 min |
+| Budget.Application | 98.7 % | 16 | 2 | 21 min |
+| Accounts.Domain | 93.8 % | 7 | 0 | 1 min |
+| Accounts.Application | 95.9 % | 4 | 4 | 2 min |
+| Shared.Infrastructure | 88.0 % | 52 | 37 | 19 min |
+| Budget.Infrastructure | 84.9 % | 60 | 1 | 4.5 min |
+| Accounts.Infrastructure | 84.8 % | 16 | 0 | 2 min |
+
+Every candidate was applied by hand and the owning test project run; Stryker was not run again after the new tests, so there is no "after" score. 59 new test cases close the gaps below (5231 tests before, 5290 now, 3 explicit and skipped; Shared.Tests 18, Accounts.Domain 9, Accounts.Application 14, Budget.Domain 3, Budget.Application 7, Shared.Infrastructure 7, Accounts.Infrastructure 1). **No production code changed: no survivor revealed a bug.**
+
+### Gaps found and closed
+
+| Where | What a broken version did that no test noticed | New test |
+|---|---|---|
+| `ReplayPosition`, `ReplayOrder`, `JournalEntryId` (kernel since stage 2) | not covered by the kernel's own tests at all (only by Budget.Domain's, which Stryker does not run for the kernel): the order operators, the byte comparison of IDs, an empty entry ID | `FinTrack.Shared.Tests/Journal/ReplayOrderTests`, `JournalEntryIdTests` (with CsCheck properties) |
+| `AccountsJournalWriter` | its guards (no entry, a repeated ID, several entries without a group, a draft that does not match) and the reuse of a stored group; the Budget writer had these tests since 1b | `AccountsJournalWriterGroupTests` (12) |
+| `Account`, `AccountId`, `AccountsJournalEntry`, `EntryRules` | a missing name compared as equal; a rename to an invalid name accepted; an empty account ID; `HasSameContent(null)`; a tag with a control character | `AccountTests`, `BalanceObservedTests`, `AccountValidatorTests` |
+| `GetAccountsHandler` | accounts listed newest first; a failure that is not an `AppError` swallowed | `AccountHandlerTests` (the fake store now takes a `CreatedAt`) |
+| **The in-memory Budget store of the Application tests** | it never set `Bucket.CreatedAt`, so every `OrderBy(CreatedAt)` of the report handlers was a no-op in tests: buckets in reverse order passed | `InMemoryBudget` stamps `CreatedAt` on a first save, as the real store; `TheShares_AreInTheOrderOfTheBuckets_NotOfTheirNames` |
+| `GetMonthlyReportHandler` | waivers of two plans subtracted instead of added; an ended plan with only a late payment or only a waiver in the month left out; a month whose income and spending cancel out without its section | `GetMonthlyReportHandlerTests` (3) |
+| `GetPlanVersusActualHandler` | a series left out when it has figures in only some months, or when only one of two plans covers the range | `ReportPlanAndAllocationHandlerTests` (2) |
+| `SetBucketHomeAccounts` | the failure of reading the accounts not covered | `SetBucketHomeAccountsHandlerTests` |
+| `PlanSchedule`, `Goal` | at the last month a `YearMonth` holds (9999-12): accrual after it, the months left to settle and the month a goal is reached; a later plan paused from the month after today instead of its own first month; a goal held exactly at its limit after its target month | `PlanAheadAndBehindTests` (2), a `GoalTests` row |
+| `FxRateCoverage` | today's set, published today, not used as the answer for today (a second call) | `FrankfurterFxRateProviderTests` |
+| `EnumNameSerializer`, `MoneySerializer` | a stored enum as numeric text (`"1"`) read as a value; a money value with only one of its two elements read | `StrictReadingTests` (with the currency-as-integer and out-of-range-decimal cases) |
+
+### Survivors accepted, and why
+
+- **Equivalent** (the same kinds as in 1b): a boundary where both arms give the same value (`AllocationPlanner`, `RemainderPreselection`, `RepaymentSchedule`, `PlanSchedule`, `PlanMonths`, `BudgetState`); a `break` or guard that only ends a loop early (`PlanSchedule` 175-176 and 466, `RepaymentSchedule` 137, `GetPlanVersusActualHandler` 77, `ValidationBehavior` 35: with no validators the failures stay empty and the next handler runs all the same); `??=` caches; `First` against `FirstOrDefault` before a throw; `>>` against `>>>` on a byte; a removed `throw` after which the next read throws the same exception type, only with another message (8 JSON converters, 6 BSON serializers, `LedgerCollections` 60, `MongoLedger` 213, whose owner check `OwnerScopedCollection` repeats and is tested); unreachable arms (`ProportionalRepayment` 85-88, `JournalWriter` 204, `GetReconciliationHandler` 142, `PlanSchedule` 573, as plan amounts are strictly positive).
+- **Equivalent in practice:** `MongoAccountsStore` 18, the journal's sort: the query by `ownerId` uses the `replay_order` index, so the rows come back in order without it. The sort stays, because only a sort guarantees an order; `AccountsJournalStorageTests.TheJournal_IsReadInReplayOrder_…` pins the order.
+- **Covered elsewhere:** `GetHealth` (Api `FunctionTests`), which Stryker does not run for Shared.Infrastructure.
+- **Races only a second writer reaches:** `LedgerIndexInitializer` 70, `ReferenceCollection` 139 and 261, `OutboxDispatcher` 188 and 192.
+- **One-time setup, logging and guards for a programming error:** the class maps, registrations, `Currency` codes, option defaults, `Log…` calls and bug-only `throw`s. **Hand sample, all killed:** a stage 2 element name and the `Deposit` type name in `BudgetMongoMapping` (34 tests fail), an element name and the `Reversal` type name in `AccountsMongoMapping` (21), the `notPublished` mapping of `FxRateSet` (11).
+
+### Replay and report speed (rule 6)
+
+`ReplaySpeedTests` now also times the reports and reconciliation, on the same generated Budget histories plus an Accounts ledger (four accounts linked to seven buckets in three home-account groups, one balance observation a month: 240 or 480 entries) and FX sets stored for every calendar day beforehand (a network call fails the test). Warm medians in milliseconds, Release, local MongoDB, idle machine:
+
+| | Realistic (5 years, 1,796 entries) | Large (10 years, 6,156 entries) |
+|---|---|---|
+| `GetBudgetOverview` | 25.7 | 83.8 |
+| `AddDeposit` | 35.3 | 106.0 |
+| `GetMonthlyReport`, a month in the middle / the current month | 29.3 / 33.1 | 100.9 / 94.5 |
+| `GetNetWorthHistory`, 5 / 10 years | 40.9 / 40.0 | 100.5 / 102.3 |
+| `GetJournal`, first page / a page after half the journal (50 rows) | 2.1 / 2.4 | 2.0 / 2.5 |
+| `GetReconciliation`, today / a day in the middle (both ledgers) | 28.9 / 26.1 | 80.5 / 70.2 |
+
+**Result:** the slowest warm median at the realistic size is 41 ms, at the large size 106 ms, both far below 200 ms: **no stored projection or snapshot is proposed.** The reports cost about one journal load and replay each, so they grow with the Budget journal; the journal page does not (the store pages it). The two net-worth ranges cost the same, because points before the first entry need no replay.
+
 ## Limits
 
 - **Web project:** Stryker 5.1 cannot compile a Blazor WebAssembly project (it does not run the Razor source generators; even with every mutation removed its build fails). Its plain classes stay covered by the hand-made mutations of plan 1a steps 13 to 17 (29, all caught).
@@ -169,6 +225,8 @@ Keeping every month end costs about the same as one replay, as C6 assumed. The o
 - **One-time setup** (second round, above) cannot be measured by Stryker; it is checked by hand and by the raw-BSON and JSON tests.
 - Stryker's support for Microsoft.Testing.Platform is marked preview; every survivor above was checked by reading the code. Stryker's project analysis needs the target framework given explicitly (`target-framework` in the configuration), because this repository sets it in `Directory.Build.props`, and a checkout that has been built once (in a fresh clone its analysis fails).
 - **Stryker leaves its mutated build in `bin/`.** An incremental build afterwards may keep it (one test failed for that reason during this audit). Rebuild with `--no-incremental` before running the tests or the app.
+- **Stryker runs only the given test projects** (phase 2 round): code tested from another project shows as "no coverage" or survived, such as the kernel's replay order (tested in Budget.Domain until step 32) and `GetHealth` (Api tests). Check where a type is tested before writing a test.
+- **Memory** (phase 2 round): the Infrastructure runs start many test processes against one MongoDB; with about 1 GB free on a 15 GB machine the run was stopped for low memory, and it passed with about 4 GB free. Hundreds of leftover test databases had piled up from earlier runs (327 dropped); clean them before a round.
 - **Explicit tests run under Stryker** (phase 1b round): its MTP runner runs `[Fact(Explicit = true)]` tests while it captures coverage. With the timing tests present, the Budget.Infrastructure run timed out there and left every mutant untested ("Pending"); they are filtered out by `--test-case-filter` (skill `mutation-testing`).
 - **Some hand-applied mutants do not compile here** (a `??=` turned into `=` leaves a field that is never read, IDE0052; a conditional turned into a constant, CS8601), although Stryker builds them, because Stryker compiles without the code-style rules. Apply such a mutant with `-p:EnforceCodeStyleInBuild=false -p:TreatWarningsAsErrors=false`.
 
