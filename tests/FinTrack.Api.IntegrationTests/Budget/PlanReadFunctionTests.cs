@@ -52,7 +52,7 @@ public sealed class PlanReadFunctionTests(ApiFixture fixture)
 
         var detail = (await PlanAsync(plan.ToString())).ShouldBeOfType<OkObjectResult>().Value.ShouldBeOfType<PlanDetailDto>();
         JsonSerializer.Serialize(detail, FinTrackJson.Options).ShouldBe(
-            "{" + head + $",\"versions\":[{{\"id\":\"{plan}\",\"from\":\"{from}\",\"amount\":{M("100.00")}}}],\"pauses\":[],\"periods\":["
+            "{" + head + $",\"versions\":[{{\"id\":\"{plan}\",\"from\":\"{from}\",\"amount\":{M("100.00")},\"supersededInSameMonth\":false}}],\"pauses\":[],\"periods\":["
             + Row(from, "100.00", "100.00", "Paid", "0.00") + ","
             + Row(from.Next(), "100.00", "100.00", "Paid", "0.00") + ","
             + Row(Current.Previous(), "100.00", "50.00", "PartlyPaid", "0.00") + ","

@@ -206,7 +206,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 28 | [Automatic and semi-automatic allocation, back end](stage-2/28-automatic-allocation.md) | C | `ledger` | 12, 27 | done |
 | 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | done |
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | done |
-| 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | todo |
+| 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | done |
 | 31b | [More currencies](stage-2/31b-more-currencies.md) | C | `senior-implementer` (FX, kernel), then `frontend-implementer` | 31 | todo |
 | 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | todo |
 | 32b | [End-to-end suite: harness and first test](stage-2/32b-e2e-harness.md) | C | `senior-implementer` | 31b, 32 | todo |

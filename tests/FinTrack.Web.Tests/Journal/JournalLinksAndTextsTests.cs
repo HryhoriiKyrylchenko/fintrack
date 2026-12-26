@@ -33,8 +33,8 @@ public sealed class JournalLinksAndTextsTests
         "Journal.NoMoneyMoved", "Journal.Line.PlanCreated", "Journal.Line.PlanAmountChanged", "Journal.Line.PlanEnd", "Journal.Line.PlanNoEnd", "Journal.Line.Pause",
         "Journal.Line.ShortfallWaived", "Journal.Line.LimitSet", "Journal.Line.LimitRemoved", "Journal.Line.RepaymentPlan", "Journal.ForLoanFrom", "Journal.TowardsPlan",
         "Journal.ReverseDefinitionTitle", "Journal.ReverseDefinitionText", "Journal.Filter.PlanChip", "Journal.Filter.LoanChip", "Journal.Filter.PlanGeneric",
-        "Journal.Filter.LoanGeneric", "Journal.Filter.ShowDefinitions", "Journal.AllHidden.Title", "Journal.AllHidden.More", "Journal.AllHidden.NoMore",
-        "Plans.ShowInJournal", "Loans.OpenInJournal", "Journal.Filter.Remove", "Journal.TowardsPlanNamed", "Overview.LentOut.LinkNamed",
+        "Journal.Filter.LoanGeneric", "Journal.Filter.ShowDefinitions",
+        "Plans.ShowInJournal", "Plans.Versions.Superseded", "Loans.OpenInJournal", "Journal.Filter.Remove", "Journal.TowardsPlanNamed", "Overview.LentOut.LinkNamed",
     ];
 
     [Theory]

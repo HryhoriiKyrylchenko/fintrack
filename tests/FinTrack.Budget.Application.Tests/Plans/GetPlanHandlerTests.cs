@@ -85,6 +85,54 @@ public class GetPlanHandlerTests
     }
 
     [Fact]
+    public async Task AVersion_IsSuperseded_WhenALaterOneStartsInTheSameMonth()
+    {
+        var plan = scenario.Plan(car, 100m, October);
+        var first = scenario.ChangeAmount(plan, 120m, January);
+        var second = scenario.ChangeAmount(plan, 130m, January);
+        var last = scenario.ChangeAmount(plan, 140m, January);
+        var other = scenario.ChangeAmount(plan, 150m, February);
+
+        var detail = (await Plan(plan.Id)).Value;
+
+        detail.Versions.ShouldBe(
+        [
+            new PlanVersionDto(plan.Id, October, Pln(100m), SupersededInSameMonth: false),
+            new PlanVersionDto(first.Id, January, Pln(120m), SupersededInSameMonth: true),
+            new PlanVersionDto(second.Id, January, Pln(130m), SupersededInSameMonth: true),
+            new PlanVersionDto(last.Id, January, Pln(140m), SupersededInSameMonth: false),
+            new PlanVersionDto(other.Id, February, Pln(150m), SupersededInSameMonth: false),
+        ]);
+        detail.Periods.Single(row => row.Month == January).Accrued.ShouldBe(Pln(140m));
+    }
+
+    [Fact]
+    public async Task ALaterChangeForAnEarlierMonth_SupersedesNothing()
+    {
+        var plan = scenario.Plan(car, 100m, October);
+        scenario.ChangeAmount(plan, 120m, February);
+        scenario.ChangeAmount(plan, 110m, January);
+
+        var detail = (await Plan(plan.Id)).Value;
+
+        detail.Versions.Select(version => version.From).ShouldBe([October, February, January]);
+        detail.Versions.ShouldAllBe(version => !version.SupersededInSameMonth);
+    }
+
+    [Fact]
+    public async Task TheFirstVersion_IsSupersededByAChangeFromThePlansFirstMonth_UntilThatChangeIsReversed()
+    {
+        var plan = scenario.Plan(car, 100m, October);
+        var change = scenario.ChangeAmount(plan, 120m, October);
+
+        (await Plan(plan.Id)).Value.Versions.Select(version => version.SupersededInSameMonth).ShouldBe([true, false]);
+
+        scenario.Reverse(change);
+
+        (await Plan(plan.Id)).Value.Versions.ShouldHaveSingleItem().SupersededInSameMonth.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task TheTable_ShowsPaidPartlyPaidUnpaidAndFutureMonths()
     {
         // 100 a month from October to March, 250 contributed oldest first: October and November paid, December half, January nothing.

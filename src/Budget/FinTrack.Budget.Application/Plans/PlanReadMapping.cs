@@ -43,7 +43,8 @@ internal static class PlanReadMapping
             summary.Shortfall,
             summary.Prepaid,
             summary.CurrentPause,
-            [.. plan.Versions.Select(version => new PlanVersionDto(version.EntryId.Value, version.From, version.Amount))],
+            [.. plan.Versions.Select((version, index) => new PlanVersionDto(
+                version.EntryId.Value, version.From, version.Amount, IsSupersededInSameMonth(plan.Versions, index)))],
             [.. plan.Pauses.Select(ToDto)],
             [.. Model.PlanSchedule.Periods(plan, state.CurrentMonth).Select(row =>
                 new PlanPeriodDto(row.Month, row.Accrued, row.Settled, PlanContractMapping.ToContract(row.State), row.Waived))]);
@@ -52,6 +53,10 @@ internal static class PlanReadMapping
     // The version in force in the current month, or the first one when the plan starts later (as the repayment plan of a loan).
     private static Money AmountNow(Model.Plan plan, YearMonth currentMonth) =>
         plan.AmountIn(currentMonth < plan.ValidFrom ? plan.ValidFrom : currentMonth);
+
+    // Of versions that start in the same month, the last in replay order is in force (Plan.AmountIn); the earlier ones never apply.
+    private static bool IsSupersededInSameMonth(IReadOnlyList<Model.PlanVersion> versions, int index) =>
+        versions.Skip(index + 1).Any(later => later.From == versions[index].From);
 
     private static PlanPauseDto? CurrentPause(Model.Plan plan, YearMonth currentMonth) =>
         plan.PauseIn(currentMonth) is { } pause ? ToDto(pause) : null;

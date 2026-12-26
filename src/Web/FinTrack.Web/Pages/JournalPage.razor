@@ -1,4 +1,5 @@
 @page "/journal"
+@implements IDisposable
 @using FinTrack.Budget.Contracts.V1.Buckets
 @using FinTrack.Budget.Contracts.V1.Journal
 @using FinTrack.Web.Buckets
@@ -74,10 +75,10 @@
         </MudStack>
     }
 
-    <MudSwitch T="bool" @bind-Value="showDefinitions" Color="Color.Primary" Label="@L["Journal.Filter.ShowDefinitions"]" Class="mb-2" />
+    <MudSwitch T="bool" Value="filter.ShowDefinitions" ValueChanged="ShowDefinitionsChangedAsync" Color="Color.Primary" Label="@L["Journal.Filter.ShowDefinitions"]" Class="mb-2" />
 }
 
-@if (loadError is not null)
+@if (feed.Error is { } loadError)
 {
     <ErrorAlert Error="loadError" Class="mb-4" />
     <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="ReloadAsync">@L["Common.Retry"]</MudButton>
@@ -100,22 +101,8 @@ else if (rows.Count == 0)
         </MudButton>
     </EmptyState>
 }
-else if (JournalRow.AllHidden(rows, showDefinitions))
-{
-    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-4" role="status">
-        <MudText Typo="Typo.subtitle2" HtmlTag="p">@L["Journal.AllHidden.Title"]</MudText>
-        <MudText Typo="Typo.body2" HtmlTag="p">@L[nextCursor is null ? "Journal.AllHidden.NoMore" : "Journal.AllHidden.More"]</MudText>
-    </MudAlert>
-    @if (nextCursor is not null)
-    {
-        <div class="d-flex justify-center mt-4">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="LoadMoreAsync" Disabled="loadingMore">@L["Journal.LoadMore"]</MudButton>
-        </div>
-    }
-}
 else
 {
-    var shown = JournalRow.Visible(rows, showDefinitions);
     <MudHidden Breakpoint="Breakpoint.SmAndDown">
         <MudSimpleTable Elevation="0" Outlined="true" Hover="true">
             <thead>
@@ -127,7 +114,7 @@ else
                 </tr>
             </thead>
             <tbody>
-                @foreach (var row in shown)
+                @foreach (var row in rows)
                 {
                     <tr>
                         <td class="fintrack-nowrap">@row.Entry.OccurredOn.ToString("d", CultureInfo.CurrentCulture)</td>
@@ -149,7 +136,7 @@ else
 
     <MudHidden Breakpoint="Breakpoint.MdAndUp">
         <MudStack Spacing="2">
-            @foreach (var row in shown)
+            @foreach (var row in rows)
             {
                 <MudCard Elevation="0" Outlined="true">
                     <MudCardContent>
@@ -174,10 +161,10 @@ else
         </MudStack>
     </MudHidden>
 
-    @if (nextCursor is not null)
+    @if (feed.NextCursor is not null)
     {
         <div class="d-flex justify-center mt-4">
-            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="LoadMoreAsync" Disabled="loadingMore">@L["Journal.LoadMore"]</MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="LoadMoreAsync" Disabled="feed.LoadingMore">@L["Journal.LoadMore"]</MudButton>
         </div>
     }
 }
@@ -186,13 +173,9 @@ else
     private static readonly DialogOptions Options = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
 
     private IReadOnlyDictionary<Guid, BucketDto>? buckets;
-    private readonly List<JournalEntryDto> entries = [];
+    private JournalFeed feed = default!;
     private List<JournalRow>? rows;
     private JournalFilter filter = JournalFilter.None;
-    private string? nextCursor;
-    private ErrorInfo? loadError;
-    private bool loadingMore;
-    private bool showDefinitions = true;
     private bool started;
     private Guid? chipPlanId;
     private Guid? chipLoanId;
@@ -209,6 +192,11 @@ else
     [SupplyParameterFromQuery(Name = "loanId")]
     public string? LoanIdText { get; set; }
 
+    protected override void OnInitialized() => feed = new JournalFeed(Journal);
+
+    // An answer that arrives after the page is left must not change the address.
+    public void Dispose() => feed.End();
+
     protected override async Task OnParametersSetAsync()
     {
         // A change this page made to the address itself (it already holds the same filter) reads nothing again.
@@ -224,19 +212,23 @@ else
     }
 
     // Buckets (archived ones too, to name every entry), the names of the plan and loan filters, and the first page for the current filter.
+    // A change of filter starts a newer load: an older one stops at its next answer and changes nothing.
     private async Task ReloadAsync()
     {
-        loadError = null;
+        var load = feed.Restart();
         rows = null;
-        entries.Clear();
-        nextCursor = null;
 
         if (buckets is null)
         {
             var listed = await Buckets.ListAsync(includeArchived: true, CancellationToken.None);
+            if (!feed.IsCurrent(load))
+            {
+                return;
+            }
+
             if (listed.Value is not { } all)
             {
-                loadError = ErrorInfo.From(listed);
+                feed.Fail(load, ErrorInfo.From(listed));
                 return;
             }
 
@@ -250,19 +242,26 @@ else
             Navigation.NavigateTo(filter.Href, replace: true);
         }
 
-        await RefreshChipsAsync();
-
-        if (filter.PeriodError is not null)
+        await RefreshChipsAsync(load);
+        if (!feed.IsCurrent(load))
         {
-            rows = [];
             return;
         }
 
-        await LoadPageAsync();
+        if (filter.PeriodError is not null)
+        {
+            feed.ShowNothing(load);
+        }
+        else
+        {
+            await feed.ReadPageAsync(load, filter);
+        }
+
+        ShowRows();
     }
 
     // A plan or loan filter is named as the Plans and Loans screens name it; a generic name stands in when that read fails.
-    private async Task RefreshChipsAsync()
+    private async Task RefreshChipsAsync(int load)
     {
         if (filter.PlanId is not { } planId)
         {
@@ -272,6 +271,11 @@ else
         else if (chipPlanId != planId)
         {
             var found = await Plans.GetAsync(planId, CancellationToken.None);
+            if (!feed.IsCurrent(load))
+            {
+                return;
+            }
+
             // Remembered only when read, so a failed read is tried again on the next load.
             chipPlanId = found.Value is null ? null : planId;
             var row = found.Value is { } detail ? PlanRow.FromDetail(detail, buckets!.GetValueOrDefault(detail.BucketId)) : null;
@@ -286,32 +290,34 @@ else
         else if (chipLoanId != loanId)
         {
             var listed = await Loans.ListAsync(includeClosed: true, CancellationToken.None);
+            if (!feed.IsCurrent(load))
+            {
+                return;
+            }
+
             var found = listed.Value?.FirstOrDefault(loan => loan.Id == loanId);
             chipLoanId = found is null ? null : loanId;
             loanChip = JournalFilterChips.LoanChip(found is null ? null : new LoanRow(found, buckets!), L, CultureInfo.CurrentCulture);
         }
     }
 
-    private async Task LoadPageAsync()
+    private async Task LoadMoreAsync()
     {
-        var page = await Journal.PageAsync(filter, nextCursor, CancellationToken.None);
-        if (page.Value is not { } loaded)
+        await feed.ReadMoreAsync(filter);
+        ShowRows();
+    }
+
+    // The rows of what the feed holds now; none while it is still loading.
+    private void ShowRows()
+    {
+        if (feed.Entries is not { } entries)
         {
-            loadError = ErrorInfo.From(page);
+            rows = null;
             return;
         }
 
-        entries.AddRange(loaded.Entries);
-        nextCursor = loaded.NextCursor;
         var byId = entries.ToDictionary(entry => entry.Id);
         rows = [.. entries.Select(entry => new JournalRow(entry, buckets!, byId))];
-    }
-
-    private async Task LoadMoreAsync()
-    {
-        loadingMore = true;
-        await LoadPageAsync();
-        loadingMore = false;
     }
 
     // The address follows the bucket, plan and loan filters (replacing the history entry, so Back leaves the page).
@@ -337,6 +343,12 @@ else
     private Task ToChangedAsync(DateTime? date)
     {
         filter = filter with { To = date is { } value ? DateOnly.FromDateTime(value) : null };
+        return ReloadAsync();
+    }
+
+    private Task ShowDefinitionsChangedAsync(bool show)
+    {
+        filter = filter with { ShowDefinitions = show };
         return ReloadAsync();
     }
 

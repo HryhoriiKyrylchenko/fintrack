@@ -47,7 +47,8 @@ public class PlansClientTests
         var answer = "{\"id\":\"" + PlanText + "\",\"bucketId\":\"" + BucketText + "\",\"amount\":{\"amount\":\"500.00\",\"currency\":\"PLN\"},"
             + "\"validFrom\":\"2026-10\",\"validTo\":\"2027-03\",\"effectiveEnd\":\"2027-04\",\"status\":\"Active\",\"dueNow\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},"
             + "\"shortfall\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"prepaid\":{\"amount\":\"0.00\",\"currency\":\"PLN\"},\"currentPause\":null,"
-            + "\"versions\":[{\"id\":\"" + PlanText + "\",\"from\":\"2026-10\",\"amount\":{\"amount\":\"500.00\",\"currency\":\"PLN\"}}],"
+            + "\"versions\":[{\"id\":\"" + EntryText + "\",\"from\":\"2026-10\",\"amount\":{\"amount\":\"450.00\",\"currency\":\"PLN\"},\"supersededInSameMonth\":true},"
+            + "{\"id\":\"" + PlanText + "\",\"from\":\"2026-10\",\"amount\":{\"amount\":\"500.00\",\"currency\":\"PLN\"}}],"
             + "\"pauses\":[{\"id\":\"" + PauseText + "\",\"from\":\"2026-12\",\"to\":\"2027-01\",\"mode\":\"Shift\"}],"
             + "\"periods\":[{\"month\":\"2026-10\",\"accrued\":{\"amount\":\"500.00\",\"currency\":\"PLN\"},\"settled\":{\"amount\":\"500.00\",\"currency\":\"PLN\"},\"state\":\"Paid\","
             + "\"waived\":{\"amount\":\"0.00\",\"currency\":\"PLN\"}}]}";
@@ -56,6 +57,7 @@ public class PlansClientTests
 
         var detail = result.Value!;
         detail.EffectiveEnd.ShouldBe(M(2027, 4));
+        detail.Versions.Select(version => version.SupersededInSameMonth).ShouldBe([true, false]);
         detail.Pauses.ShouldHaveSingleItem().To.ShouldBe(M(2027, 1));
         detail.Periods.ShouldHaveSingleItem().State.ShouldBe(PlanPeriodState.Paid);
         sent.ShouldHaveSingleItem().ShouldBe((HttpMethod.Get, Base + "v1/plans/" + PlanText, null));
