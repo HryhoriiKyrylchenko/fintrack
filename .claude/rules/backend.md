@@ -37,6 +37,7 @@ Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, A
 
 - FX rates come only from `IFxRateProvider` (kernel), registered with `AddFxRates()`; its options are in the `FxRates` section and default to Frankfurter with a 5 s limit.
 - Current totals use `GetRateAsync` (with its newest-stored fallback); a past date uses `GetRatesOnAsync` (one call for all the dates a request needs: it makes at most one time-series request), whose answer per date is the rates with their rate date or a gap with `fx.rate_unavailable`; a caller never fills a gap with another rate.
+- A missing rate concerns one currency only (plan 2 C28): a code that the source leaves out goes to the set's `notPublished`, and a set that says nothing about an asked currency is fetched. A time series only adds to a stored set (`ReferenceCollection.FillMissingAsync`, stored values win). A registered currency code is never removed, and not every currency has 2 decimals (JPY has 0): use `Currency.DecimalPlaces`.
 
 ## Budget state and the write path
 

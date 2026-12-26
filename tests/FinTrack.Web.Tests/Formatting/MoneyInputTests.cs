@@ -155,6 +155,31 @@ public class MoneyInputTests
         MoneyInput.Parse(MoneyInput.Edit(money, culture), Currency.Usd, culture).Value.ShouldBe(money);
     }
 
+    [Theory]
+    [InlineData("en-US", "1,235")]
+    [InlineData("en-US", "1235.0")]
+    [InlineData("pl-PL", "1 235")]
+    public void AWholeAmount_InACurrencyWithoutDecimals_IsAccepted(string locale, string text) =>
+        Parse(text, "JPY", locale).Value.ShouldBe(Money.From(1235m, Currency.Jpy));
+
+    [Fact]
+    public void AFraction_InACurrencyWithoutDecimals_IsRefused_NeverRounded()
+    {
+        var error = Parse("1.5", "JPY", "en-US").Errors.ShouldHaveSingleItem().ShouldBeOfType<AppError>();
+
+        error.Code.ShouldBe(ErrorCodes.MoneyTooManyDecimals);
+        error.Parameters["maxDecimalPlaces"].ShouldBe(0);
+    }
+
+    [Fact]
+    public void TheExampleAndTheFieldText_OfACurrencyWithoutDecimals_HaveNone()
+    {
+        var culture = CultureInfo.GetCultureInfo("en-US");
+
+        ((AppError)Parse("x", "JPY", "en-US").Errors[0]).Parameters["example"].ShouldBe("1,235");
+        MoneyInput.Edit(Money.From(1235m, Currency.Jpy), culture).ShouldBe("1235");
+    }
+
     private static Result<Money> Parse(string? text, string currency, string locale) =>
         MoneyInput.Parse(text, Currency.FromCode(currency).Value, CultureInfo.GetCultureInfo(locale));
 }

@@ -18,18 +18,28 @@ public class AllocationEnginePropertyTests
     // A line: its kind (0 plan, 1 loan, 2 bucket, 3 Unallocated without a bucket), what it asks, its own cap and its bucket.
     private sealed record Line(int Kind, decimal Requested, decimal Cap, int Bucket);
 
-    private sealed record Case(decimal Payment, Line[] Lines, decimal?[] Rooms);
+    private sealed record Case(decimal Payment, Line[] Lines, decimal?[] Rooms, Currency Currency);
 
     // Cents from 0.01 to 300.00 (and caps and rooms from zero), so equal caps, used-up payments and full buckets are frequent.
     private static readonly Gen<decimal> Amount = Gen.OneOf(Gen.Int[1, 30_000].Select(cents => cents / 100m), Gen.Int[1, 6].Select(units => units * 50m));
     private static readonly Gen<decimal> Cap = Gen.OneOf(Gen.Const(0m), Amount);
 
-    private static readonly Gen<Case> Cases =
+    private static readonly Gen<Case> ZlotyCases =
         Gen.Select(
             Gen.OneOf(Gen.Const(0m), Amount, Amount.Select(amount => amount * 4m)),
             Gen.Select(Gen.Int[0, 3], Amount, Cap, Gen.Int[0, 2], (kind, requested, cap, bucket) => new Line(kind, requested, cap, bucket)).Array[1, 8],
             Gen.OneOf(Gen.Const((decimal?)null), Cap.Select(room => (decimal?)room)).Array[3],
-            (payment, lines, rooms) => new Case(payment, lines, rooms));
+            (payment, lines, rooms) => new Case(payment, lines, rooms, Currency.Pln));
+
+    // Half of the cases in yen, which have no decimals: the same number of minor units.
+    private static readonly Gen<Case> Cases =
+        Gen.Select(ZlotyCases, Gen.Bool, (@case, yen) => yen
+            ? new Case(
+                @case.Payment * 100m,
+                [.. @case.Lines.Select(line => line with { Requested = line.Requested * 100m, Cap = line.Cap * 100m })],
+                [.. @case.Rooms.Select(room => room * 100m)],
+                Currency.Jpy)
+            : @case);
 
     [Fact]
     public void TheLinesAndTheRemainder_SumExactlyToThePayment() =>
@@ -38,7 +48,7 @@ public class AllocationEnginePropertyTests
             var proposal = Propose(@case);
             return proposal.Lines.Sum(line => line.Proposed.Amount) + proposal.Remainder.Amount == @case.Payment
                 && proposal.Remainder.Amount >= 0m
-                && proposal.Remainder.Currency == Currency.Pln;
+                && proposal.Remainder.Currency == @case.Currency;
         });
 
     [Fact]
@@ -147,16 +157,16 @@ public class AllocationEnginePropertyTests
     {
         var lines = @case.Lines.Select(line => line.Kind switch
         {
-            0 => AllocationLineInput.ForPlan(Pln(line.Requested), Pln(line.Cap), Buckets[line.Bucket]),
-            1 => AllocationLineInput.ForLoan(Pln(line.Requested), Pln(line.Cap)),
-            2 => AllocationLineInput.ForBucket(Pln(line.Requested), Buckets[line.Bucket]),
-            _ => AllocationLineInput.ForBucket(Pln(line.Requested), bucket: null),
+            0 => AllocationLineInput.ForPlan(MoneyOf(@case, line.Requested), MoneyOf(@case, line.Cap), Buckets[line.Bucket]),
+            1 => AllocationLineInput.ForLoan(MoneyOf(@case, line.Requested), MoneyOf(@case, line.Cap)),
+            2 => AllocationLineInput.ForBucket(MoneyOf(@case, line.Requested), Buckets[line.Bucket]),
+            _ => AllocationLineInput.ForBucket(MoneyOf(@case, line.Requested), bucket: null),
         }).ToList();
         var rooms = Enumerable.Range(0, Buckets.Length)
             .Where(index => @case.Rooms[index] is not null)
-            .ToDictionary(index => Buckets[index], index => Pln(@case.Rooms[index]!.Value));
-        return AllocationEngine.Propose(Pln(@case.Payment), lines, rooms);
+            .ToDictionary(index => Buckets[index], index => MoneyOf(@case, @case.Rooms[index]!.Value));
+        return AllocationEngine.Propose(MoneyOf(@case, @case.Payment), lines, rooms);
     }
 
-    private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
+    private static Money MoneyOf(Case @case, decimal amount) => Money.From(amount, @case.Currency);
 }

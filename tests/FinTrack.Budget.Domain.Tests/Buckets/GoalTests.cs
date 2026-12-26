@@ -114,6 +114,14 @@ public class GoalTests
     public void TheRequiredAmount_IsWhatIsMissingOverTheMonthsLeft_RoundedUp(string limit, string held, int monthsAhead, string expected) =>
         Goal.RequiredMonthly(Pln(limit), Pln(held), Current.AddMonths(monthsAhead), Current).ShouldBe(Pln(expected));
 
+    [Theory]
+    [InlineData(10_000, 0, 2, 3_334)]
+    [InlineData(1, 0, 11, 1)]
+    [InlineData(9_000, 0, 2, 3_000)]
+    public void TheRequiredAmountInYen_IsRoundedUpToAWholeYen(int limit, int held, int monthsAhead, int expected) =>
+        Goal.RequiredMonthly(Money.From(limit, Currency.Jpy), Money.From(held, Currency.Jpy), Current.AddMonths(monthsAhead), Current)
+            .ShouldBe(Money.From(expected, Currency.Jpy));
+
     [Fact]
     public void TheRequiredAmount_IsUnknown_WithoutALimit_OrAfterAnUnreachedTargetMonth()
     {
@@ -123,16 +131,17 @@ public class GoalTests
 
     [Fact]
     public void RoundingUp_NeverLeavesTheGoalShort_AndOneMinorUnitLessWould() =>
-        Gen.Select(Gen.Long[1, 1_000_000_000_000], Gen.Long[-1_000_000, 1_000_000_000], Gen.Int[0, 1200])
-            .Sample((missing, held, ahead) =>
+        Gen.Select(Gen.Long[1, 1_000_000_000_000], Gen.Long[-1_000_000, 1_000_000_000], Gen.Int[0, 1200], Gen.OneOf(Gen.Const(Currency.Pln), Gen.Const(Currency.Jpy)))
+            .Sample((missing, held, ahead, currency) =>
             {
-                var netContributed = Money.From(held / 100m, Currency.Pln);
-                var limit = netContributed + Money.From(missing / 100m, Currency.Pln);
+                var unit = currency == Currency.Jpy ? 1m : 0.01m;
+                var netContributed = Money.From(held * unit, currency);
+                var limit = netContributed + Money.From(missing * unit, currency);
                 var months = ahead + 1;
 
                 var required = Goal.RequiredMonthly(limit, netContributed, Current.AddMonths(ahead), Current)!.Amount;
 
-                return required * months >= missing / 100m && (required - 0.01m) * months < missing / 100m;
+                return required * months >= missing * unit && (required - unit) * months < missing * unit;
             });
 
     private static Bucket Stored(BucketStatus status = BucketStatus.Active, YearMonth? targetMonth = null) =>

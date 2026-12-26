@@ -91,7 +91,7 @@ function Test-Sonar([string] $Base) {
         return
     }
     Write-Result 'Sonar' ($run.Lines | Select-Object -Last 1)
-    if ($run.Code -eq 1) { $run.Lines | Select-Object -SkipLast 1 -First 40 | ForEach-Object { Write-Host "    $_" } }
+    if ($run.Code -eq 1) { $run.Lines | Select-Object -SkipLast 1 | Select-Object -First 40 | ForEach-Object { Write-Host "    $_" } }
 }
 
 Push-Location $repoRoot

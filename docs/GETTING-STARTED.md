@@ -17,7 +17,7 @@ Open http://localhost:5180. The app runs only while the script runs.
 
 The first screen asks for three settings, prefilled from your browser:
 
-- **Reporting currency** (PLN, EUR or USD): totals across currencies are shown in it. You can switch it at any time.
+- **Reporting currency** (prefilled from your region when it is offered, otherwise PLN; the list is under [Exchange rates](#exchange-rates)): totals across currencies are shown in it. You can switch it at any time.
 - **Time zone**: decides which day is "today", the default date of a new entry and the latest one allowed.
 - **Number and date format**: how amounts and dates are written (`1 234,56 PLN` or `PLN 1,234.56`). The texts and the names of months and days stay in English. Changing it later restarts the app.
 
@@ -162,6 +162,12 @@ Each active bucket keeps its colour on the charts and on its Overview card; from
 ## Exchange rates
 
 Totals across currencies use daily central-bank reference rates from the free Frankfurter service, fetched at most once a day and kept in the database. Offline, the app uses the newest rates it has and shows their date. Until it has fetched rates once, the total in your reporting currency is left out with an explanation; each currency's total is still shown.
+
+Buckets, accounts and the reporting currency can use 15 currencies: PLN, EUR, USD, AUD, CAD, CHF, CNY, CZK, DKK, GBP, HUF, JPY, NOK, RON and SEK. Amounts in JPY have no decimals. Rates of past days go back to 4 January 1999, for CNY to 13 January 2000; the first report after the update may take a few seconds while the rates of the added currencies are fetched for the days it needs.
+
+If a currency is no longer published one day, your amounts in it stay as they are, and the other currencies' rates are not affected. A total that would have to convert it is left out with an explanation; the app never uses an old rate as if it were a current one.
+
+> **Back up before the first start of this version on your data** ([Backups](#backups)). An older version of the app cannot read a database that holds one of the added currencies or rates fetched by this version, so the backup is the only way back.
 
 ## Where your data lives
 

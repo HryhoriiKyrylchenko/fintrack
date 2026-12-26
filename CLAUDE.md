@@ -82,7 +82,7 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 - Prefer clarity over cleverness: this is financial code and must be easy to audit.
 - Before saying a task is done: build, run the tests, and state what was verified and what was not (skill `finish-step`).
 
-**Current phase: 2 (Budget extensions).** Plan index: `docs/plans/stage-2-plan.md` (approved 6 Dec 2026; decisions C1 to C27 in `docs/plans/stage-2/decisions.md`; steps in `docs/plans/stage-2/`, branches `stage-2/NN-short-name`). Stage 2a is steps 1 to 14 (complete). The Accounts context comes next, in steps 15 to 22 (C21 to C27): two linked ledgers, where Budget says what money is for and Accounts says where it is. Stage 2b is steps 23 to 33. Snapshots and stored projections only when measured replay requires them (C9). Stage 0, 1a (D1–D17) and 1b (B1–B23) are complete and recorded in their plans. Using the app: `docs/GETTING-STARTED.md`.
+**Current phase: 2 (Budget extensions).** Plan index: `docs/plans/stage-2-plan.md` (approved 6 Dec 2026; decisions C1 to C28 in `docs/plans/stage-2/decisions.md`; steps in `docs/plans/stage-2/`, branches `stage-2/NN-short-name`). Stage 2a is steps 1 to 14 (complete). The Accounts context comes next, in steps 15 to 22 (C21 to C27): two linked ledgers, where Budget says what money is for and Accounts says where it is. Stage 2b is steps 23 to 33. Snapshots and stored projections only when measured replay requires them (C9). Stage 0, 1a (D1–D17) and 1b (B1–B23) are complete and recorded in their plans. Using the app: `docs/GETTING-STARTED.md`.
 
 ## Agents
 

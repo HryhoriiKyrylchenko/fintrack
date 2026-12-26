@@ -16,8 +16,9 @@ namespace FinTrack.Budget.Application.Reports;
 /// needed at any of them (never <c>GetRateAsync</c>: a past day must not fall back to the newest rate). A foreign currency whose net
 /// worth at a point is exactly zero needs no rate there; with none needing one the point is the reporting currency's own figure. Each
 /// currency is converted once, with banker's rounding, and each point is all or nothing: one missing rate leaves that point without an
-/// amount, with the provider's reason. Every day is asked for all the needed currencies, so a currency with a later first stored rate than
-/// the others would leave a gap in earlier points even where it holds nothing; the supported currencies always come together.
+/// amount, with the provider's reason. Every day is asked for all the needed currencies, so a currency leaves
+/// a gap also in a point on a day it was not published, even where it holds nothing: before its first rate (CNY: 13 January 2000) or
+/// after its last one (plan 2 C28).
 /// </remarks>
 internal static class NetWorthValuation
 {

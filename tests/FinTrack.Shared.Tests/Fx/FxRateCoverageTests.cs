@@ -22,6 +22,26 @@ public class FxRateCoverageTests
     }
 
     [Fact]
+    public void ACoveredDate_IsFetchedFromItsSetsDate_OnlyWhenTheSetDoesNotSettleTheCurrencies()
+    {
+        var sets = new[] { new StoredRateDate(Friday, Friday) };
+        var ranges = new[] { new RecordedRange(Friday, Friday.AddDays(2)) };
+        var sunday = Friday.AddDays(2);
+
+        FxRateCoverage.FetchFrom(sunday, Tuesday, sets, ranges, _ => true).ShouldBeNull();
+        FxRateCoverage.FetchFrom(sunday, Tuesday, sets, ranges, rateDate => rateDate != Friday).ShouldBe(Friday);
+    }
+
+    [Fact]
+    public void AnUncoveredDate_IsFetchedFromItself_OrFromTodayWhenLater_AndNotAtAllWhenTooFarAhead()
+    {
+        FxRateCoverage.FetchFrom(Friday, Tuesday, [], [], _ => true).ShouldBe(Friday);
+        FxRateCoverage.FetchFrom(Tuesday, Tuesday, [], [], _ => true).ShouldBe(Tuesday);
+        FxRateCoverage.FetchFrom(Tuesday.AddDays(7), Tuesday, [], [], _ => true).ShouldBe(Tuesday);
+        FxRateCoverage.FetchFrom(Tuesday.AddDays(8), Tuesday, [], [], _ => true).ShouldBeNull();
+    }
+
+    [Fact]
     public void ASetOfTheDateItself_IsFinal_WithoutAnyRange()
     {
         var sets = new[] { new StoredRateDate(Friday, Friday) };

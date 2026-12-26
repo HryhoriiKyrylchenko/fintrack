@@ -63,9 +63,6 @@ public sealed class BucketFormModel
         this.currentName = currentName;
     }
 
-    /// <summary>The currencies a bucket can have in phase 1a.</summary>
-    public static IReadOnlyList<Currency> Currencies { get; } = [Currency.Pln, Currency.Eur, Currency.Usd];
-
     /// <summary>The new bucket's ID, or the bucket being edited.</summary>
     public Guid Id { get; }
 

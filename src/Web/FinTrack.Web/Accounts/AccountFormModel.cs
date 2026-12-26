@@ -44,9 +44,6 @@ public sealed class AccountFormModel
         currentPurpose = purpose;
     }
 
-    /// <summary>The currencies an account can have in phase 2 (as buckets).</summary>
-    public static IReadOnlyList<Currency> Currencies { get; } = [Currency.Pln, Currency.Eur, Currency.Usd];
-
     /// <summary>The new account's ID, or the account being renamed.</summary>
     public Guid Id { get; }
 

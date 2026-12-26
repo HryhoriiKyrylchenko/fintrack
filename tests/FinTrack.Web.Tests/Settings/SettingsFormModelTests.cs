@@ -11,7 +11,7 @@ namespace FinTrack.Web.Tests.Settings;
 public class SettingsFormModelTests
 {
     private static readonly string[] TimeZones = ["America/New_York", "Etc/UTC", "Europe/Berlin", "Europe/Warsaw"];
-    private static readonly string[] Locales = ["de-DE", "en-GB", "en-US", "pl", "pl-PL"];
+    private static readonly string[] Locales = ["de-DE", "en-GB", "en-US", "ja-JP", "pl", "pl-PL", "pt-BR", "sv-SE"];
 
     [Fact]
     public void FirstRun_TakesTheBrowsersTimeZoneAndLocale()
@@ -26,8 +26,11 @@ public class SettingsFormModelTests
     [InlineData("pl-PL", "PLN")]
     [InlineData("de-DE", "EUR")]
     [InlineData("en-US", "USD")]
-    // A region with another currency, or no region at all: the first offered currency.
-    [InlineData("en-GB", "PLN")]
+    [InlineData("en-GB", "GBP")]
+    [InlineData("ja-JP", "JPY")]
+    [InlineData("sv-SE", "SEK")]
+    // A region with a currency that is not offered, or no region at all: PLN.
+    [InlineData("pt-BR", "PLN")]
     [InlineData("pl", "PLN")]
     public void FirstRun_PicksTheCurrencyOfTheLocalesRegion_WhenItIsOffered(string locale, string currency) =>
         SettingsFormModel.ForFirstRun("Europe/Warsaw", locale, TimeZones, Locales).ReportingCurrency.Code.ShouldBe(currency);
@@ -41,10 +44,6 @@ public class SettingsFormModelTests
         form.Locale.ShouldBe(SettingsFormModel.FallbackLocale);
         form.ReportingCurrency.ShouldBe(Currency.Usd);
     }
-
-    [Fact]
-    public void OfferedCurrencies_ArePlnEurUsd() =>
-        SettingsFormModel.ReportingCurrencies.ShouldBe([Currency.Pln, Currency.Eur, Currency.Usd]);
 
     [Fact]
     public void FromSettings_ShowsTheStoredValues_AndHasNoChanges()
@@ -163,6 +162,15 @@ public class SettingsFormModelTests
         form.Locale = "en-US";
         form.ReportingCurrency = Currency.Usd;
         form.Preview().ShouldBe(new LocalePreview("USD\u00A01,234.56", "1/15/2026"));
+    }
+
+    [Fact]
+    public void Preview_InACurrencyWithoutDecimals_RoundsTheSampleToAWholeAmount()
+    {
+        var form = SettingsFormModel.ForFirstRun("Europe/Warsaw", "en-US", TimeZones, Locales);
+        form.ReportingCurrency = Currency.Jpy;
+
+        form.Preview().ShouldNotBeNull().Amount.ShouldBe("JPY\u00A01,235");
     }
 
     [Fact]

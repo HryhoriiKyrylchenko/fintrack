@@ -4,6 +4,7 @@ using FinTrack.Budget.Contracts.V1.Loans;
 using FinTrack.Shared.Kernel.Json;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Web.Allocations;
+using FinTrack.Web.Formatting;
 using FinTrack.Web.Entries;
 using static FinTrack.Web.Tests.Allocations.AllocationTestSupport;
 
@@ -617,5 +618,31 @@ public class AllocationFormModelTests
         model.ChosenRemainder(draft).ShouldBeNull();
         model.KeepRemainderIfOffered(draft);
         model.RemainderKey.ShouldBeNull();
+    }
+
+    [Fact]
+    public void MoneyFromOutside_MayBeInAnyListedCurrency()
+    {
+        var model = Model();
+        model.SourceKey = AllocationFormModel.OutsideKey;
+
+        model.OutsideCurrencies.ShouldBe(CurrencyChoices.All);
+        model.OutsideCurrency = Currency.Sek;
+
+        model.AllTargets.Select(target => target.Key).ShouldBe([AllocationTarget.ForUnallocated(Currency.Sek).Key]);
+    }
+
+    [Fact]
+    public void ALinkToALoanInACurrencyWithoutDecimals_ChoosesThatCurrency_AndAWholeAmount()
+    {
+        var lender = Plans.PlanTestSupport.Bucket("Japan", Currency.Jpy);
+        var yenLoan = Loan(lender, null, 300m, 0m, LoanStatus.Open);
+        var model = Model(loans: [yenLoan]);
+
+        model.Preselect("outside", "300", yenLoan.Id.ToString(), null);
+
+        model.Currency.ShouldBe(Currency.Jpy);
+        model.Lines[0].TargetKey.ShouldBe(LoanKey(yenLoan));
+        model.AmountText.ShouldBe("300");
     }
 }

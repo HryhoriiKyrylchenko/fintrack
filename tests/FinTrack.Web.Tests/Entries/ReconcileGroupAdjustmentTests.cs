@@ -44,7 +44,7 @@ public class ReconcileGroupAdjustmentTests
 
     private static EntryFormModel Form(ReconcileAdjustment adjustment)
     {
-        var form = EntryFormModel.Create(EntryKind.Deposit, Buckets, Today, English);
+        var form = EntryFormModel.Create(EntryKind.Deposit, Buckets, Currency.Pln, Today, English);
         form.ApplyReconciliation(adjustment, "note");
         return form;
     }

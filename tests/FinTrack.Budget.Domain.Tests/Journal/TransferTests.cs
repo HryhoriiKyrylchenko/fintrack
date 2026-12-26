@@ -1,3 +1,5 @@
+using System.Numerics;
+using CsCheck;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Shared.Kernel.Ids;
@@ -68,6 +70,31 @@ public class TransferTests
     }
 
     [Fact]
+    public void YenToEuro_HasItsRateAt12DecimalPlaces()
+    {
+        // 15,000 JPY leave, 200 JPY of it is the fee, 91.43 EUR arrive: 91.43 / 14,800 = 0.00617770270270...
+        var transfer = Create(Yen(15_000), Eur(91.43m), Yen(200)).Value;
+
+        transfer.FromAmount.ShouldBe(Yen(15_000));
+        transfer.Rate.ShouldBe(0.006177702703m);
+    }
+
+    [Fact]
+    public void TheRateBetweenYenAndEuro_IsTheQuotientRoundedHalfToEven_AsIntegerArithmeticDoes() =>
+        Gen.Select(Gen.Long[1, 1_000_000_000], Gen.Long[1, 1_000_000_000], Gen.Bool).Sample((yen, cents, fromYen) =>
+        {
+            var rate = (fromYen ? Create(Yen(yen), Eur(cents / 100m)) : Create(Eur(cents / 100m), Yen(yen))).Value.Rate;
+
+            // The rate in units of its last place: received / sent * 10^12, with the cents as hundredths of a euro.
+            var numerator = (fromYen ? new BigInteger(cents) : new BigInteger(yen) * 100) * BigInteger.Pow(10, 12);
+            var denominator = fromYen ? new BigInteger(yen) * 100 : new BigInteger(cents);
+            var quotient = BigInteger.DivRem(numerator, denominator, out var rest);
+            var twice = (rest * 2).CompareTo(denominator);
+            var expected = twice > 0 || (twice == 0 && !quotient.IsEven) ? quotient + 1 : quotient;
+            return rate == (decimal)expected / 1_000_000_000_000m;
+        });
+
+    [Fact]
     public void SameBucket_IsRejected() =>
         Transfer.Create(NewId(), Owner, Cushion, Cushion, Pln(1m), Pln(1m), null, Today, Today, EntryInfo.None, FakeClock.DefaultStart)
             .ShouldFailWith(BudgetErrorCodes.TransferSameBucket, ErrorKind.Validation);
@@ -114,6 +141,8 @@ public class TransferTests
     private static JournalEntryId NewId() => JournalEntryId.From(Guid.CreateVersion7());
 
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
+
+    private static Money Yen(long amount) => Money.From(amount, Currency.Jpy);
 
     private static Money Eur(decimal amount) => Money.From(amount, Currency.Eur);
 }

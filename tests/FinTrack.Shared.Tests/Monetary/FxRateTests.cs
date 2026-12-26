@@ -41,8 +41,4 @@ public class FxRateTests
         Should.Throw<ArgumentNullException>(() => new FxRate(null!, Currency.Pln, 1m, RateDate));
         Should.Throw<ArgumentNullException>(() => new FxRate(Currency.Eur, null!, 1m, RateDate));
     }
-
-    [Fact]
-    public void All_ListsEveryRegisteredCurrency_Once() =>
-        Currency.All.Select(currency => currency.Code).ShouldBe(["EUR", "PLN", "USD"], ignoreOrder: true);
 }

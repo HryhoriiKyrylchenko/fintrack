@@ -273,6 +273,27 @@ public sealed class ErrorTextTests : IDisposable
     }
 
     [Fact]
+    public void TooManyDecimals_InACurrencyWithoutAny_AsksForAWholeAmount_FromTheFormAndFromTheApi()
+    {
+        const string Expected = "JPY has no decimal places. Enter a whole amount.";
+        var english = CultureInfo.GetCultureInfo("en-US");
+        using var json = JsonDocument.Parse("""{"currency":"JPY","maxDecimalPlaces":0}""");
+        var parameters = json.RootElement.EnumerateObject().ToDictionary(property => property.Name, property => property.Value.Clone());
+        var typed = MoneyInput.Parse("1.5", FinTrack.Shared.Kernel.Monetary.Currency.Jpy, english).Errors[0];
+
+        SharedResource.ErrorText(Localizer, ErrorInfo.From(typed), english).ShouldBe(Expected);
+        SharedResource.ErrorText(Localizer, ErrorInfo.FromApi("money.too_many_decimals", parameters), english).ShouldBe(Expected);
+    }
+
+    [Fact]
+    public void TooManyDecimals_InACurrencyWithSome_NamesHowMany()
+    {
+        var error = new ErrorInfo("money.too_many_decimals", new Dictionary<string, string> { ["currency"] = "PLN", ["maxDecimalPlaces"] = "2" });
+
+        SharedResource.ErrorText(Localizer, error, CultureInfo.GetCultureInfo("en-US")).ShouldBe("PLN amounts have at most 2 decimal places.");
+    }
+
+    [Fact]
     public void ApiParameters_AreReadAsText()
     {
         using var json = JsonDocument.Parse("""{"date":"2026-01-15","maxDecimalPlaces":2,"strict":true}""");

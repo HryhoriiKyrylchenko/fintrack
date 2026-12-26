@@ -23,7 +23,8 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
     private const string Address = "https://frankfurter.test/v1/";
 
     private static readonly Currency[] PlnUsd = [Currency.Pln, Currency.Usd];
-    private static readonly string[] RateTexts = ["4.1111", "4.2222", "4.3123", "1.0811", "4,1111", "4,2222", "4,3123"];
+    private static readonly Currency[] PlnChf = [Currency.Pln, Currency.Chf];
+    private static readonly string[] RateTexts = ["4.1111", "4.2222", "4.3123", "1.0811", "4,1111", "4,2222", "4,3123", .. FrankfurterAnswers.RateTexts];
 
     private readonly FakeClock clock = new();
     private readonly FakeFrankfurter handler = new();
@@ -47,7 +48,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         monthEnd.Date.ShouldBe(Day(2025, 11, 30));
         monthEnd.RateDate.ShouldBe(Day(2025, 11, 28));
         monthEnd.Rate(Currency.Pln, Currency.Usd).ShouldBe(new FxRate(Currency.Pln, Currency.Usd, 1.0954m / 4.2301m, Day(2025, 11, 28)));
-        handler.Requests.ShouldBe([$"{Address}2025-11-30..2025-12-02?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2025-11-30..2025-12-02?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
         (await StoredSetsAsync()).Select(set => set["date"].AsString).ShouldBe(["2025-11-28", "2025-12-01"]);
         (await StoredRangesAsync()).ShouldHaveSingleItem().ShouldSatisfyAllConditions(
             range => range["from"].AsString.ShouldBe("2025-11-28"),
@@ -72,7 +73,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
         answer.Keys.ShouldBe(easter, ignoreOrder: true);
         answer[Parse(asked)].Value.RateDate.ShouldBe(Parse(rateDate));
-        handler.Requests.ShouldBe([$"{Address}2024-03-24..2024-04-03?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2024-03-24..2024-04-03?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
     }
 
     [Fact]
@@ -105,7 +106,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         answer[Day(2024, 3, 31)].Value.RateDate.ShouldBe(Day(2024, 3, 28));
         answer[Day(2024, 4, 3)].Value.RateDate.ShouldBe(Day(2024, 4, 3));
         answer[Day(2024, 4, 10)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
-        handler.Requests[^1].ShouldBe($"{Address}2024-04-10..2024-04-20?base=EUR&symbols=PLN,USD");
+        handler.Requests[^1].ShouldBe($"{Address}2024-04-10..2024-04-20?base=EUR&symbols={FrankfurterAnswers.Symbols}");
         logs.Lines.ShouldContain(line => line.StartsWith("Warning: FX rate series request failed (no connection, HTTP status 0, range 2024-04-10..2024-04-20); 1 dates left as gaps.", StringComparison.Ordinal));
         logs.Lines.ShouldAllBe(line => !RateTexts.Any(text => line.Contains(text, StringComparison.Ordinal)));
     }
@@ -134,7 +135,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
         var first = await GetAsync(monthEnds, PlnUsd);
 
-        handler.Requests.ShouldBe([$"{Address}2021-01-31..2026-01-15?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2021-01-31..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
         first.Count.ShouldBe(60);
         foreach (var monthEnd in monthEnds)
         {
@@ -152,8 +153,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
     public async Task AStoredSet_IsNeverChangedByASeriesFetch()
     {
         var earlier = At(2025, 11, 28, 16);
-        var stored = new FxRateSet(Guid.CreateVersion7(earlier), FxRateSet.CurrentSchemaVersion, Currency.Eur, Day(2025, 11, 28), new Dictionary<string, decimal> { ["PLN"] = 4.1111m, ["USD"] = 1.0911m }, earlier);
-        await rates.UpsertAsync(new BsonDocument { { "base", "EUR" }, { "date", "2025-11-28" } }, stored, Cancellation);
+        await StoreAsync(Day(2025, 11, 28), 4.1111m, 1.0911m, earlier);
         var before = (await StoredSetsAsync()).ShouldHaveSingleItem();
         clock.Set(At(2025, 12, 2, 10));
         handler.Answer(Series(("2025-11-27", 4.2000m, 1.0900m), ("2025-11-28", 4.2222m, 1.0922m), ("2025-12-01", 4.2333m, 1.0933m)));
@@ -172,7 +172,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
     {
         clock.Set(At(2025, 12, 2, 10));
         handler.Answer(Series(("2025-11-28", 4.2301m, 1.0954m), ("2025-12-01", 4.2311m, 1.0961m)));
-        var other = new FxRateSet(Guid.CreateVersion7(), FxRateSet.CurrentSchemaVersion, Currency.Eur, Day(2025, 12, 1), new Dictionary<string, decimal> { ["PLN"] = 4.2311m, ["USD"] = 1.0961m }, At(2025, 12, 2, 9));
+        var other = new FxRateSet(Guid.CreateVersion7(), FxRateSet.CurrentSchemaVersion, Currency.Eur, Day(2025, 12, 1), FrankfurterAnswers.Rates(("PLN", 4.2311m), ("USD", 1.0961m)), At(2025, 12, 2, 9));
         handler.OnSendAsync = () => rates.UpsertAsync(new BsonDocument { { "base", "EUR" }, { "date", "2025-12-01" } }, other, Cancellation);
 
         var answer = await GetAsync([Day(2025, 11, 30), Day(2025, 12, 1)], PlnUsd);
@@ -204,7 +204,9 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         { "a key after the end", """{"base":"EUR","rates":{"2025-11-28":{"PLN":4.23,"USD":1.09},"2025-12-03":{"PLN":4.23,"USD":1.09}}}""", "malformed answer, HTTP status 200" },
         { "a day twice", """{"base":"EUR","rates":{"2025-11-28":{"PLN":4.23,"USD":1.09},"2025-11-28":{"PLN":4.24,"USD":1.09}}}""", "malformed answer, HTTP status" },
         { "a day not an object", """{"base":"EUR","rates":{"2025-11-28":4.23}}""", "malformed answer, HTTP status 200" },
-        { "a missing currency", """{"base":"EUR","rates":{"2025-11-28":{"PLN":4.23,"USD":1.09},"2025-12-01":{"PLN":4.23}}}""", "malformed answer, HTTP status 200" },
+        { "a day without a quoted currency", """{"base":"EUR","rates":{"2025-11-28":{"PLN":4.23,"USD":1.09},"2025-12-01":{"XXX":4.23}}}""", "malformed answer, HTTP status 200" },
+        { "an empty day", """{"base":"EUR","rates":{"2025-11-28":{"PLN":4.23,"USD":1.09},"2025-12-01":{}}}""", "malformed answer, HTTP status 200" },
+        { "a zero rate next to an absent one", """{"base":"EUR","rates":{"2025-11-28":{"PLN":4.23,"USD":1.09},"2025-12-01":{"USD":0}}}""", "malformed answer, HTTP status 200" },
         { "a zero rate", """{"base":"EUR","rates":{"2025-11-28":{"PLN":0,"USD":1.09}}}""", "malformed answer, HTTP status 200" },
         { "a negative rate", """{"base":"EUR","rates":{"2025-11-28":{"PLN":-4.23,"USD":1.09}}}""", "malformed answer, HTTP status 200" },
         { "a rate as text", """{"base":"EUR","rates":{"2025-11-28":{"PLN":"4.23","USD":1.09}}}""", "malformed answer, HTTP status 200" },
@@ -288,7 +290,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
         answer[Day(2026, 1, 15)].Value.RateDate.ShouldBe(Day(2026, 1, 14));
         answer[Day(2026, 1, 23)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
-        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
     }
 
     [Fact]
@@ -301,7 +303,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         var answer = await GetAsync([Day(2026, 1, 22)], PlnUsd);
 
         answer[Day(2026, 1, 22)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
-        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
     }
 
     [Fact]
@@ -337,7 +339,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         range["to"].AsString.ShouldBe("2026-01-18");
         later[Day(2026, 1, 18)].Value.RateDate.ShouldBe(Day(2026, 1, 16));
         later[Day(2026, 1, 19)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
-        handler.Requests[^1].ShouldBe($"{Address}2026-01-19..2026-01-21?base=EUR&symbols=PLN,USD");
+        handler.Requests[^1].ShouldBe($"{Address}2026-01-19..2026-01-21?base=EUR&symbols={FrankfurterAnswers.Symbols}");
     }
 
     [Fact]
@@ -380,7 +382,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
     public async Task ExtraCurrenciesAndElements_AreIgnored()
     {
         clock.Set(At(2025, 12, 2, 10));
-        handler.Answer("""{"amount":1.0,"base":"EUR","start_date":"2025-11-28","end_date":"2025-12-01","note":"x","rates":{"2025-11-28":{"CHF":0.93,"PLN":4.2301,"USD":1.0954},"2025-12-01":{"PLN":4.2311,"USD":1.0961}}}""");
+        handler.Answer("""{"amount":1.0,"base":"EUR","start_date":"2025-11-28","end_date":"2025-12-01","note":"x","rates":{"2025-11-28":{"XXX":0.93,"PLN":4.2301,"USD":1.0954},"2025-12-01":{"PLN":4.2311,"USD":1.0961}}}""");
 
         var answer = await GetAsync([Day(2025, 11, 30)], PlnUsd);
 
@@ -415,7 +417,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
         first[Day(2026, 1, 15)].Value.RateDate.ShouldBe(Day(2026, 1, 14));
         second[Day(2026, 1, 15)].Value.RateDate.ShouldBe(Day(2026, 1, 14));
-        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
 
         // The range holds only the day before today: today's rate may still be published.
         var range = (await StoredRangesAsync()).ShouldHaveSingleItem();
@@ -438,7 +440,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
         first[Day(2026, 1, 17)].Value.RateDate.ShouldBe(Day(2026, 1, 16));
         second[Day(2026, 1, 17)].Value.RateDate.ShouldBe(Day(2026, 1, 16));
-        handler.Requests.ShouldBe([$"{Address}2026-01-17..2026-01-17?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-17..2026-01-17?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
         var after = (await StoredSetsAsync()).ShouldHaveSingleItem();
         after["_id"].AsGuid.ShouldBe(friday.Id);
         after["rates"].ShouldBe(before["rates"]);
@@ -490,7 +492,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
         answer[Day(2026, 1, 14)].Value.RateDate.ShouldBe(Day(2026, 1, 14));
         answer[Day(2026, 1, 17)].Value.RateDate.ShouldBe(Day(2026, 1, 16));
-        handler.Requests.ShouldBe([$"{Address}2026-01-14..2026-01-17?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-14..2026-01-17?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
         var fetchedAt = (await StoredSetsAsync()).ToDictionary(set => set["date"].AsString, set => set["fetchedAt"].ToUniversalTime());
         fetchedAt["2026-01-14"].ShouldBe(clock.UtcNow.UtcDateTime);
         fetchedAt["2026-01-15"].ShouldBe(storedAt.UtcDateTime);
@@ -502,14 +504,13 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
     {
         // Wednesday's set was stored yesterday; today the source is down: today is a gap, not Wednesday's rate.
         var yesterday = At(2026, 1, 14, 17);
-        var stored = new FxRateSet(Guid.CreateVersion7(yesterday), FxRateSet.CurrentSchemaVersion, Currency.Eur, Day(2026, 1, 14), new Dictionary<string, decimal> { ["PLN"] = 4.2135m, ["USD"] = 1.0912m }, yesterday);
-        await rates.UpsertAsync(new BsonDocument { { "base", "EUR" }, { "date", "2026-01-14" } }, stored, Cancellation);
+        await StoreAsync(Day(2026, 1, 14), 4.2135m, 1.0912m, yesterday);
         handler.Answer("network");
 
         var answer = await GetAsync([Day(2026, 1, 15)], PlnUsd);
 
         answer[Day(2026, 1, 15)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
-        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
     }
 
     [Fact]
@@ -520,14 +521,14 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         var answer = await GetAsync([Day(2026, 1, 20)], PlnUsd);
 
         answer[Day(2026, 1, 20)].IsFailed.ShouldBeTrue();
-        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols=PLN,USD"]);
+        handler.Requests.ShouldBe([$"{Address}2026-01-15..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
     }
 
     [Fact]
-    public async Task ASetWithoutAnAskedCurrency_IsAGapForThatDate_AllOrNothing()
+    public async Task ACurrencyNotPublishedThatDay_IsAGapForThatDate_AllOrNothing_WithoutARequest()
     {
         var at = At(2025, 11, 28, 16);
-        var plnOnly = new FxRateSet(Guid.CreateVersion7(at), FxRateSet.CurrentSchemaVersion, Currency.Eur, Day(2025, 11, 28), new Dictionary<string, decimal> { ["PLN"] = 4.2301m }, at);
+        var plnOnly = new FxRateSet(Guid.CreateVersion7(at), FxRateSet.CurrentSchemaVersion, Currency.Eur, Day(2025, 11, 28), new Dictionary<string, decimal> { ["PLN"] = 4.2301m }, at) { NotPublished = ["USD"] };
         await rates.UpsertAsync(new BsonDocument { { "base", "EUR" }, { "date", "2025-11-28" } }, plnOnly, Cancellation);
 
         var withUsd = await GetAsync([Day(2025, 11, 28)], [Currency.Eur, Currency.Pln, Currency.Usd]);
@@ -536,6 +537,173 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         withUsd[Day(2025, 11, 28)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
         withoutUsd[Day(2025, 11, 28)].Value.Rate(Currency.Eur, Currency.Pln).Rate.ShouldBe(4.2301m);
         handler.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AnOldSetWithoutACurrency_IsFilledOnce_KeepingItsIdItsRatesAndItsFetchTime()
+    {
+        // Friday's set is from before plan 2 step 31b: PLN and USD only. The source answers with other PLN and USD rates,
+        // which are ignored.
+        var friday = await StoreFromBeforeTheUpgradeAsync(Day(2025, 11, 28), 4.1111m, 1.0911m, At(2025, 11, 28, 16));
+        clock.Set(At(2025, 12, 2, 10));
+        handler.Answer(FrankfurterAnswers.Series(
+            ("2025-11-28", [("PLN", 4.2222m), ("USD", 1.0922m), ("CHF", 0.9333m)]),
+            ("2025-12-01", [("PLN", 4.2333m), ("USD", 1.0933m), ("CHF", 0.9444m)])));
+
+        var first = await GetAsync([Day(2025, 11, 28)], PlnChf);
+        var second = await GetAsync([Day(2025, 11, 28)], [.. Currency.All]);
+
+        first[Day(2025, 11, 28)].Value.Rate(Currency.Pln, Currency.Chf).Rate.ShouldBe(0.9333m / 4.1111m);
+        second[Day(2025, 11, 28)].Value.Currencies.Count.ShouldBe(15);
+        second[Day(2025, 11, 28)].Value.Rate(Currency.Pln, Currency.Usd).Rate.ShouldBe(1.0911m / 4.1111m);
+        handler.Requests.ShouldBe([$"{Address}2025-11-28..2025-12-02?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
+        ByName((await StoredSetsAsync())[0]).ShouldBe(ByName(new BsonDocument
+        {
+            { "_id", new BsonBinaryData(friday.Id, GuidRepresentation.Standard) },
+            { "schemaVersion", 1 },
+            { "base", "EUR" },
+            { "date", "2025-11-28" },
+            { "rates", FrankfurterAnswers.Stored(("PLN", 4.1111m), ("USD", 1.0911m), ("CHF", 0.9333m)) },
+            { "fetchedAt", new BsonDateTime(At(2025, 11, 28, 16).UtcDateTime) },
+        }));
+    }
+
+    [Fact]
+    public async Task ADateAnsweredByAnEarlierSet_IsFetchedFromThatSetsDate_WhenTheSetLacksACurrency()
+    {
+        await StoreFromBeforeTheUpgradeAsync(Day(2025, 11, 28), 4.2301m, 1.0954m, At(2025, 11, 28, 16));
+        await ranges.InsertAsync(new FxRateRange(Guid.CreateVersion7(), FxRateRange.CurrentSchemaVersion, Currency.Eur, Day(2025, 11, 28), Day(2025, 11, 30), At(2025, 12, 1, 9)), Cancellation);
+        clock.Set(At(2025, 12, 2, 10));
+        handler.Answer(Series(("2025-11-28", 4.2301m, 1.0954m), ("2025-12-01", 4.2311m, 1.0961m)));
+
+        var answer = await GetAsync([Day(2025, 11, 30)], PlnChf);
+
+        answer[Day(2025, 11, 30)].Value.RateDate.ShouldBe(Day(2025, 11, 28));
+        handler.Requests.ShouldBe([$"{Address}2025-11-28..2025-12-02?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
+    }
+
+    [Fact]
+    public async Task TheCurrenciesTheSetHas_AreAnswered_WithoutARequestForTheOnesItLacks()
+    {
+        await StoreFromBeforeTheUpgradeAsync(Day(2025, 11, 28), 4.2301m, 1.0954m, At(2025, 11, 28, 16));
+        clock.Set(At(2025, 12, 2, 10));
+
+        var answer = await GetAsync([Day(2025, 11, 28)], PlnUsd);
+
+        answer[Day(2025, 11, 28)].Value.Rate(Currency.Pln, Currency.Usd).Rate.ShouldBe(1.0954m / 4.2301m);
+        handler.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Offline_AnOldSetWithoutACurrency_IsAGapOnlyWhenThatCurrencyIsAsked_AndStaysAsItWas()
+    {
+        await StoreFromBeforeTheUpgradeAsync(Day(2025, 11, 28), 4.2301m, 1.0954m, At(2025, 11, 28, 16));
+        var before = (await StoredSetsAsync()).ShouldHaveSingleItem();
+        clock.Set(At(2025, 12, 2, 10));
+        handler.Answer("network");
+
+        var withChf = await GetAsync([Day(2025, 11, 28)], PlnChf);
+        var withoutChf = await GetAsync([Day(2025, 11, 28)], PlnUsd);
+
+        withChf[Day(2025, 11, 28)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
+        withoutChf[Day(2025, 11, 28)].IsSuccess.ShouldBeTrue();
+        (await StoredSetsAsync()).ShouldHaveSingleItem().ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task ASetFetchedTodayWithoutAnAskedCurrency_IsFilledForToday()
+    {
+        await StoreFromBeforeTheUpgradeAsync(Day(2026, 1, 14), 4.2135m, 1.0912m, At(2026, 1, 15, 8));
+        handler.Answer(Series(("2026-01-14", 4.2135m, 1.0912m)));
+
+        var first = await GetAsync([Day(2026, 1, 15)], PlnChf);
+        var second = await GetAsync([Day(2026, 1, 15)], [Currency.Jpy, Currency.Cny]);
+
+        first[Day(2026, 1, 15)].Value.RateDate.ShouldBe(Day(2026, 1, 14));
+        second[Day(2026, 1, 15)].Value.RateDate.ShouldBe(Day(2026, 1, 14));
+        handler.Requests.ShouldBe([$"{Address}2026-01-14..2026-01-15?base=EUR&symbols={FrankfurterAnswers.Symbols}"]);
+    }
+
+    [Fact]
+    public async Task ASeriesStartingBeforeACurrencysFirstDay_StillAnswersTheOthers()
+    {
+        // CNY is published from 13 January 2000 on.
+        clock.Set(At(2000, 1, 14, 10));
+        handler.Answer(FrankfurterAnswers.Series(
+            ("2000-01-11", [("PLN", 4.1111m), ("CNY", null)]),
+            ("2000-01-12", [("PLN", 4.2222m), ("CNY", null)]),
+            ("2000-01-13", [("PLN", 4.3123m), ("CNY", 8.4321m)])));
+        DateOnly[] dates = [Day(2000, 1, 11), Day(2000, 1, 12), Day(2000, 1, 13)];
+
+        var others = await GetAsync(dates, [.. Currency.All.Where(currency => currency != Currency.Cny)]);
+        var withCny = await GetAsync(dates, [Currency.Pln, Currency.Cny]);
+
+        dates.ShouldAllBe(date => others[date].Value.Currencies.Count == 14 && others[date].Value.RateDate == date);
+        others[Day(2000, 1, 11)].Value.Rate(Currency.Eur, Currency.Pln).Rate.ShouldBe(4.1111m);
+        withCny[Day(2000, 1, 11)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
+        withCny[Day(2000, 1, 12)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
+        withCny[Day(2000, 1, 13)].Value.Rate(Currency.Pln, Currency.Cny).Rate.ShouldBe(8.4321m / 4.3123m);
+        handler.Requests.Count.ShouldBe(1);
+        var stored = await StoredSetsAsync();
+        stored[0]["notPublished"].ShouldBe(new BsonArray { "CNY" });
+        stored[2].Contains("notPublished").ShouldBeFalse();
+        logs.Lines.ShouldHaveSingleItem().ShouldStartWith("Information: The FX rate source left out CNY (rate dates 2000-01-11..2000-01-13); recorded as not published.");
+        logs.Lines.ShouldAllBe(line => !RateTexts.Any(text => line.Contains(text, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task ACurrencyNoLongerPublished_IsAGap_WithoutASecondRequest()
+    {
+        // As when a country adopts the euro: RON has its last rate on Tuesday.
+        handler.Answer(FrankfurterAnswers.Series(("2026-01-13", []), ("2026-01-14", [("RON", null)])));
+        DateOnly[] dates = [Day(2026, 1, 13), Day(2026, 1, 14), Day(2026, 1, 15)];
+
+        await GetAsync(dates, [Currency.Pln, Currency.Ron]);
+        var second = await GetAsync(dates, [Currency.Pln, Currency.Ron]);
+        var others = await GetAsync(dates, [.. Currency.All.Where(currency => currency != Currency.Ron)]);
+
+        second[Day(2026, 1, 13)].IsSuccess.ShouldBeTrue();
+        second[Day(2026, 1, 14)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
+        second[Day(2026, 1, 15)].ShouldFailWith(ErrorCodes.FxRateUnavailable, ErrorKind.Unavailable);
+        others.Values.ShouldAllBe(result => result.IsSuccess);
+        handler.Requests.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AValuePublishedLater_FillsACodeThatWasNotPublished_WhenItsDayIsReturnedAgain()
+    {
+        clock.Set(At(2025, 12, 2, 10));
+        handler.Answer(Series(("2025-11-28", 4.2301m, null), ("2025-12-01", 4.2311m, 1.0961m)));
+        await GetAsync([Day(2025, 11, 28)], PlnUsd);
+        handler.Answer(Series(("2025-11-27", 4.2201m, 1.0944m), ("2025-11-28", 4.2301m, 1.0954m), ("2025-12-01", 4.2311m, 1.0961m)));
+
+        var answer = await GetAsync([Day(2025, 11, 27), Day(2025, 11, 28)], PlnUsd);
+
+        answer[Day(2025, 11, 28)].Value.Rate(Currency.Pln, Currency.Usd).Rate.ShouldBe(1.0954m / 4.2301m);
+        var friday = (await StoredSetsAsync()).Single(set => set["date"] == "2025-11-28");
+        friday["rates"]["USD"].ShouldBe(new BsonDecimal128(1.0954m));
+        friday.Contains("notPublished").ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AFillFinishedByAnotherCall_WhileThisOneIsFetching_KeepsItsRates()
+    {
+        // Both calls find Friday without CHF. The other one finishes while this one waits for its answer; the source
+        // answers this one with another CHF rate, which must not replace the stored one.
+        var friday = await StoreFromBeforeTheUpgradeAsync(Day(2025, 11, 28), 4.1111m, 1.0911m, At(2025, 11, 28, 16));
+        clock.Set(At(2025, 12, 2, 10));
+        using var other = new FakeFrankfurter();
+        other.Answer(FrankfurterAnswers.Series(("2025-11-28", [("CHF", 0.9222m)]), ("2025-12-01", [("CHF", 0.9333m)])));
+        handler.Answer(FrankfurterAnswers.Series(("2025-11-28", [("CHF", 0.9444m)]), ("2025-12-01", [("CHF", 0.9555m)])));
+        handler.OnSendAsync = async () => (await Provider(other).GetRatesOnAsync([Day(2025, 11, 28)], PlnChf, Cancellation))[Day(2025, 11, 28)].IsSuccess.ShouldBeTrue();
+
+        (await GetAsync([Day(2025, 11, 28)], PlnChf))[Day(2025, 11, 28)].IsSuccess.ShouldBeTrue();
+
+        var stored = await StoredSetsAsync();
+        stored.Count.ShouldBe(2);
+        stored[0]["_id"].AsGuid.ShouldBe(friday.Id);
+        stored[0]["rates"].ShouldBe(FrankfurterAnswers.Stored(("PLN", 4.1111m), ("USD", 1.0911m), ("CHF", 0.9222m)));
+        stored[1]["rates"].ShouldBe(FrankfurterAnswers.Stored(("CHF", 0.9333m)));
     }
 
     [Fact]
@@ -595,7 +763,7 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
             { "schemaVersion", 1 },
             { "base", "EUR" },
             { "date", "2025-11-28" },
-            { "rates", new BsonDocument { { "PLN", new BsonDecimal128(4.2301m) }, { "USD", new BsonDecimal128(1.0954m) } } },
+            { "rates", FrankfurterAnswers.Stored(("PLN", 4.2301m), ("USD", 1.0954m)) },
             { "fetchedAt", new BsonDateTime(clock.UtcNow.UtcDateTime) },
         }));
         stored["_id"].AsBsonBinaryData.SubType.ShouldBe(BsonBinarySubType.UuidStandard);
@@ -657,7 +825,8 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
 
     private static BsonDocument ByName(BsonDocument document) => new(document.OrderBy(element => element.Name, StringComparer.Ordinal));
 
-    // The real answer for 2024-03-24..2024-04-03, as Frankfurter sent it on 7 Dec 2026.
+    // The real answer for 2024-03-24..2024-04-03, as Frankfurter sent it on 7 Dec 2026, when only PLN and USD were asked
+    // for: here the other currencies count as not published.
     private static string Recorded()
     {
         using var stream = typeof(FrankfurterRateSeriesTests).Assembly.GetManifestResourceStream(RecordedEaster)
@@ -666,16 +835,14 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         return reader.ReadToEnd();
     }
 
-    // A time-series answer with invented rates.
-    private static string Series(params (string Date, decimal Pln, decimal Usd)[] days) =>
-        "{\"amount\":1.0,\"base\":\"EUR\",\"rates\":{"
-        + string.Join(',', days.Select(day => string.Create(CultureInfo.InvariantCulture, $"\"{day.Date}\":{{\"PLN\":{day.Pln},\"USD\":{day.Usd}}}")))
-        + "}}";
+    // A time-series answer with a rate for every currency; without USD where its rate is null.
+    private static string Series(params (string Date, decimal Pln, decimal? Usd)[] days) =>
+        FrankfurterAnswers.Series([.. days.Select(day => (day.Date, new (string, decimal?)[] { ("PLN", day.Pln), ("USD", day.Usd) }))]);
 
     // Every weekday from first through last, with invented rates.
     private static string Weekdays(DateOnly first, DateOnly last)
     {
-        var days = new List<(string, decimal, decimal)>();
+        var days = new List<(string, decimal, decimal?)>();
         for (var date = first; date <= last; date = date.AddDays(1))
         {
             if (date.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))
@@ -690,6 +857,14 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
     // A set as a current fetch stores it.
     private async Task<FxRateSet> StoreAsync(DateOnly date, decimal pln, decimal usd, DateTimeOffset fetchedAt)
     {
+        var set = new FxRateSet(Guid.CreateVersion7(fetchedAt), FxRateSet.CurrentSchemaVersion, Currency.Eur, date, FrankfurterAnswers.Rates(("PLN", pln), ("USD", usd)), fetchedAt);
+        await rates.UpsertAsync(new BsonDocument { { "base", "EUR" }, { "date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) } }, set, Cancellation);
+        return set;
+    }
+
+    // A set as a build from before plan 2 step 31b stored it: PLN and USD, and not a word about the others.
+    private async Task<FxRateSet> StoreFromBeforeTheUpgradeAsync(DateOnly date, decimal pln, decimal usd, DateTimeOffset fetchedAt)
+    {
         var set = new FxRateSet(Guid.CreateVersion7(fetchedAt), FxRateSet.CurrentSchemaVersion, Currency.Eur, date, new Dictionary<string, decimal> { ["PLN"] = pln, ["USD"] = usd }, fetchedAt);
         await rates.UpsertAsync(new BsonDocument { { "base", "EUR" }, { "date", date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) } }, set, Cancellation);
         return set;
@@ -699,9 +874,9 @@ public sealed class FrankfurterRateSeriesTests(MongoDatabaseFixture fixture) : I
         await Provider().GetRatesOnAsync(dates, currencies, Cancellation);
 
     // A new provider per call, as the Api creates one per request; the stored rates and ranges connect them.
-    private FrankfurterFxRateProvider Provider()
+    private FrankfurterFxRateProvider Provider(FakeFrankfurter? source = null)
     {
-        var http = new HttpClient(handler, disposeHandler: false) { BaseAddress = new Uri(Address), Timeout = TimeSpan.FromMilliseconds(500) };
+        var http = new HttpClient(source ?? handler, disposeHandler: false) { BaseAddress = new Uri(Address), Timeout = TimeSpan.FromMilliseconds(500) };
         return new FrankfurterFxRateProvider(http, rates, ranges, clock, logs.CreateLogger<FrankfurterFxRateProvider>());
     }
 

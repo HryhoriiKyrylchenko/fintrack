@@ -30,6 +30,10 @@ internal readonly record struct RecordedRange(DateOnly From, DateOnly To);
 /// <see cref="MaxDaysWithoutPublication"/> days before it.
 /// </para>
 /// <para>Anything else is not covered: the caller fetches it, or it is a gap.</para>
+/// <para>
+/// The rule picks the day, the same for every currency. Whether that day's set also settles the asked currencies
+/// (<see cref="FxRateSet.Knows"/>) is the caller's to say; <see cref="FetchFrom"/> joins the two (plan 2 C28).
+/// </para>
 /// </remarks>
 internal static class FxRateCoverage
 {
@@ -57,6 +61,34 @@ internal static class FxRateCoverage
     /// gap without asking the source.
     /// </summary>
     public static bool CanBeCovered(DateOnly date, DateOnly today) => DaysBetween(today, date) <= MaxDaysWithoutPublication;
+
+    /// <summary>
+    /// The day a fetch has to start from to answer <paramref name="date"/>, or <c>null</c> when a fetch is not needed or
+    /// cannot help. A date that is not covered is asked from itself (from today when it is later: the source has nothing
+    /// after today). A covered date whose set does not settle every asked currency (<paramref name="settlesCurrencies"/>,
+    /// given the set's rate date) is asked from that set's rate date, so the answer holds the day that lacks them.
+    /// </summary>
+    public static DateOnly? FetchFrom(
+        DateOnly date,
+        DateOnly today,
+        IReadOnlyCollection<StoredRateDate> sets,
+        IReadOnlyCollection<RecordedRange> ranges,
+        Func<DateOnly, bool> settlesCurrencies)
+    {
+        ArgumentNullException.ThrowIfNull(settlesCurrencies);
+
+        if (RateDateFor(date, today, sets, ranges) is { } rateDate)
+        {
+            return settlesCurrencies(rateDate) ? null : rateDate;
+        }
+
+        if (!CanBeCovered(date, today))
+        {
+            return null;
+        }
+
+        return date < today ? date : today;
+    }
 
     /// <summary>
     /// The range a fetch of <c>{start}..<paramref name="requestedEnd"/></c> on <paramref name="today"/> may record when its

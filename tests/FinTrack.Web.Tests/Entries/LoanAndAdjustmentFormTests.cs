@@ -47,6 +47,28 @@ public class LoanAndAdjustmentFormTests
     }
 
     [Fact]
+    public void ABorrowsDestinations_IncludeUnallocatedOfTheLendersCurrency_WhateverTheReportingCurrency()
+    {
+        var yen = Bucket("Japan", Currency.Jpy);
+        var form = EntryFormModel.Create(EntryKind.Borrow, [yen], Currency.Pln, Today, Polish);
+        form.LenderKey = yen.Id.ToString();
+
+        form.Destinations.Select(target => target.Key).ShouldBe(["unallocated:JPY"]);
+    }
+
+    [Fact]
+    public void ARepaymentsSources_IncludeUnallocatedOfTheLoansCurrency_EvenWhenOnlyAnArchivedLenderHasIt()
+    {
+        var lender = Bucket("Old francs", Currency.Chf) with { Status = BucketStatus.Archived };
+        var francs = Money.From(100m, Currency.Chf);
+        var open = Loan(lender, null, 100m, 0m, LoanStatus.Open) with { Principal = francs, Outstanding = francs, Repaid = Money.Zero(Currency.Chf) };
+        var form = EntryFormModel.Create(EntryKind.Repay, [Cushion, lender], Currency.Pln, Today, Polish, [open]);
+        form.LoanKey = open.Id.ToString();
+
+        form.Sources.Select(target => target.Key).ShouldBe(["unallocated:CHF"]);
+    }
+
+    [Fact]
     public void Borrow_IntoABucket_AndToOutside_BecomeTheirRequests()
     {
         var form = Form(EntryKind.Borrow);
@@ -184,7 +206,7 @@ public class LoanAndAdjustmentFormTests
         form.ToDraft()!.Direction.ShouldBeNull();
     }
 
-    private static EntryFormModel Form(EntryKind kind) => EntryFormModel.Create(kind, Buckets, Today, Polish, [Open, Closed]);
+    private static EntryFormModel Form(EntryKind kind) => EntryFormModel.Create(kind, Buckets, Currency.Pln, Today, Polish, [Open, Closed]);
 
     private static EntryFormModel Repay(string amount)
     {

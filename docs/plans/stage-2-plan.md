@@ -88,7 +88,7 @@ Full text, with options and reasons, in [stage-2/decisions.md](stage-2/decisions
 
 ## Assumptions
 
-- Currencies stay PLN, EUR and USD until step 31b (C28); reconciliation and reports are per currency first, converted second (invariant 11).
+- Currencies are the 15 of C28 since step 31b (before it PLN, EUR and USD); reconciliation and reports are per currency first, converted second (invariant 11).
 - Reports are "as known today" (C6): a backdated entry changes past months' figures, and each report says so.
 - A month end is the last day of the month in the owner's time zone; the current month's point is today.
 - Frankfurter's time-series endpoint answers a range of business days with EUR as base; step 7 pins its shape with a recorded answer (tests never call the network).
@@ -207,7 +207,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 29 | [Web: priorities and automatic allocation](stage-2/29-automatic-allocation-web.md) | C | `frontend-implementer` | 28 | done |
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | done |
 | 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | done |
-| 31b | [More currencies](stage-2/31b-more-currencies.md) | C | `backend-implementer` on Opus (FX, kernel), then `frontend-implementer` | 31 | todo |
+| 31b | [More currencies](stage-2/31b-more-currencies.md) | C | `backend-implementer` on Opus (FX, kernel), then `frontend-implementer` | 31 | done |
 | 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | todo |
 | 32b | [End-to-end suite: harness and first test](stage-2/32b-e2e-harness.md) | C | `backend-implementer` on Opus | 31b, 32 | todo |
 | 32c | [End-to-end suite: the phase 2 scenario](stage-2/32c-e2e-scenario.md) | C | `test-writer` | 32b | todo |

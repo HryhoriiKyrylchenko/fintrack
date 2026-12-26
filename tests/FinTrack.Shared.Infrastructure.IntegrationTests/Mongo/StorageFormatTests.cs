@@ -1,7 +1,9 @@
 using System.Globalization;
+using CsCheck;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
 using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
 
 namespace FinTrack.Shared.Infrastructure.IntegrationTests.Mongo;
@@ -119,6 +121,43 @@ public sealed class StorageFormatTests(MongoDatabaseFixture fixture)
 
         stored.Select(document => document["balance"]["amount"].AsDecimal128.ToString()).Order(StringComparer.Ordinal).ShouldBe(["0.00", "50.00"]);
     }
+
+    [Fact]
+    public async Task Yen_AreStoredWithoutDecimals_AndReadBackUnchanged()
+    {
+        var (typed, raw) = fixture.NewCollection<SampleDocument>();
+        var document = SampleDocument.Create() with { Balance = Money.From(1235m, Currency.Jpy) };
+
+        await typed.InsertOneAsync(document, cancellationToken: Cancellation);
+        var stored = await raw.Find(FilterDefinition<BsonDocument>.Empty).SingleAsync(Cancellation);
+
+        stored["balance"].AsBsonDocument.Names.ShouldBe(["amount", "currency"]);
+        stored["balance"]["amount"].AsDecimal128.ToString().ShouldBe("1235");
+        stored["balance"]["currency"].AsString.ShouldBe("JPY");
+        (await typed.Find(FilterDefinition<SampleDocument>.Empty).SingleAsync(Cancellation)).ShouldBe(document);
+    }
+
+    [Fact]
+    public async Task AStoredFractionOfAYen_IsRefused()
+    {
+        var (typed, raw) = fixture.NewCollection<SampleDocument>();
+        var document = (SampleDocument.Create() with { Balance = Money.From(1235m, Currency.Jpy) }).ToBsonDocument();
+        document["balance"]["amount"] = new BsonDecimal128(1235.5m);
+        await raw.InsertOneAsync(document, cancellationToken: Cancellation);
+
+        await Should.ThrowAsync<FormatException>(() => typed.Find(FilterDefinition<SampleDocument>.Empty).SingleAsync(Cancellation));
+    }
+
+    [Fact]
+    public void AnyAmountOfARegisteredCurrency_RoundTripsThroughBsonExactly() =>
+        Gen.Select(Gen.OneOf([.. Currency.All.Select(currency => Gen.Const(currency))]), Gen.Long[-1_000_000_000_000_000, 1_000_000_000_000_000]).Sample((currency, units) =>
+        {
+            var document = SampleDocument.Create() with { Balance = Money.From(currency == Currency.Jpy ? units : units / 100m, currency) };
+
+            var read = BsonSerializer.Deserialize<SampleDocument>(document.ToBsonDocument()).Balance;
+
+            return read == document.Balance && read.Amount.Scale == currency.DecimalPlaces;
+        });
 
     // Documents written before amounts were kept at their currency's scale may hold fewer decimals.
     [Fact]

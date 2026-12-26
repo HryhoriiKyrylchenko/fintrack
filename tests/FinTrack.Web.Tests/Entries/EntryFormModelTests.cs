@@ -27,7 +27,7 @@ public class EntryFormModelTests
     private static readonly IReadOnlyList<BucketDto> Buckets = [Cushion, UnallocatedPln, Holiday, Crypto];
 
     [Fact]
-    public void Targets_AreTheOwnersBuckets_ThenUnallocatedOfEveryCurrency()
+    public void Targets_AreTheOwnersBuckets_ThenUnallocatedOfTheirCurrencies()
     {
         var form = Form(EntryKind.Deposit);
 
@@ -37,6 +37,53 @@ public class EntryFormModelTests
             "unallocated:PLN", "unallocated:EUR", "unallocated:USD",
         ]);
         form.Targets.Single(target => target.Key == "unallocated:PLN").IsUnallocated.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Unallocated_IsOfferedForTheReportingCurrency_AndForEveryCurrencyOfABucket_InTheListsOrder()
+    {
+        var yen = Bucket("Japan", Currency.Jpy);
+        var archived = Bucket("Old", Currency.Sek) with { Status = BucketStatus.Archived };
+        var system = Bucket(null, Currency.Chf) with { SystemRole = BucketSystemRole.Unallocated };
+
+        var form = EntryFormModel.Create(EntryKind.Deposit, [yen, archived, system, Holiday], Currency.Gbp, Today, Polish);
+
+        form.Targets.Select(target => target.Key).ShouldBe(
+        [
+            yen.Id.ToString(), Holiday.Id.ToString(),
+            "unallocated:EUR", "unallocated:CHF", "unallocated:GBP", "unallocated:JPY", "unallocated:SEK",
+        ]);
+    }
+
+    [Fact]
+    public void WithoutAnyBucket_UnallocatedOfTheReportingCurrencyIsOffered() =>
+        EntryFormModel.Create(EntryKind.Deposit, [], Currency.Nok, Today, Polish).Targets.Select(target => target.Key).ShouldBe(["unallocated:NOK"]);
+
+    [Fact]
+    public void APrefill_NamingUnallocatedOfAnotherCurrency_OffersAndChoosesIt_InItsPlace()
+    {
+        var form = Form(EntryKind.Deposit);
+
+        form.Preselect("unallocated:CHF", null);
+
+        form.Target.ShouldNotBeNull().Currency.ShouldBe(Currency.Chf);
+        form.To.ShouldNotBeNull().Currency.ShouldBe(Currency.Chf);
+        form.TransferTargets.Where(target => target.IsUnallocated).Select(target => target.Currency)
+            .ShouldBe([Currency.Pln, Currency.Eur, Currency.Usd, Currency.Chf]);
+        form.TransferTargets.Count.ShouldBe(7);
+    }
+
+    [Theory]
+    [InlineData("unallocated:XXX")]
+    [InlineData("unallocated:PLN")]
+    [InlineData("unknown")]
+    public void APrefill_NeverAddsAnUnknownOrARepeatedTarget(string key)
+    {
+        var form = Form(EntryKind.Deposit);
+
+        form.Preselect(key, null);
+
+        form.TransferTargets.Count.ShouldBe(6);
     }
 
     [Fact]
@@ -309,7 +356,7 @@ public class EntryFormModelTests
         json.ShouldContain("\"occurredOn\":\"2026-01-15\"");
     }
 
-    private static EntryFormModel Form(EntryKind kind) => EntryFormModel.Create(kind, Buckets, Today, Polish);
+    private static EntryFormModel Form(EntryKind kind) => EntryFormModel.Create(kind, Buckets, Currency.Pln, Today, Polish);
 
     private static EntryFormModel Deposit(BucketDto target, string amount)
     {

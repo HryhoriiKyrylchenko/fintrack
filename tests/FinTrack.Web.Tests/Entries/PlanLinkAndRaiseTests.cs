@@ -328,5 +328,5 @@ public class PlanLinkAndRaiseTests
         spend.ToDraft()!.Raise.ShouldBeNull();
     }
 
-    private static EntryFormModel Form(EntryKind kind) => EntryFormModel.Create(kind, Buckets, Today, CultureInfo.GetCultureInfo("en-US"), plans: AllPlans);
+    private static EntryFormModel Form(EntryKind kind) => EntryFormModel.Create(kind, Buckets, Currency.Pln, Today, CultureInfo.GetCultureInfo("en-US"), plans: AllPlans);
 }

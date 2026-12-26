@@ -28,6 +28,8 @@ public class MoneyFormatterTests
         { "de-DE", "USD", 1000m, $"1.000,00{Nbsp}USD" },
         { "fr-FR", "EUR", 1234.5m, $"1{NarrowNbsp}234,50{Nbsp}EUR" },
         { "en-IN", "USD", 1234567.5m, $"USD{Nbsp}12,34,567.50" },
+        { "en-US", "JPY", 1235m, $"JPY{Nbsp}1,235" },
+        { "pl-PL", "JPY", 1235m, $"1{Nbsp}235{Nbsp}JPY" },
     };
 
     [Theory]

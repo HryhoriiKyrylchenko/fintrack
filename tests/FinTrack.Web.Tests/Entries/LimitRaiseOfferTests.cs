@@ -62,12 +62,12 @@ public class LimitRaiseOfferTests
     [Fact]
     public void NoOffer_ForUnallocated_OrForAnotherKindOfEntry()
     {
-        var unallocated = EntryFormModel.Create(EntryKind.Deposit, [Holiday], Today, English);
+        var unallocated = EntryFormModel.Create(EntryKind.Deposit, [Holiday], Currency.Pln, Today, English);
         unallocated.TargetKey = "unallocated:PLN";
         unallocated.AmountText = "100";
         LimitRaiseOffer.For(unallocated.ToDraft()!, Summary(Holiday, 4950m, 5000m)).ShouldBeNull();
 
-        var spend = EntryFormModel.Create(EntryKind.Spend, [Holiday], Today, English);
+        var spend = EntryFormModel.Create(EntryKind.Spend, [Holiday], Currency.Pln, Today, English);
         spend.TargetKey = Holiday.Id.ToString();
         spend.AmountText = "100";
         LimitRaiseOffer.For(spend.ToDraft()!, Summary(Holiday, 4950m, 5000m)).ShouldBeNull();
@@ -75,7 +75,7 @@ public class LimitRaiseOfferTests
 
     private static EntryDraft Deposit(BucketDto bucket, string amount)
     {
-        var form = EntryFormModel.Create(EntryKind.Deposit, [bucket], Today, English);
+        var form = EntryFormModel.Create(EntryKind.Deposit, [bucket], Currency.Pln, Today, English);
         form.TargetKey = bucket.Id.ToString();
         form.AmountText = amount;
         return form.ToDraft()!;
