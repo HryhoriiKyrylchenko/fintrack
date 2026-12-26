@@ -6,7 +6,7 @@ Phase 1b is complete and merged (step 20: PR #64, `c685928`): plans with carry-o
 
 Phase 2 extends the Budget (ARCHITECTURE 8). The owner compares the app with a spreadsheet every month, so the plan delivers **reconciliation** and the **monthly report** first. Every step keeps the stored format readable: new fields are optional (`MapOptional`), new entry types and collections are additions, and nothing stored by 1a or 1b changes.
 
-Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. Revised and approved 13 Dec 2026 with C21 to C27 (the Accounts context; C26 decided: phase 5a). No new package, except the test-only one of C29. A step's status in the Steps table becomes `done` when its pull request is merged.
+Status: approved 6 Dec 2026 by the developer, with every decision as written (C1 to C20), including the spec and DESIGN changes they mark and the new error codes. Revised and approved 13 Dec 2026 with C21 to C27 (the Accounts context; C26 decided: phase 5a). No new package, except the test-only one of C29. A step's status in the Steps table is `todo`, `blocked` (the reason is in its file) or `done` (set in the step's own commit, so it counts once that is merged).
 
 **Revision of 13 Dec 2026 (approved 13 Dec 2026).** After stage 2a, Accounts become their own context before stage 2b continues (C21 to C27). Budget stays the allocation ledger (what money is for). Accounts becomes the money ledger (where money is): accounts and balances now, account transactions later. New steps 15 to 22 are inserted, and the former steps 15 to 25 become 23 to 33. Notes written in steps 1 to 14 use the old numbers.
 
@@ -148,7 +148,7 @@ Reused: `plan.past_period_changed`, `plan.pause_overlaps`, `plan.not_found`, `pl
 
 ## Rules for every step
 
-- Branch `stage-2/NN-short-name` from an up-to-date `main`; one conventional commit per step.
+- Branch `stage-2/NN-short-name` from an up-to-date `main`; one conventional commit per step, after the one that records the previous step.
 - Show the step's plan in a few lines, with a recommendation wherever there is a trade-off, then do it. Wait for the developer only when a decision changes stored data, a contract's meaning or a visible design rule, or adds a package.
 - Tests first: domain test, domain code, handler, function, UI.
   - Property tests for every new invariant or calculation.
@@ -162,8 +162,8 @@ Reused: `plan.past_period_changed`, `plan.pause_overlaps`, `plan.not_found`, `pl
 - UI at 360 and 1280 px, light and dark (`node .claude/skills/e2e-run/scripts/screenshot.mjs`).
 - Edited files LF (`git ls-files --eol`), `git diff --check main` clean, no new characters above U+007F unless deliberate (compare with `git show main:<file>`).
 - Write the "Result" note in the step file (what was verified and what was not) and set its status in the Steps table. Update ARCHITECTURE (with a row in `docs/DECISIONS.md`), CLAUDE.md, `docs/CONVENTIONS.md`, `.claude/rules/` and DESIGN when a decision changes.
-- **No commit or push before the developer's review.** Then commit, push, open the PR, wait for green CI, merge with a merge commit, delete the branch on GitHub and locally, pull `main`, confirm CI on `main`. Stop after each step.
-- After each step `code-reviewer`; CHANGES REQUIRED goes back to the same agent (follow-ups with `SendMessage`), with at most 2 rounds before asking the developer.
+- **Commit, push and open the PR once both gates pass** (from step 31b; `docs/plans/workflow-plan.md`, W-A), then wait for green CI. The developer reviews the PR and merges it with a merge commit. Then delete the branch on GitHub and locally, pull `main`, confirm CI on `main`. Stop after each step.
+- After each step `code-reviewer`; CHANGES REQUIRED goes back to the same agent (`SendMessage`), the second time to a fresh one on Opus; then `planner` (rescope), and the developer decides.
 
 ## Steps
 

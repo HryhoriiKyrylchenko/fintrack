@@ -1,4 +1,5 @@
-// Self-test of gate.mjs and scripts/dev/hygiene.mjs, called by test-hooks.mjs. Each section works in a throwaway
+// Self-test of gate.mjs and scripts/dev/hygiene.mjs, called by test-hooks.mjs; the sections of test-workflow.mjs
+// (the scripts of the orchestrator) run with them. Each section works in a throwaway
 // git repository of its own in the temp folder, with copies of the hooks, so the sections run at the same time
 // and never touch this repository or its gates.
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
@@ -8,13 +9,14 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stepContext, workflowReport } from "./test-workflow.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
 const sections = {
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
-    pushes, reviews, edits, hygiene,
+    pushes, reviews, edits, hygiene, stepContext, workflowReport,
 };
 export const sectionNames = Object.keys(sections);
 
