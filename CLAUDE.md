@@ -6,7 +6,7 @@ Guidance for Claude Code in this repository. It loads in every session and subag
 |---|---|---|
 | `.claude/rules/backend.md`, `web.md`, `tests.md` | conventions per area | automatically, when files under `src/` or `tests/` are read; read the file yourself if it is not in your context |
 | `.claude/rules/shell.md` | shell, dotnet and file-editing pitfalls | always |
-| `.claude/skills/run-plan-step` | orchestrating a plan step: agents, models, review rounds, PR flow | skill |
+| `.claude/agents/orchestrator.md`, `.claude/skills/run-plan-step` | running a plan step up to an open pull request: agents, models, escalation, when to ask; the phases | main session `claude --agent orchestrator`, then `/run-plan-step <step>` (only the developer starts it) |
 | `.claude/skills/finish-step`, `fix-bug`, `e2e-run`, `mutation-testing` | "done means"; finding and fixing a bug; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
 | `.claude/settings.json`, `.claude/hooks/` | deny rules; the gates: a push needs `scripts/dev/verify.ps1` and an approval by `code-reviewer` on exactly this content (skill `finish-step`), subagents do not write with git, and only the developer merges; hooks that block known-wrong commands (any command on the real `fintrack` database or a restored copy of it, the Api started without a `fintrack_e2e_*` one) and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
 | `docs/ARCHITECTURE.md` | the specification; read the sections a task touches | on demand |
@@ -77,7 +77,7 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 - Small vertical slices, domain first, tests first: domain test, domain code, handler, function, UI.
 - Follow the phases in ARCHITECTURE 8. Do not implement `[P2]`, `[Later]` or out-of-scope items unless asked, but leave the extension points the spec describes. **Deferred is not dropped.**
 - No new library, project or pattern beyond this file and the rules without asking. **Licences:** dependencies must be permissive (MIT, Apache-2.0, BSD); check and state the current licence before proposing one. Only exception: the Inter font under OFL-1.1.
-- **Git:** `main` is protected. One plan step = one branch (`stage-<phase>/NN-short-name`) = one pull request, merged by the developer when CI is green. Never commit to `main`. Conventional commit messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).
+- **Git:** `main` is protected. One plan step = one branch (`stage-<phase>/NN-short-name`) = one pull request, merged by the developer when CI is green. Never commit to `main`. In a plan step that the developer started with `/run-plan-step`, the orchestrator commits, pushes and opens the pull request without asking, once both gates pass; the developer reviews the pull request. Only the step's first commit, which records the previous step, comes before the gates, and it is pushed with the rest. Any other change waits for the developer's review before the commit. Conventional commit messages (`feat:`, `fix:`, `test:`, `docs:`, `refactor:`).
 - UI follows `docs/DESIGN.md`: theme tokens, never hard-coded colours.
 - Prefer clarity over cleverness: this is financial code and must be easy to audit.
 - Before saying a task is done: build, run the tests, and state what was verified and what was not (skill `finish-step`).
@@ -93,7 +93,7 @@ Use only the project agents in `.claude/agents/`; they replace every global agen
 - **Check:** `test-writer` (end-to-end runs, mutations, later tests) and `code-reviewer` (after every code change).
 - **Bugs:** the area's implementer, with the skill `fix-bug`; a fix that touches an invariant or the write path goes to `ledger`.
 
-Which model a step uses, and the review rounds, are in the skill `run-plan-step`. How this workflow is being changed: `docs/plans/workflow-plan.md`.
+The main session coordinates a plan step as `orchestrator` (never a subagent: it could not ask the developer). Which model a step uses, and the escalation, are in `.claude/agents/orchestrator.md`. How this workflow is being changed: `docs/plans/workflow-plan.md`.
 
 ## Commands
 

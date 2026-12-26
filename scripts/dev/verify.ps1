@@ -4,9 +4,9 @@
     Runs the checks of the skill finish-step that need no judgement, and records the result as a gate.
 
 .DESCRIPTION
-    In this order: hygiene of the changed files (hygiene.mjs), the self-test of the Claude Code hooks when they
-    changed, a parse check of changed PowerShell files, the Release build, the whole test suite, the Debug build
-    and the Sonar rules. It stops at the first step that fails.
+    In this order: hygiene of the changed files (hygiene.mjs), the self-test of the Claude Code hooks when they or
+    a script (.mjs) in scripts/dev changed, a parse check of changed PowerShell files, the Release build, the whole
+    test suite, the Debug build and the Sonar rules. It stops at the first step that fails.
 
     The builds, tests and Sonar are left out when only documentation, .claude, .github or scripts differ from
     main: no project reads those files. -Full runs them anyway.
@@ -121,7 +121,7 @@ try {
         $run.Lines | Where-Object { $_ -like 'note:*' } | ForEach-Object { Write-Host "    $_" }
     }
 
-    if ($Full -or @($changed -match '^(\.claude/|scripts/dev/hygiene\.mjs)').Count -gt 0) {
+    if ($Full -or @($changed -match '^(\.claude/|scripts/dev/[^/]+\.mjs$)').Count -gt 0) {
         $run = Invoke-Logged 'hooks' { node .claude/hooks/test-hooks.mjs }
         if ($run.Code -ne 0) { Stop-Step 'hooks' "exit $($run.Code)" $run.Lines $run.Log }
         else { Write-Result 'hooks' ($run.Lines | Select-Object -Last 1) }

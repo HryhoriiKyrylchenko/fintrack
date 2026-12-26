@@ -70,4 +70,4 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
    - `.claude/rules/*.md`
    - `docs/CONVENTIONS.md`
    - `docs/DESIGN.md`
-9. **No commit or push** before the developer has reviewed the change.
+9. **Commit and push:** in a step started with `/run-plan-step`, the orchestrator does both once the gates pass, and the developer reviews the pull request. Any other change waits for the developer's review before the commit.

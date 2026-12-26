@@ -63,7 +63,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 |---|---|---|---|
 | W1 | Roles and rules (guidance only) | - | done |
 | W2 | Enforced gates | W1 | done |
-| W3 | Orchestrator | W2 | todo |
+| W3 | Orchestrator | W2 | done |
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | todo |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | todo |
 | W5 | CI | pilot | todo |
@@ -87,10 +87,19 @@ Each step is one branch `workflow/NN-name` and one pull request.
 ### W3. Orchestrator
 - `.claude/agents/orchestrator.md`: the loop, the escalation, and when to ask the developer (stored data, a contract's meaning, a visible design rule, a package, a conflict with the spec).
 - `scripts/dev/step-context.mjs <step>`: checks the preflight and prints the step, the decisions it names, and the previous step's merge and token data.
+- `scripts/dev/workflow-report.mjs <branch>`: prints one step's run from the local logs (`.claude/metrics/events.jsonl` and `sessions.jsonl`): the agents that ran, review rounds, verdicts, failed checks, blocked pushes, time and tokens. No model is needed for it, and it gives the pilot's measures.
 - `run-plan-step` is written again around the workflow above, and only the developer starts it. The Handover block stays.
 - `.github/pull_request_template.md`: what was built, gates, verdict, mutations, not verified, decisions for the developer. When it is ready to merge, the orchestrator also gives the developer the title and description for the merge commit, ready to paste.
 - `CLAUDE.md` gets the new commit rule (W-A). The developer removes a local permission setting that asks before each commit and push, if there is one.
-- **Done when:** a dry run on a throwaway branch gets up to the push; the session starts smaller, can ask the developer, and cannot start an agent outside its list. Whether the VS Code chat can run as a custom agent is tested; the terminal is the documented way.
+- **Done when:** a dry run on a throwaway branch gets up to the push; the session starts smaller, can ask the developer, and cannot start an agent outside its list; the report shows the run of W2 (`workflow/02-gates`). Whether the VS Code chat can run as a custom agent is tested; the terminal is the documented way.
+- **Result (26 Dec 2026):**
+  - **Built:** the agent, the two scripts (with tests in the hook self-test, which CI runs), the skill in six phases, the pull request template, the commit rule. The role, the agents' models, the escalation and what to ask are in `orchestrator.md`; the procedure is in the skill, which also works in a normal session.
+  - **Settled:** `step-context.mjs` prints nothing but the preflight when that fails, and marks what GitHub did not answer with "?". The commit rule covers only steps started with `/run-plan-step`; other work still waits for the review. The end-to-end run goes next to the review, the hand mutations after the approval, because they change files.
+  - **Verified:** a dry run of an invented step in a clone with a local bare repository as its remote (nothing reached GitHub): preflight, `backend-implementer`, `verify.ps1` (5140 tests), review, three hand mutations, Result note, commit and push through the gates, in 11 minutes. The orchestrator's context was 28k at the start and 35k at the first delegation. A normal session in the same clone starts at 43k.
+  - Two agents outside the list were refused ("not found"). The hook stopped the orchestrator's edit in `src/`. The report shows the run of W2: four review rounds, two failed checks.
+  - **VS Code:** the extension has no setting for an agent. Its own program, started the way the extension does, runs as the orchestrator with `"agent": "orchestrator"` in the settings, and can ask the developer. That setting would change every chat of the project, so the terminal stays the way.
+  - **Found in review:** APPROVE with four MINOR findings, all fixed: tests that a wrong "ok" could pass, a merge note that claimed the pull request's CI without a look, the first commit missing in the commit rule, a wrong comment.
+  - **Not verified:** the chat window itself, the memory tools in the orchestrator's session, a fix round, a handover, and the pull request and CI phases. The pilot covers the last two.
 
 ### Pilot: plan 2 step 31b
 
@@ -117,5 +126,6 @@ A gate that only costs time is removed.
 ## Deferred, no date
 
 - **AI review of pull requests in CI.** It would need a Claude token stored in GitHub, which the developer does not want. No workflow, secret or placeholder is added. It is taken up only if the developer asks.
-- Parallel worktrees, and an orchestrator on Sonnet: experiments for after the pilot.
+- Parallel worktrees: an experiment for after the pilot.
+- Other models for the agents: they stay as in W-B (the developer, 26 Dec 2026).
 - Deployment stays in phase 6.
