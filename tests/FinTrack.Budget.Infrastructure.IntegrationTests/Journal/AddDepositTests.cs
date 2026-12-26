@@ -5,6 +5,7 @@ using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Domain;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
@@ -173,5 +174,14 @@ public sealed class AddDepositTests(BudgetFixture fixture)
         public Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot.Buckets);
 
         public Task<IReadOnlyList<Domain.Journal.JournalEntry>> GetJournalAsync(CancellationToken cancellationToken) => Task.FromResult(snapshot.Journal);
+
+        public Task<IReadOnlyList<Domain.Journal.JournalEntry>> GetJournalPageAsync(
+            JournalFilter filter, ReplayPosition? after, int limit, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Domain.Journal.JournalEntry>> GetEntriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<Domain.Journal.Reversal>> GetReversalsOfAsync(IReadOnlyCollection<Guid> entryIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

@@ -165,7 +165,7 @@ public enum JournalEntryType
 
     /// <summary>
     /// Not returned: an account's recorded balance, which belongs to the Accounts context since plan 2 step 17 (C22) and is read through
-    /// its contracts. Kept because a removal from V1 is a V2 (ARCHITECTURE 2.6); once the journal has a type filter (step 30), a filter naming it matches nothing.
+    /// its contracts. Kept because a removal from V1 is a V2 (ARCHITECTURE 2.6); <see cref="GetJournal.Types"/> may name it and it matches nothing.
     /// </summary>
     BalanceObserved,
 }

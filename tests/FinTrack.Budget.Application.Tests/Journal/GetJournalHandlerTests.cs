@@ -346,14 +346,105 @@ public class GetJournalHandlerTests
     }
 
     [Fact]
-    public async Task ReadsTheStateThroughTheLoader_AndWritesNothing()
+    public async Task ReadsOnePageThroughTheLoader_NeverTheWholeJournal_AndWritesNothing()
     {
         Deposit(cushion, 1m, Today);
 
         await Journal(new GetJournal());
 
-        log.Calls.ShouldBe(["version", "settings", "buckets", "journal", "version"]);
+        log.Calls.ShouldBe(["version", "journal page", "reversals", "version"]);
         ledger.Commits.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task WhatThePagesEntriesReferTo_IsReadWithThePage()
+    {
+        var plan = Add(PlanCreated.Create(NewId(), FakeOwnerContext.Owner, cushion.BucketId, Pln(10m), new YearMonth(2025, 12), null, Today.AddDays(-9), Today, EntryInfo.None, NextRecordedAt()).Value);
+        var pause = Add(PlanPaused.Create(NewId(), FakeOwnerContext.Owner, plan.PlanId, new YearMonth(2026, 2), null, Domain.Plans.PauseMode.Skip, Today.AddDays(-8), Today, EntryInfo.None, NextRecordedAt()).Value);
+        var change = Add(PlanPauseChanged.Create(NewId(), FakeOwnerContext.Owner, pause.PauseId, new YearMonth(2026, 3), null, Domain.Plans.PauseMode.Shift, Today.AddDays(-7), Today, EntryInfo.None, NextRecordedAt()).Value);
+
+        var row = (await Journal(new GetJournal(Limit: 1))).Value.Entries.ShouldHaveSingleItem();
+
+        // The change names its pause only; the pause names the plan, and the plan the bucket.
+        (row.Id, row.PauseId, row.PlanId, row.BucketId).ShouldBe((change.Id, pause.Id, plan.Id, cushion.Id));
+        log.Calls.ShouldBe(["version", "journal page", "entries", "entries", "reversals", "version"]);
+    }
+
+    [Fact]
+    public async Task AnEntry_NamesItsReversal_AlsoWhenThatIsOutsideThePeriod()
+    {
+        var mistake = Deposit(cushion, 10m, Today.AddDays(-20));
+        var undo = Reverse(mistake, null);
+
+        var row = (await Journal(new GetJournal(To: Today.AddDays(-10)))).Value.Entries.ShouldHaveSingleItem();
+
+        (row.Id, row.ReversedBy).ShouldBe((mistake.Id, undo.Id));
+        (await Ids(new GetJournal(BucketId: cushion.Id, From: Today.AddDays(-5)))).ShouldBe([undo.Id]);
+    }
+
+    [Fact]
+    public async Task TypeFilter_KeepsEntriesOfTheTypes_AndTheReversalsOfThem()
+    {
+        var deposit = Deposit(cushion, 100m, Today.AddDays(-9));
+        var spend = Add(Spend.Create(NewId(), FakeOwnerContext.Owner, cushion.BucketId, Pln(5m), Today.AddDays(-8), Today, EntryInfo.None, NextRecordedAt()).Value);
+        var elsewhere = Deposit(holiday, 7m, Today.AddDays(-7));
+        var undoDeposit = Reverse(elsewhere, null);
+        var undoSpend = Reverse(spend, null);
+
+        (await Ids(new GetJournal(Types: [JournalEntryType.Deposit]))).ShouldBe([undoDeposit.Id, elsewhere.Id, deposit.Id]);
+        (await Ids(new GetJournal(Types: [JournalEntryType.Spend, JournalEntryType.Spend]))).ShouldBe([undoSpend.Id, spend.Id]);
+        (await Ids(new GetJournal(Types: [JournalEntryType.Deposit, JournalEntryType.Spend]))).Count.ShouldBe(5);
+        (await Ids(new GetJournal(Types: [JournalEntryType.Transfer]))).ShouldBeEmpty();
+        (await Ids(new GetJournal(Types: [JournalEntryType.Deposit], BucketId: holiday.Id))).ShouldBe([undoDeposit.Id, elsewhere.Id]);
+    }
+
+    [Fact]
+    public async Task TypeFilter_NamingReversal_KeepsEveryReversal_WhateverItCancels()
+    {
+        var deposit = Deposit(cushion, 100m, Today.AddDays(-9));
+        var spend = Add(Spend.Create(NewId(), FakeOwnerContext.Owner, cushion.BucketId, Pln(5m), Today.AddDays(-8), Today, EntryInfo.None, NextRecordedAt()).Value);
+        var elsewhere = Deposit(holiday, 7m, Today.AddDays(-7));
+        var undoDeposit = Reverse(elsewhere, null);
+        var undoSpend = Reverse(spend, null);
+
+        (await Ids(new GetJournal(Types: [JournalEntryType.Reversal]))).ShouldBe([undoSpend.Id, undoDeposit.Id]);
+        (await Ids(new GetJournal(Types: [JournalEntryType.Reversal], BucketId: cushion.Id))).ShouldBe([undoSpend.Id]);
+        (await Ids(new GetJournal(Types: [JournalEntryType.Reversal, JournalEntryType.Deposit], BucketId: cushion.Id))).ShouldBe([undoSpend.Id, deposit.Id]);
+    }
+
+    // C22: the type stays in V1, but Budget's journal holds no observation.
+    [Fact]
+    public async Task TypeFilter_NamingBalanceObserved_MatchesNothing_AndAddsNothingToOtherTypes()
+    {
+        var deposit = Deposit(cushion, 100m, Today.AddDays(-9));
+        Reverse(Deposit(cushion, 1m, Today.AddDays(-8)), null);
+
+        var page = (await Journal(new GetJournal(Types: [JournalEntryType.BalanceObserved]))).Value;
+
+        page.Entries.ShouldBeEmpty();
+        page.NextCursor.ShouldBeNull();
+        (await Ids(new GetJournal(Types: [JournalEntryType.BalanceObserved, JournalEntryType.Deposit], To: deposit.OccurredOn))).ShouldBe([deposit.Id]);
+        (await Journal(new GetJournal(Types: [JournalEntryType.BalanceObserved], BucketId: Guid.CreateVersion7()))).ShouldFailWith(BudgetErrorCodes.BucketNotFound, ErrorKind.NotFound);
+    }
+
+    [Fact]
+    public async Task UnknownBucketLoanAndPlan_FailInThatOrder()
+    {
+        var unknown = Guid.CreateVersion7();
+        var borrow = Add(Domain.Journal.Borrow.Create(NewId(), FakeOwnerContext.Owner, cushion.BucketId, Pln(1m), null, Today, Today, EntryInfo.None, NextRecordedAt()).Value);
+
+        (await Journal(new GetJournal(BucketId: unknown, LoanId: unknown, PlanId: unknown))).ShouldFailWith(BudgetErrorCodes.BucketNotFound, ErrorKind.NotFound);
+        (await Journal(new GetJournal(BucketId: cushion.Id, LoanId: unknown, PlanId: unknown))).ShouldFailWith(BudgetErrorCodes.LoanNotFound, ErrorKind.NotFound);
+        (await Journal(new GetJournal(BucketId: cushion.Id, LoanId: borrow.Id, PlanId: unknown))).ShouldFailWith(BudgetErrorCodes.PlanNotFound, ErrorKind.NotFound);
+    }
+
+    // The route takes any GUID, the empty one too, which no typed ID accepts.
+    [Fact]
+    public async Task TheEmptyId_IsNotFound_LikeAnyUnknownOne()
+    {
+        (await Journal(new GetJournal(BucketId: Guid.Empty))).ShouldFailWith(BudgetErrorCodes.BucketNotFound, ErrorKind.NotFound);
+        (await Journal(new GetJournal(LoanId: Guid.Empty))).ShouldFailWith(BudgetErrorCodes.LoanNotFound, ErrorKind.NotFound);
+        (await Journal(new GetJournal(PlanId: Guid.Empty))).ShouldFailWith(BudgetErrorCodes.PlanNotFound, ErrorKind.NotFound);
     }
 
     private Task<FluentResults.Result<JournalPageDto>> Journal(GetJournal query) =>

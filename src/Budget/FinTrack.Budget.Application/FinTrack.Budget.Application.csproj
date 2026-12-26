@@ -11,4 +11,9 @@
     <!-- Account balances are Accounts': read only through its Contracts (GetAccountBalancesOn for reconciliation, GetAccounts for home accounts; plan 2 C22, C24, rule 3). -->
     <ProjectReference Include="../../Accounts/FinTrack.Accounts.Contracts/FinTrack.Accounts.Contracts.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- The journal property test compares the paged answer with the one of the in-memory handler of phase 1b, which used JournalContractMapping (plan 2 step 30). -->
+    <InternalsVisibleTo Include="FinTrack.Budget.Infrastructure.IntegrationTests" />
+  </ItemGroup>
 </Project>

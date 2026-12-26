@@ -1,4 +1,5 @@
 using FinTrack.Api.Http;
+using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Shared.Kernel.Results;
 using FluentResults;
 using Microsoft.AspNetCore.Http;
@@ -20,6 +21,7 @@ public class RequestValuesTests
         RequestValues.QueryDate(request, "from").Value.ShouldBeNull();
         RequestValues.QueryInt(request, "limit").Value.ShouldBeNull();
         RequestValues.QueryText(request, "cursor").Value.ShouldBeNull();
+        RequestValues.QueryNames<JournalEntryType>(request, "types").Value.ShouldBeNull();
     }
 
     [Fact]
@@ -69,6 +71,33 @@ public class RequestValuesTests
 
     [Fact]
     public void RepeatedText_IsQueryFormat() => ShouldBeQueryFormat(RequestValues.QueryText(Request("?cursor=a&cursor=b"), "cursor"), "cursor");
+
+    [Fact]
+    public void Names_AreReadInOrder_AlsoRepeatedOnes()
+    {
+        RequestValues.QueryNames<JournalEntryType>(Request("?types=Deposit"), "types").Value.ShouldBe([JournalEntryType.Deposit]);
+        RequestValues.QueryNames<JournalEntryType>(Request("?types=Transfer,Deposit,Transfer"), "types").Value
+            .ShouldBe([JournalEntryType.Transfer, JournalEntryType.Deposit, JournalEntryType.Transfer]);
+        RequestValues.QueryNames<JournalEntryType>(Request("?types=Deposit%2CBalanceObserved"), "types").Value
+            .ShouldBe([JournalEntryType.Deposit, JournalEntryType.BalanceObserved]);
+    }
+
+    [Theory]
+    [InlineData("?types=")]
+    [InlineData("?types")]
+    [InlineData("?types=,")]
+    [InlineData("?types=Deposit,")]
+    [InlineData("?types=Deposit,,Spend")]
+    [InlineData("?types=deposit")]
+    [InlineData("?types=Withdrawal")]
+    [InlineData("?types=Deposit,Withdrawal")]
+    [InlineData("?types=1")]
+    [InlineData("?types=Deposit,1")]
+    [InlineData("?types=Deposit,%20Spend")]
+    [InlineData("?types=%20Deposit")]
+    [InlineData("?types=Deposit;Spend")]
+    [InlineData("?types=Deposit&types=Spend")]
+    public void MalformedNames_AreQueryFormat(string query) => ShouldBeQueryFormat(RequestValues.QueryNames<JournalEntryType>(Request(query), "types"), "types");
 
     private static void ShouldBeQueryFormat(IResultBase result, string field)
     {

@@ -101,6 +101,17 @@ public sealed class ReadFunctionTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Journal_WithTypes_ShowsOnlyThose()
+    {
+        await SaveSettingsAsync(fixture.Services, "PLN");
+        await DepositAsync(fixture.Services, Money.From(1m, Currency.Pln));
+
+        Ok<JournalPageDto>(await JournalAsync("?types=Spend,Deposit")).Entries.ShouldHaveSingleItem().Type.ShouldBe(JournalEntryType.Deposit);
+        Ok<JournalPageDto>(await JournalAsync("?types=Spend,Transfer")).Entries.ShouldBeEmpty();
+        Ok<JournalPageDto>(await JournalAsync("?types=BalanceObserved")).Entries.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Journal_WithoutParameters_IsTheFirstPage()
     {
         var page = Ok<JournalPageDto>(await JournalAsync(string.Empty));
@@ -124,6 +135,9 @@ public sealed class ReadFunctionTests(ApiFixture fixture)
     [InlineData("?from=2026-01-16&to=2026-01-15", "to", GetJournalValidator.FromNotAfterTo)]
     [InlineData("?cursor=not-a-cursor", "cursor", JournalCursor.FormatRule)]
     [InlineData("?cursor=", "cursor", JournalCursor.FormatRule)]
+    [InlineData("?types=", "types", RequestValues.QueryFormatRule)]
+    [InlineData("?types=1", "types", RequestValues.QueryFormatRule)]
+    [InlineData("?types=Deposit,Withdrawal", "types", RequestValues.QueryFormatRule)]
     public async Task Journal_WithAParameterThatDoesNotFit_Is400ValidationFailed_AtTheParameter(string query, string field, string rule)
     {
         var problem = Problem(await JournalAsync(query), 400);

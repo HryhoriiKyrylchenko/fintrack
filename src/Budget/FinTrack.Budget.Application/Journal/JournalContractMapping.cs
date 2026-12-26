@@ -17,7 +17,8 @@ internal static class JournalContractMapping
 {
     /// <summary>
     /// The DTO of <paramref name="entry"/>; <paramref name="reversedBy"/> is the ID of the reversal that cancels it, if any;
-    /// <paramref name="journal"/> is the owner's journal by ID (a repayment's lender is its borrow's).
+    /// <paramref name="journal"/> holds, by ID, at least the entries that <paramref name="entry"/> refers to, directly or through another
+    /// one (<see cref="ReferenceOf"/>; a repayment's lender is its borrow's).
     /// </summary>
     public static JournalEntryDto ToDto(JournalEntry entry, Guid? reversedBy, IReadOnlyDictionary<Guid, JournalEntry> journal) => entry switch
     {
@@ -117,6 +118,49 @@ internal static class JournalContractMapping
             ReversedEntryId = reversal.ReversedEntryId.Value,
         },
         _ => throw new ArgumentOutOfRangeException(nameof(entry), entry?.GetType().Name, "Unknown journal entry type."),
+    };
+
+    /// <summary>
+    /// The ID of the entry whose content <see cref="ToDto"/> needs besides <paramref name="entry"/>'s own, or <c>null</c>: a loan's borrow, a
+    /// plan's creation, or a pause's (which refers to its plan in turn). A reversal needs only the ID it holds.
+    /// </summary>
+    public static Guid? ReferenceOf(JournalEntry entry) => entry switch
+    {
+        Repayment repayment => repayment.LoanId.Value,
+        RepaymentPlanChanged changed => changed.LoanId.Value,
+        PlanAmountChanged changed => changed.PlanId.Value,
+        PlanEndChanged ended => ended.PlanId.Value,
+        PlanPaused paused => paused.PlanId.Value,
+        PlanPauseChanged changed => changed.PauseId.Value,
+        ShortfallWaived waived => waived.PlanId.Value,
+        OpeningBalance or Deposit or Spend or Adjustment or Transfer or Borrow or PlanCreated or LimitChanged or Reversal => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(entry), entry?.GetType().Name, "Unknown journal entry type."),
+    };
+
+    /// <summary>
+    /// The Domain class of the contract's <paramref name="type"/>, or <c>null</c> for <see cref="JournalEntryType.BalanceObserved"/>, which
+    /// Budget's journal does not hold (plan 2 C22).
+    /// </summary>
+    public static Type? DomainTypeOf(JournalEntryType type) => type switch
+    {
+        JournalEntryType.OpeningBalance => typeof(OpeningBalance),
+        JournalEntryType.Deposit => typeof(Deposit),
+        JournalEntryType.Spend => typeof(Spend),
+        JournalEntryType.Transfer => typeof(Transfer),
+        JournalEntryType.Reversal => typeof(Reversal),
+        JournalEntryType.Adjustment => typeof(Adjustment),
+        JournalEntryType.Borrow => typeof(Borrow),
+        JournalEntryType.Repayment => typeof(Repayment),
+        JournalEntryType.PlanCreated => typeof(PlanCreated),
+        JournalEntryType.PlanAmountChanged => typeof(PlanAmountChanged),
+        JournalEntryType.PlanEndChanged => typeof(PlanEndChanged),
+        JournalEntryType.PlanPaused => typeof(PlanPaused),
+        JournalEntryType.PlanPauseChanged => typeof(PlanPauseChanged),
+        JournalEntryType.ShortfallWaived => typeof(ShortfallWaived),
+        JournalEntryType.LimitChanged => typeof(LimitChanged),
+        JournalEntryType.RepaymentPlanChanged => typeof(RepaymentPlanChanged),
+        JournalEntryType.BalanceObserved => null,
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown journal entry type."),
     };
 
     /// <summary>The lender of <paramref name="repayment"/>'s loan: its borrow's lender. A stored repayment always has its borrow.</summary>

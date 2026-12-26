@@ -40,10 +40,10 @@ Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, A
 
 ## Budget state and the write path
 
-- Read Budget state only through `BudgetStateLoader` (ledger version first, then settings, buckets, journal); balances only from `BudgetSnapshot.StateAsOf(today)` (`BudgetState.Replay(buckets, journal, today)`, the one state builder; today from the clock and the owner's settings).
+- Read Budget state only through `BudgetStateLoader` (ledger version first, then settings, buckets, journal; a page of the journal with `LoadJournalPageAsync`, which does not read the whole journal); balances only from `BudgetSnapshot.StateAsOf(today)` (`BudgetState.Replay(buckets, journal, today)`, the one state builder; today from the clock and the owner's settings).
 - Every entry command writes through `JournalWriter` (client IDs, consistent state, targets with `Unallocated` on demand, repeat first over the whole group, rules, invariant 1 by one replay with every new entry, one commit); single-bucket commands through its thin `BucketEntryWriter`. The writer's replay checks invariant 4 (`loan.repayment_exceeds_outstanding`) before invariant 1, both with the first day they break.
 - Reversals are resolved inside `BudgetState.Replay` (reversed entries and reversals are left out); `Apply` is for effective entries.
-- A new journal entry type needs a stable name in `BudgetMongoMapping.JournalEntryTypes` (guard test), a case in `BudgetState.Apply`, a raw-BSON test of its shape, and a case in `JournalEntryDependencies` (`entry.has_dependents`, B5), in `ReverseEntry`'s list of the buckets it touches (`bucket.archived`), and in the journal's mapping and bucket filter (`JournalContractMapping`, `GetJournalHandler`); an unknown type throws in each.
+- A new journal entry type needs a stable name in `BudgetMongoMapping.JournalEntryTypes` (guard test), a case in `BudgetState.Apply`, a raw-BSON test of its shape, and a case in `JournalEntryDependencies` (`entry.has_dependents`, B5), in `ReverseEntry`'s list of the buckets it touches (`bucket.archived`), and in the journal's mapping and bucket filter (`JournalContractMapping` with `ReferenceOf` and `DomainTypeOf`; `JournalPageQuery.TouchesBucket` in Infrastructure); an unknown type throws in each.
 
 ## Budget features as built (phase 2)
 
