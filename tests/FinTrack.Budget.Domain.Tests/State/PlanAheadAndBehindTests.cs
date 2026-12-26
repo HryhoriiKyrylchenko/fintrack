@@ -1,6 +1,7 @@
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Plans;
 using FinTrack.Shared.Kernel.Journal;
+using FinTrack.Shared.Kernel.Time;
 using FinTrack.Tests.Common;
 using static FinTrack.Budget.Domain.Tests.State.PlanJournal;
 
@@ -93,6 +94,26 @@ public class PlanAheadAndBehindTests
         var limit = LimitChanged.Create(
             JournalEntryId.From(Guid.CreateVersion7()), Owner, journal.Cushion.BucketId, Pln(60m), journal.Today.AddDays(-80), journal.Today, EntryInfo.None, FakeClock.DefaultStart).Value;
         Left(limit, plan).ShouldBe(380m);
+    }
+
+    [Fact]
+    public void APlanThatStartsLater_IsPausedFromItsOwnFirstMonth_NotFromTheMonthAfterToday()
+    {
+        // The only month of the plan is skipped: nothing accrues, although the months before it have no pause.
+        var plan = journal.Create(journal.Cushion, 100m, Month(2026, 9), Month(2026, 9));
+        Accrues(plan, journal.Pause(plan, Month(2026, 9), Month(2026, 9), PauseMode.Skip)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void AtTheLastMonthOfTheRange_NothingAccruesAfter_NothingIsLeftToSettleBeyond_AndNoGoalIsReached()
+    {
+        var plan = journal.Create(journal.Cushion, 100m, Month(9999, 11), Month(9999, 12));
+        var stored = journal.Replay(plan).Plans.Single();
+
+        PlanSchedule.AccruesAfter(stored, YearMonth.MaxValue).ShouldBeFalse();
+        PlanSchedule.LeftToSettle(stored, YearMonth.MaxValue)!.Amount.ShouldBe(200m);
+        PlanSchedule.StandingAt(stored, YearMonth.MaxValue).Accrued.ShouldBe(Pln(100m));
+        PlanSchedule.FirstMonthReaching([stored], Pln(0m), Pln(1_000_000m), YearMonth.MaxValue).ShouldBeNull();
     }
 
     private decimal? Left(params JournalEntry[] entries) => PlanSchedule.LeftToSettle(journal.Replay(entries).Plans.Single(), Month(2026, 3))?.Amount;

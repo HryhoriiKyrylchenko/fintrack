@@ -110,6 +110,7 @@ public class GoalTests
     [InlineData("0.01", "0.00", 11, "0.01")]
     [InlineData("100.00", "-20.00", 1, "60.00")]
     [InlineData("100.00", "100.00", 3, "0.00")]
+    [InlineData("100.00", "100.00", -1, "0.00")]
     [InlineData("100.00", "150.00", -1, "0.00")]
     public void TheRequiredAmount_IsWhatIsMissingOverTheMonthsLeft_RoundedUp(string limit, string held, int monthsAhead, string expected) =>
         Goal.RequiredMonthly(Pln(limit), Pln(held), Current.AddMonths(monthsAhead), Current).ShouldBe(Pln(expected));

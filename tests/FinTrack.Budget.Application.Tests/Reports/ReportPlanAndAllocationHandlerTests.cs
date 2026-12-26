@@ -259,4 +259,42 @@ public class ReportPlanAndAllocationHandlerTests
         report.Total.ShouldBe(new ConvertedTotalDto(Pln(4.84m), Day(2026, 12, 4), null));
         rates.Requests.Count.ShouldBe(2);
     }
+
+    [Fact]
+    public async Task ASeries_IsListedForAFigureInOnlySomeMonthsOfTheRange_WhenNoPlanCoversTheRange()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        var late = budget.Bucket("Late", Currency.Pln);
+        var plan = budget.Plan(late, 100m, new YearMonth(2026, 9), Today, to: M2);
+        budget.Deposit(late, 200m, Day(2026, 12, 3), plan);
+
+        var series = Value(await budget.PlanVersusActualAsync(M1, M)).Buckets.ShouldHaveSingleItem();
+
+        ShouldBe(series.Points, (0m, 0m), (0m, 200m));
+    }
+
+    [Fact]
+    public async Task ASeries_IsListedWhenOneOfTwoPlansCoversTheRange_AndTheOtherEndedBefore()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        var car = budget.Bucket("Car", Currency.Pln);
+        budget.Plan(car, 100m, new YearMonth(2026, 9), Today, to: M2);
+        budget.Pause(budget.Plan(car, 100m, M, Today, to: M), M, M, PauseMode.Skip, Today);
+
+        var series = Value(await budget.PlanVersusActualAsync(M, M)).Buckets.ShouldHaveSingleItem();
+
+        ShouldBe(series.Points, (0m, 0m));
+    }
+
+    [Fact]
+    public async Task TheShares_AreInTheOrderOfTheBuckets_NotOfTheirNames()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        budget.Bucket("Zeta", Currency.Pln);
+        budget.Bucket("Alpha", Currency.Pln);
+
+        var report = Value(await budget.AllocationAsync());
+
+        report.Buckets.Where(bucket => bucket.Name is not null).Select(bucket => bucket.Name).ShouldBe(["Zeta", "Alpha"]);
+    }
 }

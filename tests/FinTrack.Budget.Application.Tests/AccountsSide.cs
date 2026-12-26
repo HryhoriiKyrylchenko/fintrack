@@ -122,7 +122,9 @@ internal sealed class AccountsSide(CallLog? log = null, Func<BudgetStateLoader>?
                 break;
             case GetAccounts accountsQuery:
                 log?.Calls.Add("accounts");
-                answer = await new GetAccountsHandler(new AccountsStateLoader(this, this), this, new FakeClock()).Handle(accountsQuery, cancellationToken).ConfigureAwait(false);
+                answer = Failure is { } listFailure
+                    ? Result.Fail<IReadOnlyList<AccountDto>>(listFailure)
+                    : await new GetAccountsHandler(new AccountsStateLoader(this, this), this, new FakeClock()).Handle(accountsQuery, cancellationToken).ConfigureAwait(false);
                 break;
             case GetOwnerSettings settings when budget is not null:
                 answer = await new GetOwnerSettingsHandler(budget()).Handle(settings, cancellationToken).ConfigureAwait(false);

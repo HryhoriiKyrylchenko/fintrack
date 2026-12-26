@@ -165,6 +165,30 @@ public sealed class AccountsJournalStorageTests(AccountsFixture fixture)
             .CountDocumentsAsync(new BsonDocument("ownerId", Uuid(owner.Value)), cancellationToken: Cancellation)).ShouldBe(0);
     }
 
+    [Fact]
+    public async Task TheJournal_IsReadInReplayOrder_NotInTheOrderItWasStoredOrByID()
+    {
+        // ARCHITECTURE 4.2: the day it happened, then when it was recorded, then the ID. The stored order and the ID order both differ.
+        var owner = AccountsFixture.NewOwner();
+        var account = Account.Create(AccountId.From(Guid.CreateVersion7()), owner, "Main bank", Currency.Pln, AccountKind.Bank, [], AccountPurpose.Savings).Value;
+        var late = Day.AddDays(5);
+        var lowId = Guid.CreateVersion7(FakeClock.DefaultStart);
+        var highId = Guid.CreateVersion7(FakeClock.DefaultStart.AddMinutes(10));
+        var storedFirst = Dated(owner, account, 1m, late, FakeClock.DefaultStart, Guid.CreateVersion7(FakeClock.DefaultStart.AddMinutes(5)));
+        var storedSecond = Dated(owner, account, 2m, Day, FakeClock.DefaultStart.AddMinutes(2), lowId);
+        var storedThird = Dated(owner, account, 3m, Day, FakeClock.DefaultStart.AddMinutes(1), highId);
+        await AppendAsync(owner, storedFirst);
+        await AppendAsync(owner, storedSecond);
+        await AppendAsync(owner, storedThird);
+
+        var read = await ReadAsync(owner);
+
+        read.Select(entry => entry.Id).ShouldBe([storedThird.Id, storedSecond.Id, storedFirst.Id]);
+    }
+
+    private static BalanceObserved Dated(OwnerId owner, Account account, decimal balance, DateOnly occurredOn, DateTimeOffset recordedAt, Guid id) =>
+        BalanceObserved.Create(JournalEntryId.From(id), owner, account, Money.From(balance, Currency.Pln), occurredOn, Day.AddDays(10), EntryInfo.None, recordedAt).Value;
+
     private static BalanceObserved Observation(OwnerId owner, Account account, decimal balance, Guid? id = null) =>
         BalanceObserved.Create(JournalEntryId.From(id ?? Guid.CreateVersion7()), owner, account, Money.From(balance, Currency.Pln), Day, Day, EntryInfo.None, FakeClock.DefaultStart).Value;
 

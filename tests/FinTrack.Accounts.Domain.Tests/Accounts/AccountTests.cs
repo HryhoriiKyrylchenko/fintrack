@@ -111,6 +111,30 @@ public class AccountTests
         account.Rename("cash box", [account, other]).ShouldFailWith(AccountsErrorCodes.AccountNameTaken, ErrorKind.BusinessRule);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" Bank")]
+    [InlineData("Ban\tk")]
+    public void Rename_ToAnInvalidName_Throws(string name)
+    {
+        var account = Create("Main bank");
+
+        Should.Throw<ArgumentException>(() => account.Rename(name, [account]));
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(null, "Bank", false)]
+    [InlineData("Bank", null, false)]
+    [InlineData("Bank", "BANK", true)]
+    [InlineData("Bank", "Cash", false)]
+    public void SameName_NeverMatchesAMissingName(string? first, string? second, bool expected) =>
+        Account.SameName(first, second).ShouldBe(expected);
+
+    [Fact]
+    public void AccountId_OfAnEmptyGuid_Throws() =>
+        Should.Throw<ArgumentException>(() => AccountId.From(Guid.Empty)).ParamName.ShouldBe("value");
+
     [Fact]
     public void Rename_OfAnArchivedAccount_IsArchived()
     {

@@ -208,7 +208,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 30 | [Database-side journal paging and a type filter](stage-2/30-journal-paging.md) | M | `senior-implementer` | 22 | done |
 | 31 | [Small Web items](stage-2/31-small-web-items.md) | R | `implementer` (DTO), then `frontend-implementer` | 30 | done |
 | 31b | [More currencies](stage-2/31b-more-currencies.md) | C | `backend-implementer` on Opus (FX, kernel), then `frontend-implementer` | 31 | done |
-| 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | todo |
+| 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | done |
 | 32b | [End-to-end suite: harness and first test](stage-2/32b-e2e-harness.md) | C | `backend-implementer` on Opus | 31b, 32 | todo |
 | 32c | [End-to-end suite: the phase 2 scenario](stage-2/32c-e2e-scenario.md) | C | `test-writer` | 32b | todo |
 | 32d | [End-to-end suite: UI behaviour and the exploratory mode](stage-2/32d-e2e-behaviour.md) | M | `test-writer`; skills and docs by the orchestrator | 32b, 32c | todo |

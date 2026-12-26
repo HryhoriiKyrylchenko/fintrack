@@ -100,6 +100,20 @@ public sealed class FrankfurterFxRateProviderTests(MongoDatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task TodaysRatesPublishedToday_AnswerTodayWithoutASecondCall()
+    {
+        // The rate date equals the asked date (today): the newest set still covers it.
+        handler.Answer(Thursday);
+        await GetAsync(Currency.Eur, Currency.Pln);
+        var today = new DateOnly(2026, 1, 15);
+
+        var answer = await Provider().GetRatesOnAsync([today], [Currency.Eur, Currency.Pln], Cancellation);
+
+        answer[today].Value.RateDate.ShouldBe(today);
+        handler.Requests.Count.ShouldBe(1);
+    }
+
+    [Fact]
     public async Task FetchedYesterday_IsStale_AndTheNewAnswerIsStoredNextToIt()
     {
         handler.Answer(Wednesday);
