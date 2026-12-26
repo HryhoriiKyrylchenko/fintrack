@@ -274,3 +274,18 @@ Two `frontend-implementer` slices on Sonnet, then a new session for the verifica
 | **total** | | 173 | | | 24.5M | 320.2k |
 
 Lesson: the handover to a new session kept the main sessions at 34 % (8.4M; step 28: 48 %), though the step is larger. The verification run became the largest single part (8.0M, 33 %) and peaked at 310.6k.
+
+### Step 30 (back end, M), session `8c2d59a0`
+
+One `senior-implementer` call on Opus for the step, and a second one for a follow-up: the page reads in parallel.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 45 | 130.5k | 181.4k | 6.1M | 41.9k |
+| senior-implementer (journal paging, types filter) | Opus | 20 | - | 312.7k | 4.1M | 89.2k |
+| senior-implementer (page reads in parallel) | Opus | 9 | - | 104.8k | 0.6M | 20.2k |
+| test-writer (verification run) | Sonnet | 45 | - | 181.8k | 5.8M | 46.4k |
+| code-reviewer (review) | Opus | 5 | - | 156.7k | 0.3M | 17.4k |
+| **total** | | 124 | | | 16.9M | 215.1k |
+
+Lesson: the cheapest M back-end step since step 25 (16.9M; step 27: 19.6M, step 25: 18.7M). The main session was 36 % (6.1M; step 27: 55 %) with 45 turns. The verification run cost almost as much as the main session (5.8M, 34 %).
