@@ -55,6 +55,7 @@ Read `docs/ARCHITECTURE.md` sections only for the areas the diff touches. A chan
 **Tests**
 - Tests first and for every failure branch; prose names (`AnOverlappingPause_IsRefused_AndAnAdjacentOneIsNot`), Shouldly, `FakeClock` from `tests/Common`. Properties (CsCheck) for invariants the change touches. Existing assertions weakened or deleted without a reason in the step's Result note is MAJOR.
 - When the brief or the Result note lists hand mutations, check that they are plausible for the changed code. They usually run after your review, so a missing list is not a finding.
+- Compare each claim of a check in the docs ("applied by hand", "every", "all") with the reports in your brief. A claim that says more than was done is a MAJOR finding; if the brief has no report for it, say that you could not check it.
 
 **Repository hygiene**
 - No financial data, dumps, secrets, connection strings, `local.settings.json`; invented numbers only (public reference data such as central-bank FX rates may be used as published). No new package without a licence check (MIT/Apache-2.0/BSD; Inter under OFL is the only exception) and the developer's OK; never MediatR or FluentAssertions.

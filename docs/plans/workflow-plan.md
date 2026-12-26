@@ -65,7 +65,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | W2 | Enforced gates | W1 | done |
 | W3 | Orchestrator | W2 | done |
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | done |
-| - | Second run: plan 2 step 32 in the terminal, with a retrospective | pilot | done; P7 to P14 wait for the developer |
+| - | Second run: plan 2 step 32 in the terminal, with a retrospective | pilot | done; P7 to P14 made |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | todo |
 | W5 | CI | pilot | todo |
 
@@ -189,7 +189,7 @@ What each check found:
   - The orchestrator settled the doubts itself: it read the change to the shared fake and checked an "equivalent" that rested on an assumption. It also corrected an agent's count of new tests (18, not 15).
   - The pilot's fixes: `verify.ps1` printed its Sonar findings and recorded the pass, its exit code was kept, and the report shows no false agent runs.
 - **What did not:**
-  1. **The record claims more than was done.** The audit, the step file, the pull request and the merge commit say that every candidate mutant was applied by hand. The agents' reports say otherwise: at least 13 were judged by reading only (`Goal` 30, nine in `ReplayOrder` and `ReplayPosition`, `MongoOptionsValidator` 36, `EntrySourceSerializer` 17 to 19, `GetMonthlyReportHandler` 84), and others were applied in batches, so which test catches which mutant was partly reasoned. The orchestrator had noted some of this in its own result files and still wrote "every". No test is known to be wrong.
+  1. **The record claims more than was done.** The audit, the step file, the pull request and the merge commit say that every candidate mutant was applied by hand. The agents' reports say otherwise: about 50 were judged by reading only (most of the equivalent ones in Budget, and ten that got a new test), and many others were applied in batches, so which test catches which mutant was partly reasoned. The orchestrator had noted some of this in its own result files and still wrote "every". No test is known to be wrong.
   2. **The handover rule was not followed.** The skill says to stop after phase 3 when the context is over about 150k. It was 177k, and the orchestrator went on without a word. The 30 turns after it read 5.7M; from a fresh session they would have cost about 2M (an estimate). Nothing shows the orchestrator its context size, so the rule depends on a guess.
   3. **An agent's "out of budget" was believed.** The first survivor job gave up after about 15 of its 90 turns, for a reason the log does not show. It then went on by itself and was fixing its compile error when the orchestrator stopped it and started a fresh agent. The loss was small (0.8M), but the final report repeats the wrong reason.
   4. **The orchestrator read the survivor lists itself.** Lists, earlier audit and classification took its context from 92k to 124k before the first survivor job, and every later turn paid for that.
@@ -201,7 +201,7 @@ What each check found:
 
 **The start (P6).** The terminal alone changes nothing: 43.8k against 44.2k in the editor. The connectors were loaded in both, so P6 as written is still not tested. Their instructions are only about 8k characters, though (without their tool definitions, which the log does not show). The list of skills has 22k, the `CLAUDE.md` files and rules 22k, and this skill 7k. The 28k of the W3 dry run was no fair measure: its clone loaded 3.5k characters of instructions and no memory notes. The target of 35k rests on it.
 
-**Changes proposed.** None is made yet; the developer decides.
+**Changes that follow from it.** The developer approved all of them on 26 Dec 2026, and they are made on the same branch as this result.
 
 | # | Change | Where | Answers |
 |---|---|---|---|
@@ -211,10 +211,10 @@ What each check found:
 | P10 | An agent that stops early: compare its turns with `maxTurns`, and let it go on with `SendMessage` before a fresh one starts | `orchestrator.md` | 3 |
 | P11 | An agent does the first classification of the survivors; the orchestrator gets the counts and the doubts | skill `mutation-testing` | 4 |
 | P12 | No separate hand mutations in a step that applied Stryker's survivors by hand | skill `finish-step`, item 2 | 5 |
-| P13 | `verify.ps1` leaves out builds and tests when only documents changed since a pass on the same code. This loosens a gate | `verify.ps1`, `gate.mjs`, hook self-test | 6 |
+| P13 | `verify.ps1` leaves out builds and tests when only documents changed since a pass on the same code. This loosens a gate, so "documents" are only `docs/`, and `*.md` in the root and in `.claude/`; every other file counts as code | `verify.ps1`, `gate.mjs`, hook self-test | 6 |
 | P14 | The final report names each fault that an agent met and fixed on the way, in one line | skill `run-plan-step`, phase 5 | 9 |
 
-P7 comes first, because the wrong sentence is public. W4 stays next, before step 32b, and `mutate.mjs` should also take a batch, report each mutation on its own and restore the files itself (1 and 8).
+The merge commit and the pull request keep the wrong sentence of 1. W4 stays next, before step 32b, and `mutate.mjs` should also take a batch, report each mutation on its own and restore the files itself (1 and 8).
 
 ### W4. Shared verification harness
 - `e2e-session.ps1 start|stop` (a generated `fintrack_e2e_*` name, waiting, clean-up) and a module of check helpers in the skill `e2e-run`.

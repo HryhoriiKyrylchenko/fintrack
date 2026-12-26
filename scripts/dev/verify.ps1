@@ -9,9 +9,12 @@
     test suite, the Debug build and the Sonar rules. It stops at the first step that fails.
 
     The builds, tests and Sonar are left out when only documentation, .claude, .github or scripts differ from
-    main: no project reads those files. -Full runs them anyway.
+    main: no project reads those files. They are also left out when only documents (docs/, *.md in the root and in
+    .claude/) changed since a run that did all of them and passed on the same code; that run's Sonar line is printed
+    again. Scripts, hooks and settings are code here. A failed run takes that pass away. -Full runs everything.
 
     The result is stored for exactly this content (.claude/hooks/gate.mjs). A push needs it.
+    At the end it prints the context size of the Claude Code session, when run in one.
     Sonar findings do not fail the run: fix them, or name the reason for each that stays.
 
     Never run this while another build or test run is in progress, or while the app runs.
@@ -24,7 +27,7 @@
 #>
 [CmdletBinding()]
 param(
-    # Build, test and run Sonar even if no code changed.
+    # Build, test and run Sonar even if no code changed, or only documents since the last full pass.
     [switch] $Full
 )
 
@@ -37,9 +40,12 @@ $logs = Join-Path ([IO.Path]::GetTempPath()) "fintrack-verify/$(Get-Date -Format
 $gate = Join-Path $repoRoot '.claude/hooks/gate.mjs'
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $failed = $false
-# The catch block reads both.
+# The catch block reads these.
 $tree = $null
+$codeHash = $null
 $recorded = $false
+# Set only when Sonar ran; with no failure it marks a full run.
+$sonarLine = $null
 
 function Write-Result([string] $Name, [string] $Text) {
     Write-Host ('  {0,-14} {1}' -f $Name, $Text)
@@ -93,18 +99,17 @@ function Test-Sonar([string] $Base) {
         Stop-Step 'Sonar' 'the check did not run' @($run.Lines | Select-Object -Last 5) $run.Log
         return
     }
-    Write-Result 'Sonar' ($run.Lines | Select-Object -Last 1)
+    $script:sonarLine = [string] ($run.Lines | Select-Object -Last 1)
+    Write-Result 'Sonar' $script:sonarLine
     if ($run.Code -eq 1) { $run.Lines | Select-Object -SkipLast 1 | Select-Object -First 40 | ForEach-Object { Write-Host "    $_" } }
 }
 
 Push-Location $repoRoot
 try {
     New-Item -ItemType Directory -Force $logs | Out-Null
-    $tree = node $gate tree
-    if ($LASTEXITCODE -ne 0 -or -not $tree) {
-        $tree = $null
-        throw 'the content hash could not be made (gate.mjs tree).'
-    }
+    $hashes = @(-split "$(node $gate hashes)")
+    if ($LASTEXITCODE -ne 0 -or $hashes.Count -ne 2) { throw 'the content hash could not be made (gate.mjs hashes).' }
+    $tree, $codeHash = $hashes
 
     $base = git rev-parse --verify --quiet origin/main
     if (-not $base) { $base = 'main' }
@@ -142,8 +147,17 @@ try {
     if ($parseErrors.Count -gt 0) { Stop-Step 'PowerShell' 'does not parse' $parseErrors '' }
     elseif ($scripts.Count -gt 0) { Write-Result 'PowerShell' "$($scripts.Count) changed files parse" }
 
+    # The time and the Sonar line of a full pass on this code, or nothing.
+    $lastFull = @()
+    if (-not $Full -and $code.Count -gt 0) { $lastFull = @(node $gate full-pass $codeHash) }
+
     if (-not $Full -and $code.Count -eq 0) {
         Write-Result 'build, tests' 'left out: no code differs from main (-Full runs them)'
+    }
+    elseif ($lastFull.Count -eq 2) {
+        Write-Result 'build, tests' "left out: only documents changed since the full pass of $($lastFull[0]) (-Full runs them)"
+        # Findings do not fail a run, so those of that pass must stay in sight.
+        Write-Result 'Sonar' "left out; that pass said: $($lastFull[1])"
     }
     else {
         # One after the other: two builds at once fail with CS2012.
@@ -153,7 +167,9 @@ try {
         if (-not $failed) { Test-Sonar $mergeBase }
     }
 
-    node $gate record ($failed ? 'fail' : 'pass') $tree
+    $fullPass = @()
+    if (-not $failed -and $sonarLine) { $fullPass = 'full', $sonarLine }
+    node $gate record ($failed ? 'fail' : 'pass') $tree $codeHash @fullPass
     $recorded = $true
     if ($LASTEXITCODE -ne 0) { $failed = $true }
 }
@@ -162,7 +178,7 @@ catch {
     $failed = $true
     # A crash is a failed run: without a record it is missing from the gate's state and from the log.
     if ($tree -and -not $recorded) {
-        try { node $gate record fail $tree }
+        try { node $gate record fail $tree $codeHash }
         catch { Write-Host "verify: the failure could not be recorded: $_" }
     }
 }
@@ -171,4 +187,7 @@ finally {
 }
 
 Write-Host ('verify: {0} after {1:m\:ss}; logs: {2}' -f ($failed ? 'FAILED' : 'PASSED'), $clock.Elapsed, $logs)
+# Only a hint: it must not change the result.
+try { node $gate context }
+catch { Write-Verbose "no context size: $_" }
 exit ($failed ? 1 : 0)
