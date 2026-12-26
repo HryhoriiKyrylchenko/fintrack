@@ -62,7 +62,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | # | Step | Depends on | Status |
 |---|---|---|---|
 | W1 | Roles and rules (guidance only) | - | done |
-| W2 | Enforced gates | W1 | todo |
+| W2 | Enforced gates | W1 | done |
 | W3 | Orchestrator | W2 | todo |
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | todo |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | todo |
@@ -88,7 +88,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 - `.claude/agents/orchestrator.md`: the loop, the escalation, and when to ask the developer (stored data, a contract's meaning, a visible design rule, a package, a conflict with the spec).
 - `scripts/dev/step-context.mjs <step>`: checks the preflight and prints the step, the decisions it names, and the previous step's merge and token data.
 - `run-plan-step` is written again around the workflow above, and only the developer starts it. The Handover block stays.
-- `.github/pull_request_template.md`: what was built, gates, verdict, mutations, not verified, decisions for the developer.
+- `.github/pull_request_template.md`: what was built, gates, verdict, mutations, not verified, decisions for the developer. When it is ready to merge, the orchestrator also gives the developer the title and description for the merge commit, ready to paste.
 - `CLAUDE.md` gets the new commit rule (W-A). The developer removes a local permission setting that asks before each commit and push, if there is one.
 - **Done when:** a dry run on a throwaway branch gets up to the push; the session starts smaller, can ask the developer, and cannot start an agent outside its list. Whether the VS Code chat can run as a custom agent is tested; the terminal is the documented way.
 

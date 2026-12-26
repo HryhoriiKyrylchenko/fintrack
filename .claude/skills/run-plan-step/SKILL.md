@@ -66,7 +66,7 @@ While it works:
 
 - **Read the agent's code yourself** and check it against the step's decided block. Read its fixes too: in plan 2 step 12, a fix for a coverage-check finding counted a skipped operation as an accepted repeat, which hid the same kind of gap elsewhere.
 - A doubt the agent raises is a decision. Settle it, record it in the Result note as "refines the decided block", and have the reviewer check it.
-- Before the review, run the **whole** suite (Release, as CI does), not only the touched project. In plan 2 step 12, a contract change broke three pinned Web tests that only the full run caught.
+- Do the docs sync (`finish-step`, item 8). Then, before the review, run `pwsh scripts/dev/verify.ps1` in the background: both builds, the **whole** suite, hygiene and Sonar. It must pass on the content that is reviewed. In plan 2 step 12, a contract change broke three pinned Web tests that only the full run caught.
   - Count tests from the runner's "total:" line, not from the agent's report.
   - If an unexplained failure appears, find the test in the runner's log; do not only note it.
 
@@ -85,15 +85,17 @@ Then stop and tell the developer: "Good point to `/compact`, or to start a new s
 
 Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 1280 px light, and any it flags), and read the stored journal summary it reports. A finding from the run is a fix for the implementer, as in a review. Never run the mutation harness while the reviewer is reading the files it edits.
 - Run `code-reviewer` with the step file path and the branch. Tell it:
-  - The results of the build and of the whole suite; it does not repeat them.
+  - The output of `verify.ps1`; it does not repeat those checks.
+  - Change no file until it has replied: its verdict counts only for the content it began with.
   - Give a verdict on each decision taken during the step.
   - Check the docs against the code and against each other.
   - No `git add` or `git add -N`.
   - No builds or test runs while you build.
 - **CHANGES REQUIRED:** send only the CRITICAL and MAJOR findings back to the same agent with `SendMessage`, saying "the step file and the rules are unchanged; fix only these". Then review again.
 - Escalate an implementer on sonnet to `model: "opus"` when the review reports a CRITICAL finding, or the same MAJOR finding twice.
+- After a fix, run `verify.ps1` again before the next review: both gates are stale.
 - After 2 fix rounds, stop and ask the developer.
-- Fix MINOR findings too, or list them in the Result note.
+- Fix MINOR findings too, or list them in the Result note. A fix after the approval needs both gates again.
 - Stop each agent with `TaskStop` once its work is done or taken over. An agent that already completed answers "not running": that is fine. Before you report, and before committing, check that none is left running.
 
 ## 4. Close
@@ -103,11 +105,11 @@ Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 12
 - **No commit or push before the developer has reviewed and approved the change.** That approval also covers the steps below, unless the developer says otherwise:
   1. Check `git status` for files that do not belong. Make one conventional commit, with the attribution trailer.
   2. Set the step's status to `done` in the index table in the same commit, since it is merged with it.
-  3. Push and open the pull request with `gh`. The body ends with the Claude Code line.
-  4. Wait for green CI, then merge with a merge commit.
+  3. In a new command, push and open the pull request with `gh`. A hook checks both gates (`node .claude/hooks/gate.mjs status`). The body ends with the Claude Code line.
+  4. Wait for green CI, then report that the pull request is ready, with its address and the title and description for the merge commit, each in its own code block to paste. The developer merges it, with a merge commit; a hook blocks `gh pr merge`.
      - If a job fails before the build because the MongoDB container did not start, re-run the failed job.
      - If a test fails on `main` that passed on the PR, find the cause before calling it flaky.
-  5. Delete the branch on GitHub and locally, and pull `main`.
+  5. After the merge, delete the branch on GitHub and locally, and pull `main`.
   6. Confirm that CI passes on `main` and ran the full test count (`gh run view <id> --log | grep "total:"`).
 - The step's token usage is recorded at the start of the next step (section 1), once this session has ended.
 - Stop after each step. Do not start the next one without the developer's word.

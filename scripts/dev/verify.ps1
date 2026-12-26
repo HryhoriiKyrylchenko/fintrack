@@ -1,0 +1,162 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Runs the checks of the skill finish-step that need no judgement, and records the result as a gate.
+
+.DESCRIPTION
+    In this order: hygiene of the changed files (hygiene.mjs), the self-test of the Claude Code hooks when they
+    changed, a parse check of changed PowerShell files, the Release build, the whole test suite, the Debug build
+    and the Sonar rules. It stops at the first step that fails.
+
+    The builds, tests and Sonar are left out when only documentation, .claude, .github or scripts differ from
+    main: no project reads those files. -Full runs them anyway.
+
+    The result is stored for exactly this content (.claude/hooks/gate.mjs). A push needs it.
+    Sonar findings do not fail the run: fix them, or name the reason for each that stays.
+
+    Never run this while another build or test run is in progress, or while the app runs.
+    The tests need the local MongoDB (docs/LOCAL-SETUP.md).
+
+    Exit code: 0 passed, 1 failed.
+
+.EXAMPLE
+    pwsh scripts/dev/verify.ps1
+#>
+[CmdletBinding()]
+param(
+    # Build, test and run Sonar even if no code changed.
+    [switch] $Full
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$env:DOTNET_CLI_UI_LANGUAGE = 'en'
+
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$logs = Join-Path ([IO.Path]::GetTempPath()) "fintrack-verify/$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID"
+$gate = Join-Path $repoRoot '.claude/hooks/gate.mjs'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$failed = $false
+
+function Write-Result([string] $Name, [string] $Text) {
+    Write-Host ('  {0,-14} {1}' -f $Name, $Text)
+}
+
+# Runs a program into its own log and returns its exit code and output. Every colour code is removed.
+function Invoke-Logged([string] $Name, [scriptblock] $Command) {
+    $log = Join-Path $logs "$Name.log"
+    & $Command *> $log
+    $code = $LASTEXITCODE
+    return [pscustomobject]@{ Code = $code; Log = $log; Lines = @((Get-Content $log) -replace '\x1b\[[0-9;]*m', '') }
+}
+
+function Stop-Step([string] $Name, [string] $Text, [object[]] $Lines, [string] $Log) {
+    Write-Result $Name "FAILED: $Text"
+    $Lines | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" }
+    if ($Log) { Write-Host "    log: $Log" }
+    $script:failed = $true
+}
+
+function Test-Build([string] $Configuration) {
+    $name = "build $Configuration"
+    $run = Invoke-Logged "build-$Configuration" { dotnet build FinTrack.sln -c $Configuration -tl:off -nologo }
+    $warnings = $run.Lines | Select-String '^\s*(\d+) Warning\(s\)' | Select-Object -Last 1
+    if ($run.Code -ne 0) {
+        Stop-Step $name "exit $($run.Code)" @($run.Lines | Where-Object { $_ -match ': error ' } | Sort-Object -Unique) $run.Log
+    }
+    elseif (-not $warnings) { Stop-Step $name 'no summary in the log' @() $run.Log }
+    elseif ([int] $warnings.Matches[0].Groups[1].Value -gt 0) {
+        Stop-Step $name $warnings.Line.Trim() @($run.Lines | Where-Object { $_ -match ': warning ' } | Sort-Object -Unique) $run.Log
+    }
+    else { Write-Result $name '0 warnings' }
+}
+
+function Test-Suite {
+    $run = Invoke-Logged 'tests' { dotnet test --solution FinTrack.sln -c Release --no-build }
+    $counts = @{}
+    foreach ($key in 'total', 'failed', 'skipped') {
+        $line = $run.Lines | Select-String "^\s*${key}:\s*(\d+)" | Select-Object -Last 1
+        $counts[$key] = $line ? [int] $line.Matches[0].Groups[1].Value : -1
+    }
+    if ($run.Code -ne 0 -or $counts.total -le 0 -or $counts.failed -ne 0) {
+        Stop-Step 'tests' "exit $($run.Code), total $($counts.total), failed $($counts.failed)" @($run.Lines | Where-Object { $_ -match '^\s*failed\s' }) $run.Log
+    }
+    else { Write-Result 'tests' "total $($counts.total), failed 0, skipped $($counts.skipped)" }
+}
+
+function Test-Sonar([string] $Base) {
+    $run = Invoke-Logged 'sonar' { pwsh -NoProfile -File scripts/dev/sonar-check.ps1 -Base $Base }
+    if ($run.Code -notin 0, 1) {
+        Stop-Step 'Sonar' 'the check did not run' @($run.Lines | Select-Object -Last 5) $run.Log
+        return
+    }
+    Write-Result 'Sonar' ($run.Lines | Select-Object -Last 1)
+    if ($run.Code -eq 1) { $run.Lines | Select-Object -SkipLast 1 -First 40 | ForEach-Object { Write-Host "    $_" } }
+}
+
+Push-Location $repoRoot
+try {
+    New-Item -ItemType Directory -Force $logs | Out-Null
+    $tree = node $gate tree
+    if ($LASTEXITCODE -ne 0 -or -not $tree) { throw 'the content hash could not be made (gate.mjs tree).' }
+
+    $base = git rev-parse --verify --quiet origin/main
+    if (-not $base) { $base = 'main' }
+    $mergeBase = git merge-base $base HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'no common commit with main.' }
+    # Without rename detection: a code file moved to docs/ must show as a code file that is gone.
+    $tracked = @(git -c core.quotePath=false diff --name-only --no-renames $mergeBase)
+    if ($LASTEXITCODE -ne 0) { throw 'git diff failed.' }
+    $untracked = @(git -c core.quotePath=false ls-files --others --exclude-standard)
+    if ($LASTEXITCODE -ne 0) { throw 'git ls-files failed.' }
+    $changed = $tracked + $untracked
+    $code = @($changed | Where-Object { $_ -notmatch '^(docs|\.claude|\.github|scripts)/' -and $_ -notmatch '^([^/]+\.md|\.gitignore)$' })
+    Write-Host "verify: $($changed.Count) changed files, $($code.Count) of them code; content $($tree.Substring(0, 12))"
+
+    # Cheap checks first; all of them run, so that one round fixes everything.
+    $run = Invoke-Logged 'hygiene' { node scripts/dev/hygiene.mjs $mergeBase }
+    if ($run.Code -ne 0) { Stop-Step 'hygiene' "exit $($run.Code)" $run.Lines $run.Log }
+    else {
+        Write-Result 'hygiene' 'clean'
+        $run.Lines | Where-Object { $_ -like 'note:*' } | ForEach-Object { Write-Host "    $_" }
+    }
+
+    if ($Full -or @($changed -match '^(\.claude/|scripts/dev/hygiene\.mjs)').Count -gt 0) {
+        $run = Invoke-Logged 'hooks' { node .claude/hooks/test-hooks.mjs }
+        if ($run.Code -ne 0) { Stop-Step 'hooks' "exit $($run.Code)" $run.Lines $run.Log }
+        else { Write-Result 'hooks' ($run.Lines | Select-Object -Last 1) }
+    }
+
+    $scripts = @($changed | Where-Object { $_ -match '\.psm?1$' -and (Test-Path $_) })
+    $parseErrors = @(foreach ($file in $scripts) {
+            $errors = $null
+            [void] [Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref] $null, [ref] $errors)
+            $errors | ForEach-Object { "${file}:$($_.Extent.StartLineNumber): $($_.Message)" }
+        })
+    if ($parseErrors.Count -gt 0) { Stop-Step 'PowerShell' 'does not parse' $parseErrors '' }
+    elseif ($scripts.Count -gt 0) { Write-Result 'PowerShell' "$($scripts.Count) changed files parse" }
+
+    if (-not $Full -and $code.Count -eq 0) {
+        Write-Result 'build, tests' 'left out: no code differs from main (-Full runs them)'
+    }
+    else {
+        # One after the other: two builds at once fail with CS2012.
+        if (-not $failed) { Test-Build 'Release' }
+        if (-not $failed) { Test-Suite }
+        if (-not $failed) { Test-Build 'Debug' }
+        if (-not $failed) { Test-Sonar $mergeBase }
+    }
+
+    node $gate record ($failed ? 'fail' : 'pass') $tree
+    if ($LASTEXITCODE -ne 0) { $failed = $true }
+}
+catch {
+    Write-Host "verify: could not run: $_ (line $($_.InvocationInfo.ScriptLineNumber))"
+    $failed = $true
+}
+finally {
+    Pop-Location
+}
+
+Write-Host ('verify: {0} after {1:m\:ss}; logs: {2}' -f ($failed ? 'FAILED' : 'PASSED'), $clock.Elapsed, $logs)
+exit ($failed ? 1 : 0)
