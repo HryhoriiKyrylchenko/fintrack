@@ -1,3 +1,5 @@
+using FinTrack.Budget.Application.Journal;
+using FinTrack.Budget.Application.Tests.Journal;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
@@ -109,4 +111,13 @@ internal sealed class InMemoryBudget : ILedger, IBudgetStore
         Task.FromResult<IReadOnlyList<Bucket>>([.. Enumerable.Reverse(buckets)]);
 
     public Task<IReadOnlyList<JournalEntry>> GetJournalAsync(CancellationToken cancellationToken) => Task.FromResult(ReplayOrder.Sort(journal));
+
+    public Task<IReadOnlyList<JournalEntry>> GetJournalPageAsync(JournalFilter filter, ReplayPosition? after, int limit, CancellationToken cancellationToken) =>
+        Task.FromResult(InMemoryJournal.Page(journal, filter, after, limit));
+
+    public Task<IReadOnlyList<JournalEntry>> GetEntriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult(InMemoryJournal.Entries(journal, ids));
+
+    public Task<IReadOnlyList<Reversal>> GetReversalsOfAsync(IReadOnlyCollection<Guid> entryIds, CancellationToken cancellationToken) =>
+        Task.FromResult(InMemoryJournal.ReversalsOf(journal, entryIds));
 }

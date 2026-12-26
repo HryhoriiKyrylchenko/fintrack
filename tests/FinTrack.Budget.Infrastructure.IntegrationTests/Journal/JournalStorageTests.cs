@@ -502,6 +502,17 @@ public sealed class JournalStorageTests(BudgetFixture fixture)
     }
 
     [Fact]
+    public async Task ReversalIndex_HoldsReversalsOnly()
+    {
+        using var cursor = await fixture.Raw(BudgetCollections.Journal).Indexes.ListAsync(Cancellation);
+        var index = (await cursor.ToListAsync(Cancellation)).Single(candidate => candidate["name"] == "reversed_entry");
+
+        index["key"].AsBsonDocument.ShouldBe(new BsonDocument { { "ownerId", 1 }, { "reversedEntryId", 1 } });
+        index["partialFilterExpression"].AsBsonDocument.ShouldBe(new BsonDocument("reversedEntryId", new BsonDocument("$exists", true)));
+        index.Contains("unique").ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Journal_HasNoWayToChangeAnEntry_OnlyToAppend()
     {
         var owner = BudgetFixture.NewOwner();

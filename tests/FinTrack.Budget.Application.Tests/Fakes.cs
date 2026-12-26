@@ -1,8 +1,11 @@
 using System.Reflection;
+using FinTrack.Budget.Application.Journal;
+using FinTrack.Budget.Application.Tests.Journal;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
 using FinTrack.Shared.Kernel.Ids;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Persistence;
@@ -64,13 +67,29 @@ internal sealed class FakeBudgetStore(CallLog log) : IBudgetStore
     public Task<IReadOnlyList<Bucket>> GetBucketsAsync(CancellationToken cancellationToken)
     {
         log.Calls.Add("buckets");
-        return Task.FromResult<IReadOnlyList<Bucket>>([.. Buckets]);
+        return AnswerAsync<IReadOnlyList<Bucket>>("buckets", [.. Buckets]);
     }
 
     public List<JournalEntry> Journal { get; } = [];
 
-    /// <summary>Runs after the journal is read: a test can make a commit "land" between the reads.</summary>
+    /// <summary>Runs after the journal, or a page of it, is read: a test can make a commit "land" between the reads.</summary>
     public Action? AfterJournalRead { get; set; }
+
+    /// <summary>
+    /// Reads that a test holds open, by their name in the log: such a read is logged when it starts and answers when its task completes, or
+    /// fails with it. Every other read answers at once.
+    /// </summary>
+    public Dictionary<string, Task> Held { get; } = [];
+
+    private async Task<TAnswer> AnswerAsync<TAnswer>(string call, TAnswer answer)
+    {
+        if (Held.TryGetValue(call, out var held))
+        {
+            await held.ConfigureAwait(false);
+        }
+
+        return answer;
+    }
 
     public Task<IReadOnlyList<JournalEntry>> GetJournalAsync(CancellationToken cancellationToken)
     {
@@ -78,6 +97,26 @@ internal sealed class FakeBudgetStore(CallLog log) : IBudgetStore
         IReadOnlyList<JournalEntry> journal = [.. Journal];
         AfterJournalRead?.Invoke();
         return Task.FromResult(journal);
+    }
+
+    public Task<IReadOnlyList<JournalEntry>> GetJournalPageAsync(JournalFilter filter, ReplayPosition? after, int limit, CancellationToken cancellationToken)
+    {
+        log.Calls.Add("journal page");
+        var page = InMemoryJournal.Page(Journal, filter, after, limit);
+        AfterJournalRead?.Invoke();
+        return AnswerAsync("journal page", page);
+    }
+
+    public Task<IReadOnlyList<JournalEntry>> GetEntriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    {
+        log.Calls.Add("entries");
+        return AnswerAsync("entries", InMemoryJournal.Entries(Journal, ids));
+    }
+
+    public Task<IReadOnlyList<Reversal>> GetReversalsOfAsync(IReadOnlyCollection<Guid> entryIds, CancellationToken cancellationToken)
+    {
+        log.Calls.Add("reversals");
+        return AnswerAsync("reversals", InMemoryJournal.ReversalsOf(Journal, entryIds));
     }
 }
 

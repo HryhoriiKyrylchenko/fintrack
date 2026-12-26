@@ -90,6 +90,27 @@ public static class RequestValues
             : QueryFormatError<string?>(name);
     }
 
+    /// <summary>
+    /// An optional query parameter that lists members of <typeparamref name="TEnum"/>: one value, their names exactly as in JSON, separated
+    /// by commas without white space; absent is <c>null</c>. A name may be repeated. A number is not a name.
+    /// </summary>
+    public static Result<IReadOnlyList<TEnum>?> QueryNames<TEnum>(HttpRequest request, string name)
+        where TEnum : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (!request.Query.TryGetValue(name, out var values))
+        {
+            return Result.Ok<IReadOnlyList<TEnum>?>(null);
+        }
+
+        // Enum.Parse alone would also take numbers, other cases and white space, so each part must be a member's name first.
+        var known = Enum.GetNames<TEnum>();
+        return values.Count == 1 && values[0]?.Split(',') is { } parts && Array.TrueForAll(parts, part => known.Contains(part, StringComparer.Ordinal))
+            ? Result.Ok<IReadOnlyList<TEnum>?>([.. parts.Select(Enum.Parse<TEnum>)])
+            : QueryFormatError<IReadOnlyList<TEnum>?>(name);
+    }
+
     private delegate bool Parser<TValue>(string text, out TValue value);
 
     // Absent is null; present, exactly one value that the parser accepts.

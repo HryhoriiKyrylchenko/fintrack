@@ -63,3 +63,4 @@ Interpretations of C14 and C15, reported to the developer with the step's plan (
   - Hand mutations, all caught: a share added as a second line; the remainder not compared in the ask's confirmation; the final check without the "what the caps cut" rule; a lender share with a new ID; the policy not kept on save.
   - After the merge (25 Dec 2026), on `fintrack_e2e_29b` (dropped; the app was stopped), the two cases left open: *Propose for me* in EUR from a EUR bucket, and a preselected loan with a bucket as the source (ticked and unticked; an older loan lent by the source is not preselected). Entries and `Available` read back; 1280 light and 360 dark. 67 checks, all passing after one wrong field name in the script was fixed; no defect.
 - **Not verified:** CI (runs on the pull request).
+- *Merged as PR #127 (`8a6bba3`); CI green on the pull request and on `main` (5052 tests, 3 explicit skipped).*

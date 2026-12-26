@@ -64,7 +64,7 @@ public abstract class OwnerScopedCollection<TDocument>
     public async Task<TDocument?> GetAsync(Guid id, IClientSessionHandle? session = null, CancellationToken cancellationToken = default)
     {
         var filter = new BsonDocumentFilterDefinition<TDocument>(new BsonDocument(Elements.Id, Elements.IdValue(id)));
-        var found = await FindAsync(filter, sort: null, session, cancellationToken).ConfigureAwait(false);
+        var found = await FindAsync(filter, sort: null, session, cancellationToken: cancellationToken).ConfigureAwait(false);
         return found.SingleOrDefault();
     }
 
@@ -76,26 +76,63 @@ public abstract class OwnerScopedCollection<TDocument>
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        return FindAsync(Builders<TDocument>.Filter.Where(filter), sort, session, cancellationToken);
+        return FindAsync(Builders<TDocument>.Filter.Where(filter), sort, session, cancellationToken: cancellationToken);
     }
 
-    /// <summary>The current owner's documents that match <paramref name="filter"/>.</summary>
+    /// <summary>
+    /// The current owner's documents that match <paramref name="filter"/>; with a <paramref name="limit"/>, only the first that many in the
+    /// order of <paramref name="sort"/>.
+    /// </summary>
     public async Task<IReadOnlyList<TDocument>> FindAsync(
         FilterDefinition<TDocument> filter,
         SortDefinition<TDocument>? sort = null,
         IClientSessionHandle? session = null,
+        int? limit = null,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(filter);
+        if (limit is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), limit, "A limit is at least 1: MongoDB reads 0 as no limit.");
+        }
 
-        var scoped = Builders<TDocument>.Filter.And(OwnerFilter(), filter);
-        var find = session is null ? Typed.Find(scoped) : Typed.Find(session, scoped);
+        var find = FindScoped(filter, session);
         if (sort is not null)
         {
             find = find.Sort(sort);
         }
 
-        return await find.ToListAsync(cancellationToken).ConfigureAwait(false);
+        return await find.Limit(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The UUIDs in the element <paramref name="elementName"/> (top level, present in every match) of the current owner's documents that
+    /// match <paramref name="filter"/>, in no particular order. Only that element is read, not the documents.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>> FindIdsAsync(
+        FilterDefinition<TDocument> filter,
+        string elementName,
+        IClientSessionHandle? session = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(elementName);
+
+        // MongoDB returns the ID unless it is left out.
+        var projection = new BsonDocument(elementName, 1);
+        if (elementName != Elements.Id)
+        {
+            projection.Add(Elements.Id, 0);
+        }
+
+        var found = await FindScoped(filter, session).Project<BsonDocument>(projection).ToListAsync(cancellationToken).ConfigureAwait(false);
+        return [.. found.Select(document => document[elementName].AsBsonBinaryData.ToGuid(GuidRepresentation.Standard))];
+    }
+
+    private IFindFluent<TDocument, TDocument> FindScoped(FilterDefinition<TDocument> filter, IClientSessionHandle? session)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        var scoped = Builders<TDocument>.Filter.And(OwnerFilter(), filter);
+        return session is null ? Typed.Find(scoped) : Typed.Find(session, scoped);
     }
 
     /// <summary>

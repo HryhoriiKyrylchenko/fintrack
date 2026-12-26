@@ -4,6 +4,12 @@
     <ProjectReference Include="../../src/Budget/FinTrack.Budget.Infrastructure/FinTrack.Budget.Infrastructure.csproj" />
   </ItemGroup>
 
+  <!-- The generated journals of the month-end properties, and the in-memory journal reads the MongoDB ones are compared with (plan 2 step 30). -->
+  <ItemGroup>
+    <Compile Include="../FinTrack.Budget.Domain.Tests/State/MonthEndHistories.cs" Link="Linked/MonthEndHistories.cs" />
+    <Compile Include="../FinTrack.Budget.Application.Tests/Journal/InMemoryJournal.cs" Link="Linked/InMemoryJournal.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>

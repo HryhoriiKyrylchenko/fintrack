@@ -27,7 +27,7 @@ Read `docs/ARCHITECTURE.md` sections only for the areas the diff touches. A chan
 
 **Touch points of a new entry type or command** (each missing one is MAJOR; step 10 shipped six unregistered validators)
 - Domain: sealed class (not a record) with a factory returning `Result`, `HasSameContent`; `IDefinitionEntry` if it moves no money; a case in `BudgetState.Apply`.
-- Application: `JournalEntryDependencies` (`entry.has_dependents`), `ReverseEntry`'s touched buckets (`bucket.archived`), `JournalContractMapping` and `GetJournalHandler`'s bucket filter; an unknown type must throw in each.
+- Application: `JournalEntryDependencies` (`entry.has_dependents`), `ReverseEntry`'s touched buckets (`bucket.archived`), `JournalContractMapping` (with `ReferenceOf` and `DomainTypeOf`). Infrastructure: `JournalPageQuery.TouchesBucket` (the journal's bucket filter). An unknown type must throw in each.
 - Validator next to the command and registered in `AddBudget` (`BudgetServiceCollectionExtensions`); the guard test in the Api tests resolves them all.
 - Infrastructure: stable `type` name in `BudgetMongoMapping.JournalEntryTypes`; explicit element names, `MapOptional` only for fields optional by design; a raw-BSON test pinning the shape (`JournalStorageTests` / `PlanStorageTests` style).
 - The command joins `BudgetModelTests` (generator and the accepted-and-rejected coverage check) and `StateKeepsChangingTests`.

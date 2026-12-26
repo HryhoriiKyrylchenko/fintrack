@@ -10,9 +10,8 @@ namespace FinTrack.Budget.Application.Journal;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A position, not an entry ID, so that a database-side implementation can continue with a range read on
-/// the <c>replay_order</c> index (<c>{ ownerId, occurredOn, recordedAt, _id }</c>) without first looking the
-/// entry up; the in-memory paging of phase 1a uses the same comparison (plan 1a assumptions).
+/// A position, not an entry ID, so that the store continues with a range read in the replay order without
+/// first looking the entry up (<see cref="IBudgetStore.GetJournalPageAsync"/>, plan 2 C19).
 /// </para>
 /// <para>
 /// Format: Base64url without padding of 29 bytes: a format version (1), the ID's 16 big-endian bytes, the

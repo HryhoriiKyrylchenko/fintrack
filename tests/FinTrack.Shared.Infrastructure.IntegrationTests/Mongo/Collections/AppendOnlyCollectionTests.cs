@@ -72,6 +72,43 @@ public sealed class AppendOnlyCollectionTests(MongoDatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task Find_WithALimit_ReturnsTheFirstInTheOrder_OfTheCurrentOwnerOnly()
+    {
+        var collection = Collection();
+        foreach (var note in new[] { "first", "second", "third" })
+        {
+            await collection.InsertAsync(TestEntry.New(TestOwners.A, clock.UtcNow, note), cancellationToken: Cancellation);
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+        }
+
+        owner.OwnerId = TestOwners.B;
+        await collection.InsertAsync(TestEntry.New(TestOwners.B, clock.UtcNow, "of B"), cancellationToken: Cancellation);
+        owner.OwnerId = TestOwners.A;
+        var newestFirst = Builders<TestEntry>.Sort.Descending(entry => entry.RecordedAt);
+
+        (await collection.FindAsync(FilterDefinition<TestEntry>.Empty, newestFirst, limit: 2, cancellationToken: Cancellation)).Select(entry => entry.Note).ShouldBe(["third", "second"]);
+
+        // MongoDB takes 0 as "no limit".
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => collection.FindAsync(FilterDefinition<TestEntry>.Empty, newestFirst, limit: 0, cancellationToken: Cancellation));
+    }
+
+    [Fact]
+    public async Task FindIds_ReturnsTheElementOfTheCurrentOwnersMatches()
+    {
+        var collection = Collection();
+        var wanted = TestEntry.New(TestOwners.A, clock.UtcNow, "wanted");
+        await collection.InsertAsync(wanted, cancellationToken: Cancellation);
+        await collection.InsertAsync(TestEntry.New(TestOwners.A, clock.UtcNow, "other"), cancellationToken: Cancellation);
+        owner.OwnerId = TestOwners.B;
+        await collection.InsertAsync(TestEntry.New(TestOwners.B, clock.UtcNow, "wanted"), cancellationToken: Cancellation);
+        owner.OwnerId = TestOwners.A;
+        var filter = Builders<TestEntry>.Filter.Where(entry => entry.Note == "wanted");
+
+        (await collection.FindIdsAsync(filter, "_id", cancellationToken: Cancellation)).ShouldBe([wanted.Id]);
+        (await collection.FindIdsAsync(filter, "ownerId", cancellationToken: Cancellation)).ShouldBe([TestOwners.A.Value]);
+    }
+
+    [Fact]
     public void AppendOnlyCollection_HasNoWayToChangeOrRemoveADocument()
     {
         var writeMethods = typeof(AppendOnlyCollection<TestEntry>)

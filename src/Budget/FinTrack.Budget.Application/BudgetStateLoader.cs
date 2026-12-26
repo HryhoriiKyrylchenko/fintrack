@@ -1,7 +1,9 @@
+using FinTrack.Budget.Application.Journal;
 using FinTrack.Budget.Domain.Buckets;
 using FinTrack.Budget.Domain.Journal;
 using FinTrack.Budget.Domain.Settings;
 using FinTrack.Budget.Domain.State;
+using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Results;
 using FluentResults;
@@ -19,7 +21,9 @@ namespace FinTrack.Budget.Application;
 /// state, the loader reads the version again after the documents. Every commit raises the version in
 /// the same transaction as its documents, so an unchanged version means no commit landed in between.
 /// When it changed, the loader reads again, at most <see cref="MaxAttempts"/> times, and then fails with
-/// <c>concurrency.conflict</c> (a command is retried by the pipeline; a query answers 409).
+/// <c>concurrency.conflict</c> (a command is retried by the pipeline; a query answers 409). A page of the journal is several reads too,
+/// and is read the same way. Some of them run at the same time, to save round trips; that is safe because all of them start after the
+/// first reading of the version and have completed before the second.
 /// </remarks>
 public sealed class BudgetStateLoader(ILedger ledger, IBudgetStore store)
 {
@@ -27,22 +31,119 @@ public sealed class BudgetStateLoader(ILedger ledger, IBudgetStore store)
     public const int MaxAttempts = 3;
 
     /// <summary>Reads the version, then the owner's documents, then the version again; one consistent state or a conflict.</summary>
-    public async Task<Result<BudgetSnapshot>> LoadAsync(CancellationToken cancellationToken)
+    public Task<Result<BudgetSnapshot>> LoadAsync(CancellationToken cancellationToken) =>
+        ReadAtOneVersionAsync(
+            async version =>
+            {
+                var settings = await store.GetSettingsAsync(cancellationToken).ConfigureAwait(false);
+                var buckets = await store.GetBucketsAsync(cancellationToken).ConfigureAwait(false);
+                var journal = await store.GetJournalAsync(cancellationToken).ConfigureAwait(false);
+                return new BudgetSnapshot(version, settings, buckets, journal);
+            },
+            cancellationToken);
+
+    /// <summary>
+    /// Reads one page of the journal, at most <paramref name="limit"/> entries (<see cref="IBudgetStore.GetJournalPageAsync"/>), with what
+    /// its entries refer to and their reversals, between two equal readings of the version; one consistent page or a conflict. The whole
+    /// journal is not read.
+    /// </summary>
+    public Task<Result<JournalPage>> LoadJournalPageAsync(JournalFilter filter, ReplayPosition? after, int limit, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+        return ReadAtOneVersionAsync(_ => ReadJournalPageAsync(filter, after, limit, cancellationToken), cancellationToken);
+    }
+
+    private async Task<Result<TState>> ReadAtOneVersionAsync<TState>(Func<long, Task<TState>> readAsync, CancellationToken cancellationToken)
     {
         for (var attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             var version = await ledger.GetVersionAsync(BudgetLedger.Name, cancellationToken).ConfigureAwait(false);
-            var settings = await store.GetSettingsAsync(cancellationToken).ConfigureAwait(false);
-            var buckets = await store.GetBucketsAsync(cancellationToken).ConfigureAwait(false);
-            var journal = await store.GetJournalAsync(cancellationToken).ConfigureAwait(false);
+            var state = await readAsync(version).ConfigureAwait(false);
 
             if (await ledger.GetVersionAsync(BudgetLedger.Name, cancellationToken).ConfigureAwait(false) == version)
             {
-                return Result.Ok(new BudgetSnapshot(version, settings, buckets, journal));
+                return Result.Ok(state);
             }
         }
 
-        return Result.Fail<BudgetSnapshot>(AppError.Conflict(ErrorCodes.ConcurrencyConflict));
+        return Result.Fail<TState>(AppError.Conflict(ErrorCodes.ConcurrencyConflict));
+    }
+
+    // Reads that do not need each other's answer run at the same time. The version check holds only if none of them outlives this method, so
+    // Task.WhenAll waits for all of them, also when one fails. Every read started beside a running one is an async method of this class: it
+    // reports any failure through its task and never throws past the running one.
+    private async Task<JournalPage> ReadJournalPageAsync(JournalFilter filter, ReplayPosition? after, int limit, CancellationToken cancellationToken)
+    {
+        // One more than the page shows tells whether another page follows.
+        var pageRead = store.GetJournalPageAsync(filter, after, limit + 1, cancellationToken);
+        var bucketRead = ReadBucketAsync(filter.BucketId, cancellationToken);
+        await Task.WhenAll(pageRead, bucketRead).ConfigureAwait(false);
+
+        var read = await pageRead.ConfigureAwait(false);
+        IReadOnlyList<JournalEntry> entries = [.. read.Take(limit)];
+
+        var referredRead = ReadReferredEntriesAsync(filter, entries, cancellationToken);
+        var reversalsRead = ReadReversalsAsync(entries, cancellationToken);
+        await Task.WhenAll(referredRead, reversalsRead).ConfigureAwait(false);
+
+        return new JournalPage(
+            await bucketRead.ConfigureAwait(false),
+            entries,
+            HasMore: read.Count > limit,
+            await referredRead.ConfigureAwait(false),
+            await reversalsRead.ConfigureAwait(false));
+    }
+
+    // The bucket the filter names, or null when it names none or the owner has no such bucket.
+    private async Task<Bucket?> ReadBucketAsync(Guid? bucketId, CancellationToken cancellationToken)
+    {
+        if (bucketId is not { } id)
+        {
+            return null;
+        }
+
+        var buckets = await store.GetBucketsAsync(cancellationToken).ConfigureAwait(false);
+        return buckets.FirstOrDefault(bucket => bucket.Id == id);
+    }
+
+    // The ID of the reversal of each reversed entry of the page, by the reversed entry's ID.
+    private async Task<Dictionary<Guid, Guid>> ReadReversalsAsync(IReadOnlyList<JournalEntry> page, CancellationToken cancellationToken)
+    {
+        // A reversal cannot be reversed, so only the other entries can have one.
+        List<Guid> reversible = [.. page.Where(entry => entry is not Reversal).Select(entry => entry.Id)];
+        if (reversible.Count == 0)
+        {
+            return [];
+        }
+
+        var reversals = await store.GetReversalsOfAsync(reversible, cancellationToken).ConfigureAwait(false);
+        return reversals.ToDictionary(reversal => reversal.ReversedEntryId.Value, reversal => reversal.Id);
+    }
+
+    // The page's entries by ID, with the ones the filter names and the ones any of them refers to. A pause change refers to its pause, and
+    // that to its plan, so the read repeats until nothing new is referred to: twice at most for the page's own entries.
+    private async Task<Dictionary<Guid, JournalEntry>> ReadReferredEntriesAsync(JournalFilter filter, IReadOnlyList<JournalEntry> page, CancellationToken cancellationToken)
+    {
+        var byId = page.ToDictionary(entry => entry.Id);
+        List<Guid?> wanted = [filter.LoanId, filter.PlanId, .. page.Select(JournalContractMapping.ReferenceOf)];
+        while (true)
+        {
+            List<Guid> missing = [.. wanted.OfType<Guid>().Where(id => !byId.ContainsKey(id)).Distinct()];
+            if (missing.Count == 0)
+            {
+                return byId;
+            }
+
+            var found = await store.GetEntriesAsync(missing, cancellationToken).ConfigureAwait(false);
+            foreach (var entry in found)
+            {
+                byId.Add(entry.Id, entry);
+            }
+
+            // Only what was just found can refer to something new; an ID that has no entry is not asked for again.
+            wanted = [.. found.Select(JournalContractMapping.ReferenceOf)];
+        }
     }
 }
 

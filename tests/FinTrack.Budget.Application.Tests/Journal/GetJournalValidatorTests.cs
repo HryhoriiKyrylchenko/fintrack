@@ -4,7 +4,7 @@ using FinTrack.Shared.Kernel.Journal;
 
 namespace FinTrack.Budget.Application.Tests.Journal;
 
-/// <summary>The shape of a <c>GetJournal</c> query (page size, period, cursor) and the cursor's own format.</summary>
+/// <summary>The shape of a <c>GetJournal</c> query (page size, period, cursor, types) and the cursor's own format.</summary>
 public class GetJournalValidatorTests
 {
     private static readonly ReplayPosition Position = new(new DateOnly(2026, 1, 15), new DateTimeOffset(2026, 1, 15, 9, 30, 0, 123, TimeSpan.Zero),
@@ -48,6 +48,21 @@ public class GetJournalValidatorTests
     [InlineData("not a cursor")]
     [InlineData("AQ")]
     public void Cursor_ThatIsNotOne_IsInvalid(string cursor) => Failure(new GetJournal(Cursor: cursor)).ShouldBe(("Cursor", JournalCursor.FormatRule));
+
+    [Fact]
+    public void Types_OfAnyMember_AlsoRepeated_AreValid()
+    {
+        validator.Validate(new GetJournal(Types: Enum.GetValues<JournalEntryType>())).IsValid.ShouldBeTrue();
+        validator.Validate(new GetJournal(Types: [JournalEntryType.Deposit, JournalEntryType.Deposit])).IsValid.ShouldBeTrue();
+        validator.Validate(new GetJournal(Types: null)).IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Types_ThatNameNone_AreInvalid() => Failure(new GetJournal(Types: [])).ShouldBe(("Types", "NotEmptyValidator"));
+
+    [Fact]
+    public void Types_WithAnUndefinedMember_AreInvalid() =>
+        Failure(new GetJournal(Types: [JournalEntryType.Deposit, (JournalEntryType)999, (JournalEntryType)(-1)])).ShouldBe(("Types", "EnumValidator"));
 
     [Fact]
     public void Cursor_RoundTrips_ThePositionExactly()
