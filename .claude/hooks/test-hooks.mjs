@@ -1,10 +1,12 @@
 // Self-test of the hooks: node .claude/hooks/test-hooks.mjs (from the repository root). Runs each hook as
 // Claude Code does (JSON on stdin) and checks the exit code: 2 blocks, 0 lets the call through.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
+import { sectionNames } from "./test-gate.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..");
@@ -200,9 +202,15 @@ const guard = [
     ["\"/c/Program Files/GitHub CLI/gh.exe\" pr create --title t --body \"mongosh never touches fintrack\"", repoRoot, 0],
     ["dotnet test --project tests/FinTrack.Budget.Infrastructure.IntegrationTests", repoRoot, 0],
 ];
-for (const [command, cwd, expected, tool = "Bash"] of guard) {
-    expect(`bash-guard: ${command.split("\n")[0]}`, run("bash-guard.mjs", { tool_name: tool, tool_input: { command }, cwd }), expected);
-}
+// Each check, and each section of test-gate.mjs, is its own process, so several run at a time.
+const waiting = [
+    ...sectionNames.map(name => () => gateSection(name)),
+    ...guard.map(([command, cwd, expected, tool = "Bash"]) => async () =>
+        expect(`bash-guard: ${command.split("\n")[0]}`, await runAsync("bash-guard.mjs", { tool_name: tool, tool_input: { command }, cwd }), expected)),
+];
+await Promise.all(Array.from({ length: Math.max(2, Math.min(10, availableParallelism() - 1)) }, async () => {
+    for (let next; (next = waiting.shift());) await next();
+}));
 
 // A hook that runs into its time-out (10 s, .claude/settings.json) lets the command through, so very long
 // commands must still be answered quickly.
@@ -217,14 +225,14 @@ const long = {
     "dumps": "mongodump --db ".repeat(20000),
     "nesting": `git commit -m "${"$(echo \"".repeat(2000)}`,
 };
-for (const [name, command] of Object.entries(long)) {
+for (const script of ["bash-guard.mjs", "gate.mjs"]) for (const [name, command] of Object.entries(long)) {
     const start = Date.now();
-    const { status } = run("bash-guard.mjs", { tool_name: "Bash", tool_input: { command }, cwd: repoRoot });
+    const { status } = run(script, { tool_name: "Bash", tool_input: { command }, cwd: repoRoot });
     const seconds = (Date.now() - start) / 1000;
     count++;
     if (seconds > 5 || (status !== 0 && status !== 2)) {
         failures++;
-        console.log(`FAIL bash-guard: a long command (${name}) took ${seconds} s, exit ${status}.`);
+        console.log(`FAIL ${script}: a long command (${name}) took ${seconds} s, exit ${status}.`);
     }
 }
 
@@ -261,6 +269,29 @@ process.exit(failures ? 1 : 0);
 
 function run(script, input) {
     return spawnSync(process.execPath, [join(here, script)], { input: JSON.stringify(input), encoding: "utf8", timeout: 10000 });
+}
+
+async function gateSection(section) {
+    const { status, stdout, stderr } = await runAsync("test-gate.mjs", null, [section], 120000);
+    const results = stdout.split("\n").filter(Boolean).map(line => JSON.parse(line));
+    expect(`${section}: the section ran to its end`, { status, stderr }, results.length ? 0 : -1);
+    for (const [name, passed, detail] of results) {
+        count++;
+        if (passed) continue;
+        failures++;
+        console.log(`FAIL ${name}: ${detail}`);
+    }
+}
+
+function runAsync(script, input, args = [], timeout = 10000) {
+    return new Promise(done => {
+        const child = spawn(process.execPath, [join(here, script), ...args], { stdio: ["pipe", "pipe", "pipe"], timeout });
+        let stderr = "", stdout = "";
+        child.stdout.on("data", data => { stdout += data; });
+        child.stderr.on("data", data => { stderr += data; });
+        child.on("close", status => done({ status, stdout, stderr }));
+        child.stdin.end(JSON.stringify(input));
+    });
 }
 
 function expect(name, result, expected) {

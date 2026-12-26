@@ -1,4 +1,4 @@
-// PostToolUse hook for Edit, MultiEdit and Write (.claude/settings.json): checks the file just written for
+// PostToolUse hook for Edit and Write (.claude/settings.json): checks the file just written for
 // CRLF line endings, a UTF-8 BOM and invisible characters (zero-width spaces, direction marks).
 // The repository is LF throughout (.gitattributes), except *.cmd and *.bat.
 // Exit code 2 shows the finding to Claude; the edit itself has already happened.

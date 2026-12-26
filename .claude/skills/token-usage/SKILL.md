@@ -7,7 +7,7 @@ argument-hint: "[step branch or session id prefix]"
 
 # Measure a step's token usage
 
-Every session is measured when it ends: the `SessionEnd` hook (`.claude/hooks/session-usage.mjs`, registered in `.claude/settings.local.json`) appends one JSON line per session to `.claude/metrics/sessions.jsonl` (ignored by git). Lines hold counts only. A session that was resumed has one line per end; the last line of a session is the whole of it.
+Every session is measured when it ends: the `SessionEnd` hook (`.claude/hooks/session-usage.mjs`, registered in `.claude/settings.json`) appends one JSON line per session to `.claude/metrics/sessions.jsonl` (ignored by git). Lines hold counts only. A session that was resumed has one line per end; the last line of a session is the whole of it.
 
 **Plan steps are recorded automatically**: `run-plan-step` (section 1, Prepare) runs the `--branch` command below on the next step's branch and commits the block there. Run this skill by hand for anything else, such as a session that was not a plan step, or to check a step again.
 

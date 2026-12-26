@@ -8,6 +8,16 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// A failed import would exit 1, which lets the command run: block instead.
+let shell;
+try {
+    shell = await import("./shell-parts.mjs");
+} catch (error) {
+    process.stderr.write(`Blocked by .claude/hooks/bash-guard.mjs: shell-parts.mjs does not load (${error?.message ?? error}); fix it with the Edit tool.\n`);
+    process.exit(2);
+}
+const { keepOthers, splitCommands } = shell;
+
 const repoRoot = resolve(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
 
 // The local database `fintrack` holds the developer's real data, and so does a copy of it: restored by
@@ -180,98 +190,6 @@ function dumpsOtherDatabases(text, ran) {
 function withoutGit(cmd, powerShell) {
     const { parts, closed } = splitCommands(cmd, 0, powerShell, false);
     return closed ? keepOthers(parts) : cmd;
-}
-
-function keepOthers(parts) {
-    const git = /^\s*(?:(?:then|do|else|if|while|until|time|!)\s+|\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)\s+)*(?:"(?:[^"]*[/\\])?(?:git|gh)(?:\.exe)?"|'(?:[^']*[/\\])?(?:git|gh)(?:\.exe)?'|"?\$\{?(?:git|gh)\}?"?|(?:[^\s"']*[/\\])?(?:git|gh)(?:\.exe)?)(?=\s|$)/i;
-    return parts.map(part => git.test(part.text) ? part.nested.join("\n") + "\n" : part.text).join("");
-}
-
-// Splits at ; & | newlines and brackets outside quotes. Each part keeps its text (heredoc bodies and the
-// separator after it included) and what its "$(...)" run. Only as much shell grammar as this guard needs.
-function splitCommands(text, start, powerShell, nested) {
-    const parts = [];
-    let part, heredocs = [], depth = 0, braces = 0, i = start;
-    const next = () => { part = { text: "", nested: [], heredoc: false }; parts.push(part); };
-    const take = end => { part.text += text.slice(i, end); i = end; };
-    const open = () => ({ parts, end: text.length, closed: false });
-    next();
-    while (i < text.length) {
-        const c = text[i], before = i > start ? text[i - 1] : "\n";
-        const hereString = powerShell && /^@(["'])[ \t]*\r?\n/.exec(text.slice(i, i + 80));
-        if (hereString) {
-            const end = text.indexOf(`\n${hereString[1]}@`, i + 2);
-            if (end < 0) return open();
-            take(end + 3);
-        } else if (c === (powerShell ? "`" : "\\")) {
-            take(i + 2);
-        } else if (c === "'") {
-            let end = i + 1;
-            while (end < text.length && text[end] !== "'") end += before === "$" && !powerShell && text[end] === "\\" ? 2 : 1;
-            if (end >= text.length) return open();
-            take(end + 1);
-        } else if (c === "\"") {
-            take(i + 1);
-            while (i < text.length && text[i] !== "\"") {
-                if (text[i] === (powerShell ? "`" : "\\")) {
-                    take(i + 2);
-                } else if (text.startsWith("$(", i)) {
-                    const inner = splitCommands(text, i + 2, powerShell, true);
-                    if (!inner.closed) return open();
-                    const commands = inner.parts.filter(p => p.text.trim());
-                    // "$(cat <<'EOF' ...)" only passes text on: the usual form of a long commit message.
-                    const message = commands.length === 1 && commands[0].heredoc && /^\s*cat\b/.test(commands[0].text);
-                    if (!message) part.nested.push(keepOthers(inner.parts));
-                    take(inner.end);
-                } else {
-                    take(i + 1);
-                }
-            }
-            if (i >= text.length) return open();
-            take(i + 1);
-        } else if (c === "#" && /[\s;&|(]/.test(before)) {
-            const end = text.indexOf("\n", i);
-            take(end < 0 ? text.length : end);
-        } else if (!powerShell && text.startsWith("<<<", i)) {
-            take(i + 3);
-        } else if (!powerShell && text.startsWith("<<", i)) {
-            const heredoc = /^<<(-?)[ \t]*\\?(["']?)([\w.-]+)\2/.exec(text.slice(i, i + 200));
-            if (heredoc) heredocs.push({ part, tabs: heredoc[1] !== "", word: heredoc[3] });
-            take(i + (heredoc ? heredoc[0].length : 2));
-        } else if (c === "\n") {
-            take(i + 1);
-            for (const heredoc of heredocs) {
-                heredoc.part.heredoc = true;
-                for (let done = false; !done;) {
-                    if (i >= text.length) return open();
-                    const lineEnd = text.indexOf("\n", i);
-                    const end = lineEnd < 0 ? text.length : lineEnd;
-                    const line = text.slice(i, end).replace(/\r$/, "");
-                    done = (heredoc.tabs ? line.replace(/^\t+/, "") : line) === heredoc.word;
-                    heredoc.part.text += text.slice(i, end + 1);
-                    i = Math.min(end + 1, text.length);
-                }
-            }
-            heredocs = [];
-            next();
-        } else if (nested && c === ")" && depth === 0) {
-            return { parts, end: i + 1, closed: true };
-        } else if (c === "{" && !/[\s;&|(]/.test(before)) {
-            braces++; // stash@{0}, ${name}
-            take(i + 1);
-        } else if (c === "}" && braces > 0) {
-            braces--;
-            take(i + 1);
-        } else if (/[;|(){}]/.test(c) || (c === "&" && before !== ">" && text[i + 1] !== ">")) {
-            if (c === "(") depth++;
-            if (c === ")") depth--;
-            take(i + 1);
-            next();
-        } else {
-            take(i + 1);
-        }
-    }
-    return { parts, end: i, closed: !nested && heredocs.length === 0 };
 }
 
 function currentBranch(cwd) {

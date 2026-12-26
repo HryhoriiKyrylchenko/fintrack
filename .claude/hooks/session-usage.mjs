@@ -1,4 +1,4 @@
-// SessionEnd hook (registered in .claude/settings.local.json, so it runs only on machines that opt in):
+// SessionEnd hook (.claude/settings.json):
 // measures the session that just ended with the token-usage skill's script and appends one JSON line to
 // .claude/metrics/sessions.jsonl (ignored by git). The skill `token-usage` reads that log.
 //

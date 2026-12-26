@@ -232,7 +232,8 @@ $RECYCLE.BIN/
 *.swp
 *.swo
 .claude/settings.local.json
-# Token usage log written by the SessionEnd hook (.claude/hooks/session-usage.mjs)
+# Token usage and agent log (.claude/hooks/session-usage.mjs and gate.mjs), gate records (gate.mjs)
 .claude/metrics/
+.claude/state/
 CLAUDE.local.md
 **/CLAUDE.local.md

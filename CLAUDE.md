@@ -8,7 +8,7 @@ Guidance for Claude Code in this repository. It loads in every session and subag
 | `.claude/rules/shell.md` | shell, dotnet and file-editing pitfalls | always |
 | `.claude/skills/run-plan-step` | orchestrating a plan step: agents, models, review rounds, PR flow | skill |
 | `.claude/skills/finish-step`, `fix-bug`, `e2e-run`, `mutation-testing` | "done means"; finding and fixing a bug; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
-| `.claude/settings.json`, `.claude/hooks/` | deny rules; hooks that block known-wrong commands (any command on the real `fintrack` database or a restored copy of it, the Api started without a `fintrack_e2e_*` one) and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
+| `.claude/settings.json`, `.claude/hooks/` | deny rules; the gates: a push needs `scripts/dev/verify.ps1` and an approval by `code-reviewer` on exactly this content (skill `finish-step`), subagents do not write with git, and only the developer merges; hooks that block known-wrong commands (any command on the real `fintrack` database or a restored copy of it, the Api started without a `fintrack_e2e_*` one) and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
 | `docs/ARCHITECTURE.md` | the specification; read the sections a task touches | on demand |
 | `docs/DECISIONS.md` | the decision log (why a rule exists) | design questions only |
 | `docs/CONVENTIONS.md` | versions and packages, CI, rare commands, solution layout | adding a package or project |
@@ -100,6 +100,7 @@ Which model a step uses, and the review rounds, are in the skill `run-plan-step`
 ```
 pwsh scripts/check-prereqs.ps1  # prerequisites and MongoDB replica-set state (docs/LOCAL-SETUP.md)
 pwsh scripts/run-local.ps1      # Azurite + Api (:7071) + Web (:5180); Ctrl+C stops all. E2E runs and screenshots: skill e2e-run
+pwsh scripts/dev/verify.ps1     # the whole check before a push: hygiene, builds, all tests, Sonar
 dotnet build
 dotnet test                     # Microsoft.Testing.Platform runner (global.json)
 dotnet test --project <path>    # one project (MTP needs --project); integration tests need MongoDB:

@@ -15,8 +15,14 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
 |---|---|
 | 1 Tests first; 3 builds; 4 touched projects and the longer model test; 6 for its own files | the implementer |
 | 2 Hand mutations; 5 End to end | `test-writer` |
-| 3 Sonar; 4 the whole suite; 6 for the whole diff; 7 Result note; 8 Docs sync | the orchestrator |
+| 3 Sonar, 4 the whole suite and 6 for the whole diff, all with `scripts/dev/verify.ps1`; 7 Result note; 8 Docs sync | the orchestrator |
 | None: it uses the results in its brief | `code-reviewer` |
+
+**The gates.** `pwsh scripts/dev/verify.ps1` runs items 3, 4 (the whole suite) and 6 in one go and prints a short verdict, with the logs' path. Run it in the background, after the docs sync, while no other build runs. Its result and the verdict of `code-reviewer` are stored for exactly the content they saw, and a hook blocks `git push` and `gh pr create` without both.
+- Any later change makes both stale, a comment or a doc too. Only `docs/plans/` is exempt, so the Result note comes last; the push still scans every commit for secrets and personal data. A new commit does not take such a value out of the history: stop and tell the developer.
+- `node .claude/hooks/gate.mjs status` shows where the gates stand. Commit and push in two commands.
+- Sonar findings do not fail the run: fix them, or name the reason for each that stays.
+- If a gate is wrong, say so and stop; never work around it.
 
 ## The checklist
 
