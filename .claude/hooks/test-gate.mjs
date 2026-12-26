@@ -1,5 +1,5 @@
-// Self-test of gate.mjs and scripts/dev/hygiene.mjs, called by test-hooks.mjs; the sections of test-workflow.mjs
-// (the scripts of the orchestrator) run with them. Each section works in a throwaway
+// Self-test of gate.mjs, scripts/dev/hygiene.mjs and scripts/dev/verify.ps1 (needs pwsh), called by test-hooks.mjs;
+// the sections of test-workflow.mjs (the scripts of the orchestrator) run with them. Each section works in a throwaway
 // git repository of its own in the temp folder, with copies of the hooks, so the sections run at the same time
 // and never touch this repository or its gates.
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
@@ -7,7 +7,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stepContext, workflowReport } from "./test-workflow.mjs";
 
@@ -16,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const sections = {
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
-    pushes, reviews, edits, hygiene, stepContext, workflowReport,
+    pushes, reviews, edits, hygiene, verifyScript, stepContext, workflowReport,
 };
 export const sectionNames = Object.keys(sections);
 
@@ -230,7 +230,9 @@ function reviews(repo, check) {
     check("gate: review, but not give it back", recorded() === "CHANGES REQUIRED", `recorded ${recorded()}`);
 
     hook(repo, { hook_event_name: "SubagentStart", agent_type: "ledger", agent_id: "l1" });
+    for (const event of ["SubagentStart", "SubagentStop"]) hook(repo, { hook_event_name: event, agent_type: "orchestrator", agent_id: "main-session" });
     const events = readFileSync(join(repo, ".claude/metrics/events.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line));
+    check("gate: the main session's own agent type is not logged", !events.some(e => e.agent === "orchestrator"), "it is in the log");
     check("gate: the log has the agent's start, the verdicts and the blocked pushes",
         events.some(e => e.event === "agent-start" && e.agent === "ledger" && e.branch) && events.some(e => e.verdict === "APPROVE") && events.some(e => e.event === "blocked"), "a line is missing");
     check("gate: the repository's index and objects are untouched", git(repo, "status", "--porcelain").includes(" M src/a.cs"), git(repo, "status", "--porcelain"));
@@ -301,6 +303,48 @@ function hygiene(repo, check) {
     commit(repo, "removed file");
     const history = scan();
     check("hygiene: what a later commit removed is still found", history.status === 1 && /commit \w+: src\/a\.cs:2: .*payment card/.test(history.stdout) && /commit \w+: local\.settings\.json: /.test(history.stdout), history.stdout);
+}
+
+// The real verify.ps1. A stub dotnet, first on the PATH, and a stub Sonar check stand in for the builds.
+function verifyScript(repo, check) {
+    // The stub self-test is on main, so that only the changed verify.ps1 can start it.
+    write(repo, ".claude/hooks/test-hooks.mjs", "console.log(\"the stub self-test ran\");\n");
+    commit(repo, "stub self-test");
+    git(repo, "branch", "-f", "main", "HEAD");
+    write(repo, "src/a.cs", "class A { int x; }\n");
+    copyFileSync(join(here, "../../scripts/dev/verify.ps1"), join(repo, "scripts/dev/verify.ps1"));
+    write(repo, "scripts/dev/sonar-check.ps1", "param([string] $Base)\n1..45 | ForEach-Object { \"finding $_ of the stub\" }\n'sonar-check: 45 findings in 1 changed files.'\nexit 1\n");
+    // In an ignored folder, so that what a stub does is no change of the content.
+    const stubs = join(repo, ".claude/metrics/stubs"), temp = join(repo, ".claude/metrics/temp");
+    mkdirSync(temp, { recursive: true });
+    const dotnet = test => write(repo, ".claude/metrics/stubs/dotnet.ps1",
+        `if ($args[0] -eq 'test') { ${test} }\nelse { '    0 Warning(s)' }\nexit 0\n`);
+    const path = Object.keys(process.env).find(name => name.toUpperCase() === "PATH") ?? "PATH";
+    const env = { ...process.env, [path]: stubs + delimiter + process.env[path], TEMP: temp, TMP: temp, TMPDIR: temp };
+    const run = (extra = {}) => spawnSync("pwsh", ["-NoProfile", "-File", join(repo, "scripts/dev/verify.ps1")], { cwd: repo, encoding: "utf8", timeout: 90000, env: { ...env, ...extra } });
+    const logged = () => {
+        const file = join(repo, ".claude/metrics/events.jsonl");
+        return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").map(line => JSON.parse(line)).filter(e => e.event === "verify").map(e => e.result) : [];
+    };
+    const expect = (name, result, status, recorded, events, shown, hidden = []) => {
+        const output = `${result.stdout}${result.stderr}`;
+        const passed = result.status === status && stored(repo, "verify")?.result === recorded && logged().join() === events
+            && shown.every(text => output.includes(text)) && !hidden.some(text => output.includes(text));
+        check(`verify.ps1: ${name}`, passed, `exit ${result.status}, expected ${status}; recorded ${stored(repo, "verify")?.result}; logged ${logged()}. ${result.error?.message ?? ""} ${output.slice(-1500)}`);
+    };
+
+    dotnet("'total: 3'; 'failed: 0'; 'skipped: 0'");
+    expect("Sonar findings are printed and do not fail the run", run(), 0, "pass", "pass",
+        ["hooks          the stub self-test ran", "Sonar          sonar-check: 45 findings", "    finding 1 of the stub", "    finding 40 of the stub", "verify: PASSED"], ["finding 41 of the stub"]);
+
+    dotnet("throw 'the stub crashed'");
+    expect("a crash is recorded as a failed run", run(), 1, "fail", "pass,fail", ["could not run: the stub crashed", "verify: FAILED"]);
+
+    // Without a content hash there is nothing to record.
+    const before = stored(repo, "verify")?.at;
+    const noHash = run({ GIT_DIR: join(repo, "no-such-folder") });
+    expect("a crash before the content hash records nothing", noHash, 1, "fail", "pass,fail", ["could not run: the content hash could not be made"]);
+    check("verify.ps1: the earlier record stays", stored(repo, "verify")?.at === before, "it was written again");
 }
 
 // ---- Helpers ----

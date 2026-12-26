@@ -32,7 +32,8 @@ console.log("Not in the logs: how often the developer was asked, and what the de
 
 function agents() {
     const runs = [], open = new Map();
-    for (const entry of events.filter(e => e.agent)) {
+    // Older logs have events of the main session's own agent type, which are no agent runs (gate.mjs).
+    for (const entry of events.filter(e => e.agent && e.agent !== "orchestrator")) {
         if (entry.event === "agent-start") {
             const run = { agent: entry.agent, id: entry.id, start: entry.at, end: null, verdict: null };
             open.set(entry.id, run);

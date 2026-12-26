@@ -104,7 +104,7 @@ export function workflowReport(repo, check) {
 
     log("events.jsonl", [
         event(0, "agent-start", { agent: "ledger", id: "l1" }), event(5, "agent-stop", { agent: "ledger", id: "l1" }),
-        event(6, "agent-stop", { agent: "", id: "helper" }),
+        event(6, "agent-stop", { agent: "", id: "helper" }), event(7, "agent-stop", { agent: "orchestrator", id: "main-session" }),
         event(8, "verify", { tree: "a".repeat(40), result: "fail", changed: true }), event(12, "verify", { tree: "b".repeat(40), result: "pass", changed: false }),
         event(13, "agent-start", reviewer), event(15, "agent-stop", { ...reviewer, verdict: "CHANGES REQUIRED", note: "" }),
         event(16, "blocked", { ref: "HEAD", tree: "b".repeat(40), missing: ["not reviewed"] }),
@@ -112,7 +112,7 @@ export function workflowReport(repo, check) {
         event(40, "agent-start", { agent: "test-writer", id: "t1" }),
         { ...event(22, "blocked", { missing: ["another branch"] }), branch: "other" },
     ]);
-    run("no session logged yet", 0, ["11 of 11 events belong to no logged session"], ["| Session |"]);
+    run("no session logged yet", 0, ["12 of 12 events belong to no logged session"], ["| Session |"]);
 
     const agent = (name, cacheRead, agentCtx = null) => ({ agent: name, model: "m", turns: 2, firstCtx: 20000, agentCtx, peakCtx: 90000, input: 1, cacheWrite: 1, cacheRead, output: 1000 });
     const session = (id, from, to, agents) => ({ session: id, from: at(from), to: at(to), agents });
@@ -124,8 +124,8 @@ export function workflowReport(repo, check) {
     run("a whole run", 0, [
         "first to last event: 40 min", "| ledger `l1` | 1 | 5 min | - |", "| code-reviewer `r1` | 2 | 1 min | APPROVE |", "| test-writer `t1` | 1 | no end logged | - |",
         "Review rounds: 2 (CHANGES REQUIRED, APPROVE)", "2 runs, 1 failed", "files changed during the run", "Blocked pushes: 1", "not reviewed",
-        "1 of 11 events belong to no logged session", "| 20.0k | 50.0k | 90.0k | 3.0M |", "| **total** | | | 4 | | | | 4.0M |", "75 % of the cache reads",
-    ], ["another branch", "bbbbbbbb", "999.0M", "helper"]);
+        "1 of 12 events belong to no logged session", "| 20.0k | 50.0k | 90.0k | 3.0M |", "| **total** | | | 4 | | | | 4.0M |", "75 % of the cache reads",
+    ], ["another branch", "bbbbbbbb", "999.0M", "helper", "orchestrator"]);
     run("an unknown branch", 1, ["The log has: stage-9/01-x, other"], [], ["nope"]);
     run("no branch", 1, ["usage:"], [], []);
 }
