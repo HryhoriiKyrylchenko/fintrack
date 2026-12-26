@@ -7,6 +7,19 @@ description: The FinTrack "done means" checklist for a plan step or a code task,
 
 Do each item, or say why it does not apply. Report what was verified and what was not; never claim an unrun check.
 
+## Who does what
+
+In a plan step each check has one owner, so that nobody repeats it. A single task without an orchestrator does all of them.
+
+| Item | Owner |
+|---|---|
+| 1 Tests first; 3 builds; 4 touched projects and the longer model test; 6 for its own files | the implementer |
+| 2 Hand mutations; 5 End to end | `test-writer` |
+| 3 Sonar; 4 the whole suite; 6 for the whole diff; 7 Result note; 8 Docs sync | the orchestrator |
+| None: it uses the results in its brief | `code-reviewer` |
+
+## The checklist
+
 1. **Tests first** were written for every new rule and every failure branch. Properties (CsCheck) cover each new invariant or calculation. A new Budget command is in `BudgetModelTests` (generator, `Kind`, its case, the accepted-and-rejected coverage check) and `StateKeepsChangingTests`.
 2. **Hand mutations:** break the new code 3 to 5 times, one change at a time, each compiling. Confirm that a test fails each time, then restore the code. Report each mutation and how many tests caught it, and report equivalent mutants honestly. Stryker runs on whole projects only, in its own step.
    - Use a harness script (a `.ps1` in the scratchpad), run from the repository root:

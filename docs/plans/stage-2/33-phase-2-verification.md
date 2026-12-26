@@ -17,9 +17,9 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
        - several currencies with JPY, and rates that go away and come back.
      - *A finding* gives the steps, what was expected and why (rule or document), what happened, and a screenshot. The agent changes no production code.
      - *Triage by the orchestrator, then the developer:* wrong or lost money data, or a page that cannot be used, stops the phase until fixed; other faults are fixed now or listed as open with the developer's agreement; a wish goes to "Deliberately deferred".
-     - *A bug* gets its own `fix/` branch and pull request (`debugger`, or `ledger` for the write path), with a regression test at the lowest level that shows it: a domain test for a calculation, `Behaviour/` only for what needs a browser.
+     - *A bug* gets its own `fix/` branch and pull request (skill `fix-bug`, by the area's agent; `ledger` for the write path), with a regression test at the lowest level that shows it: a domain test for a calculation, `Behaviour/` only for what needs a browser.
   3. **Upgrade rehearsal, by the developer only** (instructions below). Claude never reads or writes the real data, the backup, the restored copy or the fingerprint files. The developer reports "equal", or the differing paths, which name fields and hold no amounts.
-     - *Needs first* (`implementer`, tested on two invented files): a switch `-IgnoreAdded` for `scripts/dev/api-fingerprint.ps1 -Compare`. It counts the properties that exist only in the second file and does not list them. Today each of them is a difference and the list ends after 20, so the fields that phase 2 adds could hide a changed figure.
+     - *Needs first* (`backend-implementer`, tested on two invented files): a switch `-IgnoreAdded` for `scripts/dev/api-fingerprint.ps1 -Compare`. It counts the properties that exist only in the second file and does not list them. Today each of them is a difference and the list ends after 20, so the fields that phase 2 adds could hide a changed figure.
   4. **Manual check by the developer, about 15 minutes,** on `fintrack_e2e_2_step33`:
      - *a real phone:* Overview, a deposit with the on-screen keyboard, a chart, the *More* sheet. The app answers only on `localhost`, so an Android phone needs a USB cable and port forwarding of 5180 and 7071 in Chrome's `chrome://inspect`. Do not open the Api to the network for this: it has no login before phase 6. With an iPhone this part waits for phase 6;
      - *keyboard only:* a deposit and an allocation from start to end, with the focus always visible;
@@ -29,7 +29,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
      - README, GETTING-STARTED (charts, goals, automatic allocation, accounts and home accounts, what is still missing), ARCHITECTURE 8 (phase 2 complete; the money ledger's phase as decided in C26), CLAUDE.md "Current phase: 3", not planned yet.
      - Check that GETTING-STARTED still says the migration tool (C23) stays until phase 6.
 - **Done when:** every item ticked with its evidence; the suite green on the final commit, after the last fix; the rehearsal reported by the developer, or skipped by the developer in writing; no open finding of the first kind.
-- **Depends on:** all, 32b to 32d included. **Agent:** orchestrator; `test-writer` (part 2); `implementer` (the switch in part 3); the developer (parts 3 and 4).
+- **Depends on:** all, 32b to 32d included. **Agent:** orchestrator; `test-writer` (part 2); `backend-implementer` (the switch in part 3); the developer (parts 3 and 4).
 
 ## Upgrade rehearsal: instructions for the developer
 

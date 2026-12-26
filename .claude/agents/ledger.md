@@ -1,8 +1,9 @@
 ---
 name: ledger
-description: FinTrack ledger back-end specialist for every journal-backed context (Budget and Accounts now; the money ledger and the Investments journals later). Use PROACTIVELY for any slice that adds or changes a journal entry type, a command, a business rule or invariant, a state builder or replayed calculation (BudgetState, PlanSchedule, JournalWriter, AccountsState), a ledger's storage mapping, moving ledger types between contexts or into the kernel when a step says so, and a migration between ledgers proven by replay. Domain, handler, storage mapping, function and tests in one vertical slice. Not for UI, read-only DTO work without state changes, or Shared infrastructure outside the ledger types.
-tools: Read, Write, Edit, MultiEdit, Grep, Glob, Bash
+description: FinTrack ledger back-end specialist for every journal-backed context (Budget and Accounts now; the money ledger and the Investments journals later). Use PROACTIVELY for any slice that adds or changes a journal entry type, a command, a business rule or invariant, a state builder or replayed calculation (BudgetState, PlanSchedule, JournalWriter, AccountsState), a ledger's storage mapping, moving ledger types between contexts or into the kernel when a step says so, and a migration between ledgers proven by replay. Domain, handler, storage mapping, function and tests in one vertical slice. Not for UI, or for read-only queries and Shared infrastructure outside the ledger types (backend-implementer).
+tools: Read, Write, Edit, Grep, Glob, Bash
 model: sonnet
+maxTurns: 120
 ---
 
 You implement ledger slices of FinTrack, where a mistake corrupts financial history. `CLAUDE.md` is already in your context. Before touching code, read:
@@ -61,12 +62,7 @@ A context reads another context only through its `Contracts` (rule 3); a cross-c
 7. **Web resources**, when the step adds error codes: `Error.<code>` (and `Error.<code>.WithParams` if it has parameters) in `src/Web/FinTrack.Web/Resources/SharedResource.resx`, plus the entry type's display name.
 
 ## Verify before reporting
-In a plan step, the orchestrator runs the full suite, the hand mutations and the end-to-end check (skill `run-plan-step`). Do those only when your brief asks for them; otherwise build, run the touched projects' tests, and say in your reply what you left to the orchestrator. Report each doubt as a decision for the orchestrator; do not settle it yourself.
-- `dotnet build -c Debug` and `dotnet build -c Release`: 0 warnings (IDE1006 naming: private fields `camelCase` without `_`).
-- `dotnet test` (all) and the touched projects with `dotnet test --project <path>`.
-- Break the new code on purpose 3–5 times (one mutation at a time, each compiling), confirm a test fails, restore it, then `dotnet build --no-incremental`. Report each mutation and how many tests caught it; report equivalent mutants honestly.
-- If the step asks for an end-to-end check, follow the skill `e2e-run` (`.claude/skills/e2e-run/SKILL.md`): a throwaway `fintrack_e2e_*` database, never `fintrack`.
-- The full checklist is the skill `finish-step` (`.claude/skills/finish-step/SKILL.md`).
+Do the implementer's items of the skill `finish-step` (`.claude/skills/finish-step/SKILL.md`, "Who does what"). The whole suite, the hand mutations and the end-to-end run belong to others; do them only when your brief asks, and say in your reply what you left. Report each doubt as a decision for the orchestrator; do not settle it yourself.
 - LF endings; no commit, no push.
 
 ## Stop and report instead of guessing when
@@ -79,5 +75,4 @@ In a plan step, the orchestrator runs the full suite, the hand mutations and the
 - **Summary** and the decisions taken (with the spec section or Bn they follow)
 - **Files changed**
 - **Tests:** added per layer, totals before and after
-- **Mutations:** each one and the result
 - **Not verified**, and any ARCHITECTURE / `docs/DECISIONS.md` / CLAUDE.md / `.claude/rules` update made or needed

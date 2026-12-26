@@ -5,8 +5,9 @@ Guidance for Claude Code in this repository. It loads in every session and subag
 | Where | What | Loaded |
 |---|---|---|
 | `.claude/rules/backend.md`, `web.md`, `tests.md` | conventions per area | automatically, when files under `src/` or `tests/` are read; read the file yourself if it is not in your context |
+| `.claude/rules/shell.md` | shell, dotnet and file-editing pitfalls | always |
 | `.claude/skills/run-plan-step` | orchestrating a plan step: agents, models, review rounds, PR flow | skill |
-| `.claude/skills/finish-step`, `e2e-run`, `mutation-testing` | "done means"; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
+| `.claude/skills/finish-step`, `fix-bug`, `e2e-run`, `mutation-testing` | "done means"; finding and fixing a bug; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
 | `.claude/settings.json`, `.claude/hooks/` | deny rules; hooks that block known-wrong commands (any command on the real `fintrack` database or a restored copy of it, the Api started without a `fintrack_e2e_*` one) and flag CRLF, BOM and invisible characters after an edit | always (enforced, not read) |
 | `docs/ARCHITECTURE.md` | the specification; read the sections a task touches | on demand |
 | `docs/DECISIONS.md` | the decision log (why a rule exists) | design questions only |
@@ -85,7 +86,14 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 
 ## Agents
 
-Project agents in `.claude/agents/` (`ledger`, `frontend-implementer`, `code-reviewer`, `planner`, `test-writer`) replace global agents of the same name. The global `implementer`, `senior-implementer`, `scaffolder` and `debugger` are used as they are. Which agent and model a step uses, and the review rounds, are in the skill `run-plan-step`. Bugs → `debugger`; when its fix touches an invariant or the write path, the fix goes to `ledger`.
+Use only the project agents in `.claude/agents/`; they replace every global agent, also those of the same name, so that the work is the same on any machine.
+
+- **Plan:** `planner`, then `plan-reviewer`, at most two revisions, then the developer approves.
+- **Build:** `ledger` when the work writes journal entries or changes replayed state; `backend-implementer` for all other back-end work; `frontend-implementer` for the Web app.
+- **Check:** `test-writer` (end-to-end runs, mutations, later tests) and `code-reviewer` (after every code change).
+- **Bugs:** the area's implementer, with the skill `fix-bug`; a fix that touches an invariant or the write path goes to `ledger`.
+
+Which model a step uses, and the review rounds, are in the skill `run-plan-step`. How this workflow is being changed: `docs/plans/workflow-plan.md`.
 
 ## Commands
 

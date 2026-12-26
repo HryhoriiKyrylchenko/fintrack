@@ -34,23 +34,21 @@ Use the agent from the step's **Agent** field:
 | Work | Agent | Model |
 |---|---|---|
 | Ledger write path (Budget, Accounts, later every journal), replayed state, rules, invariants, moves between ledgers and their migrations | `ledger` | sonnet; pass `model: "opus"` for a C step |
-| Read-only queries and DTOs, a refactor inside one project | `implementer` | sonnet |
-| Kernel, `Shared.Infrastructure`, work across contexts outside the ledgers, upcasters, auth | `senior-implementer` | opus |
+| Every other back-end change: queries, reports, DTOs, FX, kernel, `Shared.Infrastructure`, work across contexts, upcasters, auth, scripts, mechanical copies | `backend-implementer` | sonnet; pass `model: "opus"` for the kernel, `Shared.Infrastructure`, auth or an upcaster |
 | Web | `frontend-implementer` | sonnet |
-| Mechanical copies | `scaffolder` | haiku |
 | Tests after the fact, mutation testing, the verification run (e2e and hand mutations, section 3) | `test-writer` | sonnet |
-| Bugs, failing builds or tests | `debugger` | sonnet; it stops when the fix touches an invariant or the write path, and the fix goes to `ledger` |
+| Bugs, failing builds or tests | the area's implementer, with the skill `fix-bug` | as above; a fix that touches an invariant or the write path goes to `ledger` |
+| A step file that no longer fits the code, or that failed its review twice | `planner` (mode drift or rescope) | opus |
 | Docs-only (R) steps | you, the orchestrator | — |
 
-Brief the agent with only what it needs. Subagents start cold, and `CLAUDE.md` and the path rules load by themselves.
+Brief the agent with only what it needs. Subagents start cold, and `CLAUDE.md`, `.claude/rules/shell.md` and the path rules load by themselves, so do not repeat them.
 
 - The step file path, and the decision files or anchors it names (`decisions.md#c13`).
 - The scenario rows it must run, if any (`scenario.md`).
 - The results of earlier steps it relies on: a few lines, not whole Result notes.
-- "Follow the skill `finish-step`; for the end-to-end run, the skill `e2e-run`."
+- "Do the implementer's items of the skill `finish-step`."
 - "Do not read the whole plan, `docs/DECISIONS.md` or the previous stage plans unless the step file sends you there."
 - "Do not run the end-to-end run, the hand mutations or the full suite: the orchestrator does. Report each doubt as a decision for the orchestrator; do not settle it yourself."
-- The shell pitfalls from `CLAUDE.local.md` if that file exists, Python above all: never `python -c` or `python -`; a script file in the scratchpad, run with `python -I`; the Edit tool for edits.
 
 **A C step is briefed in two slices**, each a new agent call with a fresh context (a new `Agent` call, not `SendMessage` to the first agent). In plan 2 step 16, one `ledger` call ran 184 turns up to 366k context and took 76 % of the step's tokens (`.claude/skills/token-usage/results.md`).
 - **Slice 1, the pure layers:** Domain and Application with their tests (state, rules, invariants, handlers, the model test).
@@ -87,14 +85,15 @@ Then stop and tell the developer: "Good point to `/compact`, or to start a new s
 
 Then open 2 to 4 key screenshots yourself (the main result at 360 px dark and 1280 px light, and any it flags), and read the stored journal summary it reports. A finding from the run is a fix for the implementer, as in a review. Never run the mutation harness while the reviewer is reading the files it edits.
 - Run `code-reviewer` with the step file path and the branch. Tell it:
+  - The results of the build and of the whole suite; it does not repeat them.
   - Give a verdict on each decision taken during the step.
   - Check the docs against the code and against each other.
   - No `git add` or `git add -N`.
   - No builds or test runs while you build.
 - **CHANGES REQUIRED:** send only the CRITICAL and MAJOR findings back to the same agent with `SendMessage`, saying "the step file and the rules are unchanged; fix only these". Then review again.
-- Escalate a `ledger` run on sonnet to `model: "opus"` (instead of handing it to `senior-implementer`) when the review reports a CRITICAL finding, or the same MAJOR finding twice.
+- Escalate an implementer on sonnet to `model: "opus"` when the review reports a CRITICAL finding, or the same MAJOR finding twice.
 - After 2 fix rounds, stop and ask the developer.
-- Fix MINOR findings and NITs too, or list them in the Result note.
+- Fix MINOR findings too, or list them in the Result note.
 - Stop each agent with `TaskStop` once its work is done or taken over. An agent that already completed answers "not running": that is fine. Before you report, and before committing, check that none is left running.
 
 ## 4. Close
