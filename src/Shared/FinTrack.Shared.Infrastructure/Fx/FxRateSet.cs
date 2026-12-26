@@ -13,13 +13,20 @@ namespace FinTrack.Shared.Infrastructure.Fx;
 /// </summary>
 /// <remarks>
 /// Stored shape, mapped by hand: <c>{ _id, schemaVersion, base: "EUR", date: "yyyy-MM-dd",
-/// rates: { PLN: Decimal128, USD: Decimal128 }, fetchedAt }</c>. <c>date</c> sorts as a string in
-/// date order. Rates are kept as published (units per EUR), not rounded.
+/// rates: { PLN: Decimal128, USD: Decimal128 }, fetchedAt, notPublished: ["CNY"] }</c>. <c>date</c> sorts as a
+/// string in date order. Rates are kept as published (units per EUR), not rounded. <c>notPublished</c> is
+/// optional: it is not written when empty, and a set without it (every set stored before plan 2 step 31b) reads
+/// as empty.
+/// <para>
+/// For each currency a set has a rate, or names it in <see cref="NotPublished"/>, or says nothing: it was never
+/// asked for on that date (plan 2 C28). A code is never both in <c>rates</c> and in <c>notPublished</c>.
+/// </para>
 /// <para>
 /// Two paths store sets in the same shape. A current-rate fetch upserts the one set of its rate date
-/// (rates and <c>fetchedAt</c> replaced). A time-series fetch (plan 2 C5) inserts sets of dates not stored
-/// yet, all with the fetch time, and never changes the rates of a stored set (a past set is final); of a
-/// stored set it refreshes only <c>fetchedAt</c>, and only for the newest day it returned.
+/// (everything but the <c>_id</c> replaced). A time-series fetch (plan 2 C5) inserts sets of dates not stored
+/// yet, all with the fetch time. To a stored set it only adds the currencies the set lacks and never changes a
+/// stored rate (a stored rate is final, <see cref="FilledWith"/>); it refreshes <c>fetchedAt</c> only for the
+/// newest day it returned.
 /// </para>
 /// <para>
 /// So <c>fetchedAt</c> is when the source last returned this date on the current-rate path or as the newest
@@ -45,11 +52,23 @@ public sealed record FxRateSet(
     /// <summary>The collection of stored rate sets.</summary>
     public const string CollectionName = "ref_fx_rates";
 
+    /// <summary>The stored element of <see cref="Rates"/>.</summary>
+    internal const string RatesElement = "rates";
+
+    /// <summary>The stored element of <see cref="NotPublished"/>.</summary>
+    internal const string NotPublishedElement = "notPublished";
+
     /// <summary>The stored shape's version.</summary>
     public const int CurrentSchemaVersion = 1;
 
     private static readonly Lock Gate = new();
     private static bool registered;
+
+    /// <summary>
+    /// The codes of the currencies that were asked for on this rate date and were absent from the answer, sorted;
+    /// never one that has a rate. Empty when there are none.
+    /// </summary>
+    public IReadOnlyList<string> NotPublished { get; init; } = [];
 
     /// <inheritdoc />
     public static void RegisterMapping()
@@ -67,13 +86,50 @@ public sealed record FxRateSet(
                 map.MapMember(set => set.SchemaVersion).SetElementName("schemaVersion").SetIsRequired(true);
                 map.MapMember(set => set.Base).SetElementName("base").SetIsRequired(true);
                 map.MapMember(set => set.Date).SetElementName("date").SetIsRequired(true);
-                map.MapMember(set => set.Rates).SetElementName("rates").SetIsRequired(true).SetSerializer(new RatesSerializer());
+                map.MapMember(set => set.Rates).SetElementName(RatesElement).SetIsRequired(true).SetSerializer(new RatesSerializer());
                 map.MapMember(set => set.FetchedAt).SetElementName("fetchedAt").SetIsRequired(true);
+                map.MapMember(set => set.NotPublished).SetElementName(NotPublishedElement).SetIsRequired(false)
+                    .SetDefaultValue(Array.Empty<string>())
+                    .SetShouldSerializeMethod(set => ((FxRateSet)set).NotPublished.Count > 0);
                 map.MapCreator(set => new FxRateSet(set.Id, set.SchemaVersion, set.Base, set.Date, set.Rates, set.FetchedAt));
             });
 
             registered = true;
         }
+    }
+
+    /// <summary>
+    /// Whether this set settles <paramref name="currency"/>: it is the base, has a rate, or was asked for and not
+    /// published. Otherwise it was never asked for on this rate date, and the source may have a rate.
+    /// </summary>
+    internal bool Knows(Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(currency);
+
+        return currency == Base || Rates.ContainsKey(currency.Code) || NotPublished.Contains(currency.Code, StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// This stored set with what <paramref name="fetched"/> (the same rate date) adds: rates of currencies without
+    /// one, and codes not published. A stored rate always wins, and a code with a rate is never in
+    /// <see cref="NotPublished"/>. The same rule as the stored update,
+    /// <see cref="ReferenceCollection{TDocument}.FillMissingAsync"/>.
+    /// </summary>
+    internal FxRateSet FilledWith(FxRateSet fetched)
+    {
+        ArgumentNullException.ThrowIfNull(fetched);
+
+        var merged = new Dictionary<string, decimal>(fetched.Rates, StringComparer.Ordinal);
+        foreach (var (code, rate) in Rates)
+        {
+            merged[code] = rate;
+        }
+
+        return this with
+        {
+            Rates = merged,
+            NotPublished = [.. NotPublished.Union(fetched.NotPublished, StringComparer.Ordinal).Where(code => !merged.ContainsKey(code)).Order(StringComparer.Ordinal)],
+        };
     }
 
     /// <summary>The rates as a document of currency code to <c>Decimal128</c>, read strictly by the shared decimal format.</summary>

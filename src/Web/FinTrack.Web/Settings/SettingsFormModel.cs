@@ -29,9 +29,6 @@ public sealed class SettingsFormModel
         Locale = locale;
     }
 
-    /// <summary>The currencies offered for reporting (plan 1a D7).</summary>
-    public static IReadOnlyList<Currency> ReportingCurrencies { get; } = [Currency.Pln, Currency.Eur, Currency.Usd];
-
     /// <summary>The choices of what a preview preselects when money is left over, in the order offered; not on the first-run screen.</summary>
     public static IReadOnlyList<RemainderPolicy> RemainderPolicies { get; } = Enum.GetValues<RemainderPolicy>();
 
@@ -53,7 +50,7 @@ public sealed class SettingsFormModel
     /// <summary>
     /// The form on first run: the browser's time zone and language when they are offered (otherwise
     /// <see cref="FallbackTimeZone"/> and <see cref="FallbackLocale"/>), and the currency of the
-    /// locale's region when it is offered (otherwise the first offered currency).
+    /// locale's region when it is offered (<see cref="CurrencyChoices.All"/>; otherwise PLN).
     /// </summary>
     public static SettingsFormModel ForFirstRun(string? browserTimeZone, string? browserLocale, IEnumerable<string> timeZones, IEnumerable<string> locales)
     {
@@ -63,7 +60,7 @@ public sealed class SettingsFormModel
         var timeZone = browserTimeZone is not null && timeZones.Contains(browserTimeZone, StringComparer.Ordinal) ? browserTimeZone : FallbackTimeZone;
         var locale = browserLocale is not null && locales.Contains(browserLocale, StringComparer.Ordinal) ? browserLocale : FallbackLocale;
 
-        return new SettingsFormModel(CurrencyOfRegion(locale) ?? ReportingCurrencies[0], timeZone, locale);
+        return new SettingsFormModel(CurrencyOfRegion(locale) ?? Currency.Pln, timeZone, locale);
     }
 
     /// <summary>The form showing the saved settings.</summary>
@@ -101,7 +98,7 @@ public sealed class SettingsFormModel
             return null;
         }
 
-        return new LocalePreview(MoneyFormatter.Format(Money.From(SampleAmount, ReportingCurrency), culture), SampleDate.ToString("d", culture));
+        return new LocalePreview(MoneyFormatter.Format(Money.Round(SampleAmount, ReportingCurrency), culture), SampleDate.ToString("d", culture));
     }
 
     private OwnerSettingsDto ToDto() => new(ReportingCurrency, TimeZone, Locale) { RemainderPolicy = RemainderPolicy };
@@ -112,7 +109,7 @@ public sealed class SettingsFormModel
         try
         {
             var code = new RegionInfo(locale).ISOCurrencySymbol;
-            return ReportingCurrencies.FirstOrDefault(currency => currency.Code == code);
+            return CurrencyChoices.All.FirstOrDefault(currency => currency.Code == code);
         }
         catch (ArgumentException)
         {

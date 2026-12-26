@@ -1,11 +1,12 @@
 @* The settings form (DESIGN 8: one column, label above, message under the field, action bottom right, full width on mobile). *@
 @using FinTrack.Budget.Contracts.V1.Settings
+@using FinTrack.Web.Formatting
 @inject IStringLocalizer<SharedResource> L
 
 <MudForm @ref="form" Spacing="4">
     <MudSelect T="Currency" Label="@L["Settings.ReportingCurrency"]" HelperText="@L["Settings.ReportingCurrency.Help"]"
                @bind-Value="Model.ReportingCurrency" ToStringFunc="CurrencyLabel" Variant="Variant.Outlined" Disabled="Busy">
-        @foreach (var currency in SettingsFormModel.ReportingCurrencies)
+        @foreach (var currency in CurrencyChoices.All)
         {
             <MudSelectItem T="Currency" Value="currency">@CurrencyLabel(currency)</MudSelectItem>
         }

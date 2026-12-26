@@ -14,8 +14,10 @@ public interface IFxRateProvider
     /// The newest rate from <paramref name="from"/> to <paramref name="to"/>, for current totals: one fetched
     /// today, a fresh one from the source, or, when the source cannot be reached, the newest stored one; its
     /// <see cref="FxRate.Date"/> says which day it is for. Fails with <c>Unavailable</c>
-    /// <see cref="ErrorCodes.FxRateUnavailable"/> when there is none at all. Never fails because the
-    /// source is down while a stored rate exists.
+    /// <see cref="ErrorCodes.FxRateUnavailable"/> when there is none at all, or when the newest rates do not
+    /// hold one of the two currencies (the source no longer publishes it, plan 2 C28): an older rate of it is
+    /// not used, and the other currencies are not affected. Never fails because the source is down while the
+    /// newest stored rates hold both.
     /// </summary>
     Task<Result<FxRate>> GetRateAsync(Currency from, Currency to, CancellationToken cancellationToken);
 

@@ -39,7 +39,7 @@ public class ReconcileAdjustmentTests
 
     private static EntryFormModel Form(ReconcileAdjustment adjustment, CultureInfo? culture = null)
     {
-        var form = EntryFormModel.Create(EntryKind.Deposit, Buckets, Today, culture ?? English);
+        var form = EntryFormModel.Create(EntryKind.Deposit, Buckets, Currency.Pln, Today, culture ?? English);
         form.ApplyReconciliation(adjustment, adjustment.NoteText(L, culture ?? English));
         return form;
     }
@@ -124,10 +124,35 @@ public class ReconcileAdjustmentTests
         form.Targets.Select(target => target.Key).ShouldBe([Cushion.Id.ToString(), Car.Id.ToString(), "unallocated:PLN"]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACurrencyThatOnlyAccountsHold_CanStillBeSettledInItsUnallocated(bool named)
+    {
+        var sek = Money.From(40m, Currency.Sek);
+        var row = new ReconciliationDto(Currency.Sek, sek, [], sek, null, false,
+            new ProposedAdjustmentDto(named ? Currency.Sek : null, sek, AdjustmentDirection.Increase))
+        {
+            Unbudgeted = Money.Zero(Currency.Sek),
+            Rest = new([], [], sek, sek, null),
+        };
+        var form = Form(ReconcileAdjustment.From(new ReconcileRequest(Day, Currency.Sek), [row], Buckets)!);
+
+        form.Targets.Select(target => target.Key).ShouldBe(["unallocated:SEK"]);
+        if (!named)
+        {
+            form.TargetKey = "unallocated:SEK";
+        }
+
+        var body = form.ToDraft().ShouldNotBeNull().ToRequest().Body.ShouldBeOfType<AddAdjustmentRequest>();
+        body.Unallocated.ShouldBe(Currency.Sek);
+        body.Amount.ShouldBe(sek);
+    }
+
     [Fact]
     public void TheOrdinaryForm_IsUnchanged()
     {
-        var form = EntryFormModel.Create(EntryKind.Adjust, Buckets, Today, English);
+        var form = EntryFormModel.Create(EntryKind.Adjust, Buckets, Currency.Pln, Today, English);
 
         form.Reconciliation.ShouldBeNull();
         form.Targets.Select(target => target.Key).ShouldContain(Holiday.Id.ToString());

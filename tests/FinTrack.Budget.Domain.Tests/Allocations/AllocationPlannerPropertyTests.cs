@@ -27,7 +27,7 @@ public class AllocationPlannerPropertyTests
 
     private sealed record LoanCase(int Bucket, decimal Outstanding);
 
-    private sealed record Case(decimal Left, int[] Priorities, decimal?[] Rooms, PlanCase[] Plans, LoanCase[] Loans, int MaxLines);
+    private sealed record Case(decimal Left, int[] Priorities, decimal?[] Rooms, PlanCase[] Plans, LoanCase[] Loans, int MaxLines, Currency Currency);
 
     /// <summary>One amount wanted at one stage, with its bucket's room already taken into account; <c>Index</c> is the plan's or the loan's.</summary>
     private sealed record Want(int Priority, AllocationStage Stage, int Bucket, int Index, decimal Amount);
@@ -39,14 +39,26 @@ public class AllocationPlannerPropertyTests
     // Few priorities, so ties are frequent; the values outside 1 to 99 are what a stored bucket may hold unchecked.
     private static readonly Gen<int> AnyPriority = Gen.Int[0, 5].Select(index => new[] { 1, 1, 2, 99, -7, 1_000_000 }[index]);
 
-    private static readonly Gen<Case> Cases = Gen.Select(
+    private static readonly Gen<Case> ZlotyCases = Gen.Select(
         Gen.OneOf(OrZero, Gen.Int[0, 60].Select(tens => tens * 10m)),
         AnyPriority.Array[BucketCount],
         Gen.OneOf(Gen.Const((decimal?)null), OrZero.Select(room => (decimal?)room)).Array[BucketCount],
         Gen.Select(Gen.Int[0, BucketCount - 1], OrZero, OrZero, Gen.Int[0, 3], (bucket, shortfall, due, since) => new PlanCase(bucket, shortfall, due, since)).Array[0, 6],
         Gen.Select(Gen.Int[0, BucketCount - 1], Amounts, (bucket, outstanding) => new LoanCase(bucket, outstanding)).Array[0, 5],
         Gen.Frequency((3, Gen.Const(50)), (1, Gen.Int[0, 5])),
-        (left, priorities, rooms, plans, loans, maxLines) => new Case(left, priorities, rooms, plans, loans, maxLines));
+        (left, priorities, rooms, plans, loans, maxLines) => new Case(left, priorities, rooms, plans, loans, maxLines, Currency.Pln));
+
+    // Half of the cases in yen, which have no decimals: the same number of minor units.
+    private static readonly Gen<Case> Cases = Gen.Select(ZlotyCases, Gen.Bool, (@case, yen) => yen
+        ? @case with
+        {
+            Left = @case.Left * 100m,
+            Rooms = [.. @case.Rooms.Select(room => room * 100m)],
+            Plans = [.. @case.Plans.Select(plan => plan with { Shortfall = plan.Shortfall * 100m, Due = plan.Due * 100m })],
+            Loans = [.. @case.Loans.Select(loan => loan with { Outstanding = loan.Outstanding * 100m })],
+            Currency = Currency.Jpy,
+        }
+        : @case);
 
     [Fact]
     public void ThePlannedLines_PassTheEngineUnchanged_AndSumWithTheRemainderToThePayment_TheSameTwice() =>
@@ -243,26 +255,26 @@ public class AllocationPlannerPropertyTests
     }
 
     private static PlannedAllocation Plan(Case @case) =>
-        AllocationPlanner.Plan(Pln(@case.Left), Demands(@case), LoanDemands(@case), RoomsOf(@case), @case.MaxLines);
+        AllocationPlanner.Plan(MoneyOf(@case, @case.Left), Demands(@case), LoanDemands(@case), RoomsOf(@case), @case.MaxLines);
 
     private static List<PlanDemand> Demands(Case @case) =>
         [.. @case.Plans.Select((plan, index) => new PlanDemand(PlanIds[index], Buckets[plan.Bucket], @case.Priorities[plan.Bucket],
-            Pln(plan.Shortfall + plan.Due), Pln(plan.Shortfall), plan.Shortfall > 0m ? new YearMonth(2025, 1).AddMonths(plan.Since) : null))];
+            MoneyOf(@case, plan.Shortfall + plan.Due), MoneyOf(@case, plan.Shortfall), plan.Shortfall > 0m ? new YearMonth(2025, 1).AddMonths(plan.Since) : null))];
 
     private static List<LoanDemand> LoanDemands(Case @case) =>
-        [.. @case.Loans.Select((loan, index) => new LoanDemand(LoanIds[index], Buckets[loan.Bucket], @case.Priorities[loan.Bucket], Pln(loan.Outstanding)))];
+        [.. @case.Loans.Select((loan, index) => new LoanDemand(LoanIds[index], Buckets[loan.Bucket], @case.Priorities[loan.Bucket], MoneyOf(@case, loan.Outstanding)))];
 
     private static Dictionary<BucketId, Money> RoomsOf(Case @case) =>
-        Enumerable.Range(0, BucketCount).Where(index => @case.Rooms[index] is not null).ToDictionary(index => Buckets[index], index => Pln(@case.Rooms[index]!.Value));
+        Enumerable.Range(0, BucketCount).Where(index => @case.Rooms[index] is not null).ToDictionary(index => Buckets[index], index => MoneyOf(@case, @case.Rooms[index]!.Value));
 
     // The engine over lines to plans and loans, with the caps the handler gives it.
     private static AllocationProposal Fill(Case @case, IReadOnlyList<PlannedLine> lines) =>
         AllocationEngine.Propose(
-            Pln(@case.Left),
+            MoneyOf(@case, @case.Left),
             [.. lines.Select(line => line.PlanId is { } plan
                 ? AllocationLineInput.ForPlan(line.Amount, Demands(@case).Single(demand => demand.PlanId == plan).DueNow, line.BucketId)
                 : AllocationLineInput.ForLoan(line.Amount, LoanDemands(@case).Single(demand => demand.LoanId == line.LoanId).Outstanding))],
             RoomsOf(@case));
 
-    private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
+    private static Money MoneyOf(Case @case, decimal amount) => Money.From(amount, @case.Currency);
 }

@@ -477,7 +477,7 @@
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
         var kind = Enum.TryParse<EntryKind>(KindQuery, ignoreCase: true, out var asked) ? asked : EntryKind.Deposit;
         // Built aside and shown only when complete: the ordinary editable form must not appear while the proposal is being read.
-        var created = EntryFormModel.Create(kind, bucketList, today, CultureInfo.CurrentCulture, loanList, planList);
+        var created = EntryFormModel.Create(kind, bucketList, Settings.Settings.ReportingCurrency, today, CultureInfo.CurrentCulture, loanList, planList);
         created.LoanKey = created.OpenLoans.Any(loan => loan.Id.ToString() == LoanQuery) ? LoanQuery : null;
         created.Preselect(BucketQuery, PlanQuery);
 

@@ -1,3 +1,4 @@
+using System.Reflection;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Tests.Common;
@@ -6,10 +7,48 @@ namespace FinTrack.Shared.Tests.Monetary;
 
 public class CurrencyTests
 {
+    /// <summary>
+    /// Every currency with its decimals. A line is only ever added: stored entries are read strictly, so a code that is
+    /// removed, or whose decimals change, makes stored data unreadable (plan 2 C28).
+    /// </summary>
+    public static TheoryData<string, int> Registered => new()
+    {
+        { "AUD", 2 },
+        { "CAD", 2 },
+        { "CHF", 2 },
+        { "CNY", 2 },
+        { "CZK", 2 },
+        { "DKK", 2 },
+        { "EUR", 2 },
+        { "GBP", 2 },
+        { "HUF", 2 },
+        { "JPY", 0 },
+        { "NOK", 2 },
+        { "PLN", 2 },
+        { "RON", 2 },
+        { "SEK", 2 },
+        { "USD", 2 },
+    };
+
+    [Fact]
+    public void All_IsExactlyThePinnedList_ACodeIsNeverRemoved() =>
+        Currency.All.Select(currency => (currency.Code, currency.DecimalPlaces))
+            .ShouldBe(Registered.Select(row => row.Data), ignoreOrder: true);
+
+    [Fact]
+    public void EveryCurrencyField_IsNamedByItsCode_AndRegistered()
+    {
+        var fields = typeof(Currency).GetFields(BindingFlags.Public | BindingFlags.Static).Where(field => field.FieldType == typeof(Currency)).ToList();
+
+        fields.Count.ShouldBe(Currency.All.Count);
+        foreach (var field in fields)
+        {
+            Currency.FromCode(field.Name.ToUpperInvariant()).Value.ShouldBeSameAs(field.GetValue(null));
+        }
+    }
+
     [Theory]
-    [InlineData("PLN", 2)]
-    [InlineData("EUR", 2)]
-    [InlineData("USD", 2)]
+    [MemberData(nameof(Registered))]
     public void FromCode_RegisteredCurrency_ReturnsIt(string code, int decimalPlaces)
     {
         var result = Currency.FromCode(code);

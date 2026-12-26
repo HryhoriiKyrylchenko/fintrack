@@ -20,13 +20,20 @@ namespace FinTrack.Shared.Infrastructure.Fx;
 /// <list type="number">
 /// <item><description>the same currency is rate 1, without a call;</description></item>
 /// <item><description>if the set with the newest rate date was fetched today (UTC; rates have no owner, so no owner's
-/// time zone), it is used;</description></item>
+/// time zone) and settles both currencies (a rate, or asked for and not published), it is used;</description></item>
 /// <item><description>otherwise Frankfurter is asked for every registered currency against EUR, within the HTTP client's
 /// time limit (5 s), and a valid answer is stored by its rate date and used;</description></item>
 /// <item><description>when that fails (no connection, time-out, an error status, an answer that is not exactly the
 /// expected shape), the stored set with the newest rate date is used;</description></item>
-/// <item><description>when nothing is stored, the result is <c>Unavailable</c> <see cref="ErrorCodes.FxRateUnavailable"/>.</description></item>
+/// <item><description>when nothing is stored, or the set used has no rate for one of the two currencies, the result is
+/// <c>Unavailable</c> <see cref="ErrorCodes.FxRateUnavailable"/>. An older set's rate is never used instead.</description></item>
 /// </list>
+/// <para>
+/// Frankfurter silently leaves out a currency it has no rate for. That is not a bad answer (plan 2 C28): the day is
+/// stored without it, its code is recorded in <see cref="FxRateSet.NotPublished"/>, and only that currency is missing.
+/// So a currency that is no longer published does not cause a request on every call. A quoted currency that is
+/// present but not a number above zero, or a day without any quoted currency, still refuses the whole answer.
+/// </para>
 /// <para>
 /// On weekends and before the day's publication Frankfurter answers with an earlier rate date; that
 /// answer still counts as fetched today.
@@ -36,23 +43,26 @@ namespace FinTrack.Shared.Infrastructure.Fx;
 /// <item><description>the recorded ranges around the asked dates are read first, then the stored sets (plus the set with the
 /// newest rate date when a date is today or later): in that order, every range read has its sets visible;</description></item>
 /// <item><description>a date more than 7 days after today is a gap without any request (no rate date is after today);</description></item>
-/// <item><description>each date is answered by <see cref="FxRateCoverage"/> when it is covered;</description></item>
-/// <item><description>when any date is not covered, Frankfurter's time series is asked once, from the earliest of them to
+/// <item><description>each date is answered by the set <see cref="FxRateCoverage"/> picks, when the date is covered and that
+/// set settles every asked currency (<see cref="FxRateSet.Knows"/>);</description></item>
+/// <item><description>when any date is not, Frankfurter's time series is asked once, from the earliest day needed (the date
+/// itself, or the rate date of the set that lacks a currency, <see cref="FxRateCoverage.FetchFrom"/>) to
 /// today, for every registered currency against EUR, within the same time limit. The answer is read strictly
-/// (anything but the expected shape is refused whole). Every returned day is stored as its own set, insert-only: the
-/// rates of a set already stored are never changed. Only the newest returned day's <c>fetchedAt</c> is set to now,
+/// (anything but the expected shape is refused whole). Every returned day not stored yet is stored as its own set; a
+/// set already stored only gains the currencies it lacks, its rates are never changed. Only the newest returned day's <c>fetchedAt</c> is set to now,
 /// as the current path does for the latest day, so it counts as fetched today. Then the range it proves complete is recorded
 /// (<see cref="FxRateCoverage.RangeOf"/>), unless the recorded ranges already contain it (one more query, for the ranges
 /// overlapping it, in <c>RecordRangeAsync</c>). An answer with two consecutive
 /// days more than 6 days apart (thinned) is refused whole;</description></item>
-/// <item><description>every date is answered again by the same rule; one still not covered, or one whose set lacks an asked
-/// currency, is a gap (<c>Unavailable</c> <see cref="ErrorCodes.FxRateUnavailable"/>). The newest-stored fallback of
+/// <item><description>every date is answered again by the same rule; one still not covered, or one whose set has no rate
+/// for an asked currency, is a gap (<c>Unavailable</c> <see cref="ErrorCodes.FxRateUnavailable"/>). The newest-stored fallback of
 /// current rates never applies here.</description></item>
 /// </list>
 /// <para>
 /// A cross rate goes through EUR and is the quotient of the two EUR rates, unrounded. The caller's
 /// cancellation is passed on, never treated as a failure of the source. Logs name the kind of failure,
-/// the HTTP status, the rate date or the requested range and the number of gaps, never a rate or an amount.
+/// the HTTP status, the rate date or the requested range, the number of gaps and the codes of the currencies left out
+/// of an answer, never a rate or an amount.
 /// </para>
 /// </remarks>
 public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
@@ -118,7 +128,8 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
         // The set with the newest rate date: a time-series fetch stores older days with the same fetch
         // time, so the most recently fetched set may be an old one (plan 2 C5).
         var newestDate = await rates.FindFirstAsync(BaseFilter, NewestRateDate, cancellationToken).ConfigureAwait(false);
-        if (newestDate is not null && newestDate.FetchedAt.UtcDateTime.Date == now.UtcDateTime.Date)
+        if (newestDate is not null && newestDate.FetchedAt.UtcDateTime.Date == now.UtcDateTime.Date
+            && newestDate.Knows(from) && newestDate.Knows(to))
         {
             return Cross(newestDate, from, to);
         }
@@ -185,18 +196,20 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
         var known = await ReadSetsAsync(windowStart, latest, withNewest: latest >= today, cancellationToken).ConfigureAwait(false);
         var stamps = known.Values.ToDictionary(set => set.Date, set => new StoredRateDate(set.Date, DayOf(set.FetchedAt)));
 
-        // A date too far after today can never be covered: it stays a gap without asking the source.
-        var uncovered = asked
-            .Where(date => FxRateCoverage.CanBeCovered(date, today) && FxRateCoverage.RateDateFor(date, today, stamps.Values, recorded) is null)
+        // One entry per date that cannot be answered yet: the day its fetch has to start from. A date too far after today
+        // can never be covered: it stays a gap without asking the source.
+        var fetchFrom = asked
+            .Select(date => FxRateCoverage.FetchFrom(date, today, stamps.Values, recorded, rateDate => askedCurrencies.TrueForAll(known[rateDate].Knows)))
+            .OfType<DateOnly>()
             .ToList();
-        if (uncovered.Count > 0)
+        if (fetchFrom.Count > 0)
         {
-            // A date after today is asked from today: the source has nothing later.
-            var start = uncovered[0] < today ? uncovered[0] : today;
-            var fetched = await FetchSeriesAsync(start, today, uncovered.Count, now, cancellationToken).ConfigureAwait(false);
+            var fetched = await FetchSeriesAsync(fetchFrom.Min(), today, fetchFrom.Count, now, cancellationToken).ConfigureAwait(false);
             if (fetched is not null)
             {
-                await rates.InsertMissingAsync(fetched, set => KeyOf(set), cancellationToken).ConfigureAwait(false);
+                // Stored sets, whoever stored them and whenever, gain what they lack; their rates stay (C28).
+                var alreadyStored = await rates.InsertMissingAsync(fetched, set => KeyOf(set), cancellationToken).ConfigureAwait(false);
+                await rates.FillMissingAsync(alreadyStored, set => KeyOf(set), FxRateSet.RatesElement, FxRateSet.NotPublishedElement, cancellationToken).ConfigureAwait(false);
 
                 // The newest returned day was just returned by the source: refresh only its fetch time (never its
                 // rates), as the current path's upsert does, so "fetched today" holds for later calls today.
@@ -211,10 +224,15 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
 
                 foreach (var set in fetched)
                 {
-                    // A set stored before keeps its values and fetch time (a past set is final); a new one has
-                    // the fetch time, as stored.
-                    if (known.TryAdd(set.Date, set))
+                    // As stored: a set stored before keeps its values and fetch time and gains the currencies it
+                    // lacked; a new one has the fetch time.
+                    if (known.TryGetValue(set.Date, out var stored))
                     {
+                        known[set.Date] = stored.FilledWith(set);
+                    }
+                    else
+                    {
+                        known.Add(set.Date, set);
                         stamps[set.Date] = new StoredRateDate(set.Date, today);
                     }
                 }
@@ -310,7 +328,7 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
             ? Result.Ok(new FxRate(from, to, toRate / fromRate, set.Date))
             : Unavailable();
 
-    // Units of the currency per EUR; a currency registered after the set was stored has none.
+    // Units of the currency per EUR; none when it was not published that day or never asked for.
     private static bool TryEurRate(FxRateSet set, Currency currency, out decimal rate)
     {
         if (currency == Base)
@@ -353,6 +371,10 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
                 if (set is null)
                 {
                     LogRequestFailed("malformed answer", (int)response.StatusCode);
+                }
+                else if (set.NotPublished.Count > 0)
+                {
+                    LogNotPublished(string.Join(',', set.NotPublished), Text(set.Date), Text(set.Date));
                 }
 
                 return set;
@@ -400,6 +422,10 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
                 {
                     LogSeriesRequestFailed(failure, (int)response.StatusCode, Text(start), Text(end), gaps);
                 }
+                else if (sets.SelectMany(set => set.NotPublished).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } leftOut)
+                {
+                    LogNotPublished(string.Join(',', leftOut), Text(sets[0].Date), Text(sets[^1].Date));
+                }
 
                 return sets;
             }
@@ -421,9 +447,9 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
         }
     }
 
-    // Exactly { base: "EUR", rates: { "yyyy-MM-dd": { <every quoted code>: number above zero }, ... } } with at
+    // Exactly { base: "EUR", rates: { "yyyy-MM-dd": <rates as TryReadRates reads them>, ... } } with at
     // least one day, none after end, none twice and no two consecutive days more than MaxDaysBetweenPublications
-    // apart; amount, start_date, end_date and more currencies are
+    // apart; amount, start_date and end_date are
     // ignored. Anything else is no answer at all (failure names why, for the log).
     private static List<FxRateSet>? ParseSeries(JsonElement root, IReadOnlyList<Currency> quoted, DateOnly end, DateTimeOffset now, out string failure)
     {
@@ -443,23 +469,12 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
                 || Text(date) != day.Name
                 || date > end
                 || !seen.Add(date)
-                || day.Value.ValueKind != JsonValueKind.Object)
+                || !TryReadRates(day.Value, quoted, out var published, out var notPublished))
             {
                 return null;
             }
 
-            var setRates = new Dictionary<string, decimal>(StringComparer.Ordinal);
-            foreach (var currency in quoted)
-            {
-                if (!TryPositiveNumber(day.Value, currency.Code, out var rate))
-                {
-                    return null;
-                }
-
-                setRates.Add(currency.Code, rate);
-            }
-
-            sets.Add(new FxRateSet(Guid.CreateVersion7(now), FxRateSet.CurrentSchemaVersion, Base, date, setRates, now));
+            sets.Add(new FxRateSet(Guid.CreateVersion7(now), FxRateSet.CurrentSchemaVersion, Base, date, published, now) { NotPublished = notPublished });
         }
 
         if (sets.Count == 0)
@@ -481,43 +496,52 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
         return sets;
     }
 
-    private static bool TryPositiveNumber(JsonElement rates, string code, out decimal rate)
+    // One day's rates, { <quoted code>: number above zero, ... }: a quoted code that is absent was not published that
+    // day. False when a quoted code is present but anything else, or when no quoted code is present; more currencies are
+    // ignored.
+    private static bool TryReadRates(JsonElement day, IReadOnlyList<Currency> quoted, out Dictionary<string, decimal> published, out List<string> notPublished)
     {
-        rate = 0m;
-        return rates.TryGetProperty(code, out var value)
-            && value.ValueKind == JsonValueKind.Number
-            && value.TryGetDecimal(out rate)
-            && rate > 0m;
+        published = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        notPublished = [];
+        if (day.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (var code in quoted.Select(currency => currency.Code))
+        {
+            if (!day.TryGetProperty(code, out var value))
+            {
+                notPublished.Add(code);
+            }
+            else if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var rate) && rate > 0m)
+            {
+                published.Add(code, rate);
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return published.Count > 0;
     }
 
-    // Exactly { base: "EUR", date: "yyyy-MM-dd", rates: { <every quoted code>: number above zero } };
-    // other elements (amount, more currencies) are ignored. Anything else is no answer at all.
+    // Exactly { base: "EUR", date: "yyyy-MM-dd", rates: <rates as TryReadRates reads them> };
+    // other elements (amount) are ignored. Anything else is no answer at all.
     private static FxRateSet? Parse(JsonElement root, IReadOnlyList<Currency> quoted, DateTimeOffset now)
     {
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("base", out var baseCode) || baseCode.ValueKind != JsonValueKind.String || baseCode.GetString() != Base.Code
             || !root.TryGetProperty("date", out var dateText) || dateText.ValueKind != JsonValueKind.String
             || !DateOnly.TryParseExact(dateText.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            || !root.TryGetProperty("rates", out var published) || published.ValueKind != JsonValueKind.Object)
+            || !root.TryGetProperty("rates", out var day)
+            || !TryReadRates(day, quoted, out var published, out var notPublished))
         {
             return null;
         }
 
-        var setRates = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        foreach (var currency in quoted)
-        {
-            if (!published.TryGetProperty(currency.Code, out var value)
-                || value.ValueKind != JsonValueKind.Number
-                || !value.TryGetDecimal(out var rate)
-                || rate <= 0m)
-            {
-                return null;
-            }
-
-            setRates.Add(currency.Code, rate);
-        }
-
-        return new FxRateSet(Guid.CreateVersion7(now), FxRateSet.CurrentSchemaVersion, Base, date, setRates, now);
+        return new FxRateSet(Guid.CreateVersion7(now), FxRateSet.CurrentSchemaVersion, Base, date, published, now) { NotPublished = notPublished };
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "FX rate request failed ({Failure}, HTTP status {StatusCode}).")]
@@ -525,6 +549,9 @@ public sealed partial class FrankfurterFxRateProvider : IFxRateProvider
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "FX rate series request failed ({Failure}, HTTP status {StatusCode}, range {Start}..{End}); {Gaps} dates left as gaps.")]
     private partial void LogSeriesRequestFailed(string failure, int statusCode, string start, string end, int gaps);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The FX rate source left out {Codes} (rate dates {First}..{Last}); recorded as not published.")]
+    private partial void LogNotPublished(string codes, string first, string last);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Using the stored FX rates of {RateDate}.")]
     private partial void LogUsingStoredRates(string rateDate);

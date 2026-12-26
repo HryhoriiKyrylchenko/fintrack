@@ -100,6 +100,42 @@
   <data name="Currency.USD" xml:space="preserve">
     <value>US dollar (USD)</value>
   </data>
+  <data name="Currency.AUD" xml:space="preserve">
+    <value>Australian dollar (AUD)</value>
+  </data>
+  <data name="Currency.CAD" xml:space="preserve">
+    <value>Canadian dollar (CAD)</value>
+  </data>
+  <data name="Currency.CHF" xml:space="preserve">
+    <value>Swiss franc (CHF)</value>
+  </data>
+  <data name="Currency.CNY" xml:space="preserve">
+    <value>Chinese yuan (CNY)</value>
+  </data>
+  <data name="Currency.CZK" xml:space="preserve">
+    <value>Czech koruna (CZK)</value>
+  </data>
+  <data name="Currency.DKK" xml:space="preserve">
+    <value>Danish krone (DKK)</value>
+  </data>
+  <data name="Currency.GBP" xml:space="preserve">
+    <value>Pound sterling (GBP)</value>
+  </data>
+  <data name="Currency.HUF" xml:space="preserve">
+    <value>Hungarian forint (HUF)</value>
+  </data>
+  <data name="Currency.JPY" xml:space="preserve">
+    <value>Japanese yen (JPY)</value>
+  </data>
+  <data name="Currency.NOK" xml:space="preserve">
+    <value>Norwegian krone (NOK)</value>
+  </data>
+  <data name="Currency.RON" xml:space="preserve">
+    <value>Romanian leu (RON)</value>
+  </data>
+  <data name="Currency.SEK" xml:space="preserve">
+    <value>Swedish krona (SEK)</value>
+  </data>
   <data name="Settings.PageTitle" xml:space="preserve">
     <value>Settings · FinTrack</value>
   </data>
@@ -384,6 +420,9 @@
   </data>
   <data name="Error.money.too_many_decimals.WithParams" xml:space="preserve">
     <value>{currency} amounts have at most {maxDecimalPlaces} decimal places.</value>
+  </data>
+  <data name="Error.money.too_many_decimals.WholeUnits" xml:space="preserve">
+    <value>{currency} has no decimal places. Enter a whole amount.</value>
   </data>
   <data name="Error.input.amount_required" xml:space="preserve">
     <value>Enter an amount.</value>

@@ -16,6 +16,7 @@ public sealed partial class SharedResource
     private const string ErrorPrefix = "Error.";
     private const string UnknownError = "Error.unknown";
     private const string WithParamsSuffix = ".WithParams";
+    private const string WholeUnitsSuffix = ".WholeUnits";
 
     /// <summary>
     /// The text for an error code (<c>Error.&lt;code&gt;</c> in the resources), or a general text
@@ -34,7 +35,8 @@ public sealed partial class SharedResource
     /// when the code has one and every <c>{name}</c> in it has a parameter; otherwise the plain text
     /// (<see cref="ErrorText(IStringLocalizer{SharedResource}, string)"/>). A parameter written as a business date
     /// (<c>yyyy-MM-dd</c>) is shown in <paramref name="culture"/>'s short date, a month (<c>yyyy-MM</c>) in its year-month
-    /// pattern; any other value as it is.
+    /// pattern; any other value as it is. When the parameter <c>maxDecimalPlaces</c> is 0 (a currency such as JPY), a
+    /// <c>Error.&lt;code&gt;.WholeUnits</c> template takes precedence: "at most 0 decimal places" reads badly.
     /// </summary>
     public static string ErrorText(IStringLocalizer<SharedResource> localizer, ErrorInfo error, CultureInfo culture)
     {
@@ -42,7 +44,10 @@ public sealed partial class SharedResource
         ArgumentNullException.ThrowIfNull(error);
         ArgumentNullException.ThrowIfNull(culture);
 
-        var template = localizer[ErrorPrefix + error.Code + WithParamsSuffix];
+        var wholeUnits = error.Parameters.TryGetValue("maxDecimalPlaces", out var places) && places == "0"
+            ? localizer[ErrorPrefix + error.Code + WholeUnitsSuffix]
+            : null;
+        var template = wholeUnits is { ResourceNotFound: false } ? wholeUnits : localizer[ErrorPrefix + error.Code + WithParamsSuffix];
         if (template.ResourceNotFound)
         {
             return ErrorText(localizer, error.Code);

@@ -1,3 +1,4 @@
+using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Web.Entries;
 using static FinTrack.Web.Tests.Allocations.AllocationTestSupport;
 
@@ -11,7 +12,7 @@ public class AllocateLinkTests
 {
     private static EntryFormModel Repay(string amount, string? source)
     {
-        var form = EntryFormModel.Create(EntryKind.Repay, AllBuckets, Today, Polish, AllLoans, AllPlans);
+        var form = EntryFormModel.Create(EntryKind.Repay, AllBuckets, Currency.Pln, Today, Polish, AllLoans, AllPlans);
         form.LoanKey = CarLoan.Id.ToString();
         form.SourceKey = source;
         form.AmountText = amount;
@@ -51,7 +52,7 @@ public class AllocateLinkTests
     [Fact]
     public void OnlyARepaymentOffersTheLink()
     {
-        var form = EntryFormModel.Create(EntryKind.Deposit, AllBuckets, Today, Polish, AllLoans, AllPlans);
+        var form = EntryFormModel.Create(EntryKind.Deposit, AllBuckets, Currency.Pln, Today, Polish, AllLoans, AllPlans);
         form.AmountText = "99999";
 
         form.AllocateHref.ShouldBeNull();
@@ -70,7 +71,7 @@ public class AllocateLinkTests
     [Fact]
     public void WithoutALoan_ThereIsNoLink()
     {
-        var form = EntryFormModel.Create(EntryKind.Repay, AllBuckets, Today, Polish, AllLoans, AllPlans);
+        var form = EntryFormModel.Create(EntryKind.Repay, AllBuckets, Currency.Pln, Today, Polish, AllLoans, AllPlans);
         form.AmountText = "500";
 
         form.AllocateHref.ShouldBeNull();

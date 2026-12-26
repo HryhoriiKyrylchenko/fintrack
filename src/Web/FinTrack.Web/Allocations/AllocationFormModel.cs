@@ -265,7 +265,7 @@ public sealed class AllocationFormModel
     }
 
     /// <summary>The currencies offered for money from outside.</summary>
-    public IReadOnlyList<Currency> OutsideCurrencies => EntryFormModel.Currencies;
+    public IReadOnlyList<Currency> OutsideCurrencies => CurrencyChoices.All;
 
     /// <summary>Whether the payment is new money from outside the app.</summary>
     public bool IsOutside => SourceKey == OutsideKey;
@@ -492,7 +492,7 @@ public sealed class AllocationFormModel
         }
 
         var currencyOfTarget = chosenLoan?.Principal.Currency ?? chosenLender?.Currency;
-        if (IsOutside && currencyOfTarget is { } targetCurrency && EntryFormModel.Currencies.Contains(targetCurrency))
+        if (IsOutside && currencyOfTarget is { } targetCurrency)
         {
             OutsideCurrency = targetCurrency;
         }

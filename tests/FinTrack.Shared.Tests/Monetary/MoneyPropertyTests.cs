@@ -1,3 +1,4 @@
+using System.Numerics;
 using CsCheck;
 using FinTrack.Shared.Kernel.Monetary;
 
@@ -81,6 +82,51 @@ public class MoneyPropertyTests
                 && Throws(() => _ = a - b)
                 && Throws(() => _ = a < b)
                 && Throws(() => _ = a >= b));
+
+    [Fact]
+    public void Split_OfYen_GivesWholeYen_AsIntegerArithmeticDoes() =>
+        Gen.Select(Gen.Long[-1_000_000_000_000, 1_000_000_000_000], Gen.Int[1, 1_000].Array[1, 12])
+            .Sample((yen, weights) =>
+            {
+                var parts = Money.From(yen, Currency.Jpy).Split([.. weights.Select(weight => (decimal)weight)]);
+
+                // Each part cut toward zero, and the first one gets the rest.
+                var expected = weights.Select(weight => (long)(new BigInteger(yen) * weight / weights.Sum())).ToArray();
+                expected[0] += yen - expected.Sum();
+                return parts.Select(part => part.Amount).SequenceEqual(expected.Select(part => (decimal)part))
+                    && parts.All(part => part.Currency == Currency.Jpy && part.Amount.Scale == 0);
+            });
+
+    // Between any two registered currencies, JPY (no decimals) on either side half of the time.
+    [Fact]
+    public void Convert_BetweenRegisteredCurrencies_RoundsHalfToEven_AsIntegerArithmeticDoes() =>
+        Gen.Select(RegisteredOrYen, RegisteredOrYen, Gen.Long[-1_000_000_000_000, 1_000_000_000_000], Gen.OneOf(Gen.Int[1, 1_000_000_000], Gen.Int[1, 400].Select(steps => steps * 5_000)))
+            .Sample((from, to, units, rateInMillionths) =>
+            {
+                var converted = Money.From(units / Pow10(from.DecimalPlaces), from).Convert(rateInMillionths / 1_000_000m, to);
+
+                var numerator = new BigInteger(units) * rateInMillionths * BigInteger.Pow(10, to.DecimalPlaces);
+                var expected = HalfToEven(numerator, BigInteger.Pow(10, 6 + from.DecimalPlaces));
+                return converted == Money.From((decimal)expected / Pow10(to.DecimalPlaces), to)
+                    && converted.Amount.Scale == to.DecimalPlaces;
+            });
+
+    private static Gen<Currency> RegisteredOrYen { get; } =
+        Gen.OneOf(Gen.Const(Currency.Jpy), Gen.OneOf([.. Currency.All.Select(currency => Gen.Const(currency))]));
+
+    // The nearest whole number to numerator / denominator (above zero), a midpoint going to the even one.
+    private static BigInteger HalfToEven(BigInteger numerator, BigInteger denominator)
+    {
+        var below = BigInteger.DivRem(numerator, denominator, out var rest);
+        if (rest < 0)
+        {
+            below -= 1;
+            rest += denominator;
+        }
+
+        var twice = (rest * 2).CompareTo(denominator);
+        return twice > 0 || (twice == 0 && !below.IsEven) ? below + 1 : below;
+    }
 
     private static bool Throws(Action action)
     {

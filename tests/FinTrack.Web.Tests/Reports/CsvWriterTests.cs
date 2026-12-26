@@ -54,6 +54,13 @@ public class CsvWriterTests
         English.Amount(Money.From((decimal)amount, Currency.Eur)).ShouldBe(expected);
 
     [Fact]
+    public void AnAmountWithoutDecimals_HasNoSeparatorAtAll()
+    {
+        Polish.Amount(Money.From(1234567m, Currency.Jpy)).ShouldBe("1234567");
+        English.Amount(Money.From(-1235m, Currency.Jpy)).ShouldBe("-1235");
+    }
+
+    [Fact]
     public void ANegativeAmount_HasAnAsciiMinus_NotTheScreensMinusSign()
     {
         var text = Polish.Amount(Money.From(-12.30m, Currency.Pln));

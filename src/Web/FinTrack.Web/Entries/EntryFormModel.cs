@@ -239,7 +239,7 @@ public sealed class EntryFormModel
     public DateOnly Today { get; }
 
     /// <summary>Every bucket an entry can name, for the two sides of a transfer.</summary>
-    public IReadOnlyList<EntryTarget> TransferTargets { get; }
+    public IReadOnlyList<EntryTarget> TransferTargets { get; private set; }
 
     /// <summary>The open loans a repayment can pay, in the Api's order.</summary>
     public IReadOnlyList<LoanDto> OpenLoans { get; private set; }
@@ -403,18 +403,21 @@ public sealed class EntryFormModel
 
     /// <summary>
     /// A form for <paramref name="kind"/>: the owner's active buckets (<paramref name="buckets"/>, in the Api's order;
-    /// system and archived ones left out), then <c>Unallocated</c> of every currency of <see cref="Currencies"/>; the open
-    /// ones of <paramref name="loans"/> for a repayment.
+    /// system and archived ones left out), then <c>Unallocated</c> of <paramref name="reportingCurrency"/> and of the currency of
+    /// every bucket given, system and archived ones included, so money already in one stays reachable (plan 2 C28), in the order
+    /// of <see cref="CurrencyChoices.All"/>; the open ones of <paramref name="loans"/> for a repayment.
     /// </summary>
     public static EntryFormModel Create(
         EntryKind kind,
         IReadOnlyList<BucketDto> buckets,
+        Currency reportingCurrency,
         DateOnly today,
         CultureInfo culture,
         IReadOnlyList<LoanDto>? loans = null,
         IReadOnlyList<PlanDto>? plans = null)
     {
         ArgumentNullException.ThrowIfNull(buckets);
+        ArgumentNullException.ThrowIfNull(reportingCurrency);
         ArgumentNullException.ThrowIfNull(culture);
 
         IReadOnlyList<EntryTarget> targets =
@@ -422,7 +425,7 @@ public sealed class EntryFormModel
             .. buckets
                 .Where(bucket => bucket.SystemRole == BucketSystemRole.None && bucket.Status == BucketStatus.Active)
                 .Select(EntryTarget.Of),
-            .. Currencies.Select(EntryTarget.UnallocatedOf),
+            .. UnallocatedTargets([.. buckets.Select(bucket => bucket.Currency), reportingCurrency]),
         ];
 
         return new EntryFormModel(kind, targets, OpenOf(loans ?? []), plans ?? [], today, culture);
@@ -438,10 +441,16 @@ public sealed class EntryFormModel
 
     /// <summary>
     /// Starts the form on a bucket and a plan (the "Contribute" link of a plan): the bucket becomes the deposit's target and the
-    /// transfer's destination, so switching the kind keeps the plan. A bucket or plan that is not offered is ignored.
+    /// transfer's destination, so switching the kind keeps the plan. A bucket or plan that is not offered is ignored, but
+    /// <c>Unallocated</c> of any listed currency is offered once it is named.
     /// </summary>
     public void Preselect(string? bucketKey, string? planKey)
     {
+        if (CurrencyChoices.All.FirstOrDefault(currency => EntryTarget.UnallocatedOf(currency).Key == bucketKey) is { } named)
+        {
+            OfferUnallocated(named);
+        }
+
         if (bucketKey is not null && TransferTargets.Any(target => target.Key == bucketKey))
         {
             TargetKey = bucketKey;
@@ -461,6 +470,13 @@ public sealed class EntryFormModel
         ArgumentNullException.ThrowIfNull(adjustment);
 
         Reconciliation = adjustment;
+
+        // Only accounts may hold the currency, so no bucket has brought its Unallocated into the list.
+        if (adjustment.Offers(EntryTarget.UnallocatedOf(adjustment.Currency).Key))
+        {
+            OfferUnallocated(adjustment.Currency);
+        }
+
         TargetKey = adjustment.PreselectedKey;
         Note = note;
     }
@@ -495,9 +511,6 @@ public sealed class EntryFormModel
             LoanKey = null;
         }
     }
-
-    /// <summary>The currencies of phase 1a; each has an <c>Unallocated</c> target.</summary>
-    public static IReadOnlyList<Currency> Currencies { get; } = [Currency.Pln, Currency.Eur, Currency.Usd];
 
     /// <summary>Adds a tag; returns why it cannot be added, or <c>null</c>.</summary>
     public ErrorInfo? AddTag(string? tag) => TryAddTag(tags, tag);
@@ -794,6 +807,16 @@ public sealed class EntryFormModel
         && !char.IsWhiteSpace(note[0])
         && !char.IsWhiteSpace(note[^1])
         && !note.Any(character => char.IsControl(character) && character is not '\n' and not '\r');
+
+    private static IEnumerable<EntryTarget> UnallocatedTargets(HashSet<Currency> currencies) =>
+        CurrencyChoices.All.Where(currencies.Contains).Select(EntryTarget.UnallocatedOf);
+
+    // A target the caller names is offered even when no bucket has its currency; Unallocated stays in the list's order.
+    private void OfferUnallocated(Currency currency)
+    {
+        HashSet<Currency> currencies = [.. TransferTargets.Where(target => target.IsUnallocated).Select(target => target.Currency), currency];
+        TransferTargets = [.. TransferTargets.Where(target => !target.IsUnallocated), .. UnallocatedTargets(currencies)];
+    }
 
     private static List<LoanDto> OpenOf(IReadOnlyList<LoanDto> loans) => [.. loans.Where(loan => loan.Status == LoanStatus.Open)];
 

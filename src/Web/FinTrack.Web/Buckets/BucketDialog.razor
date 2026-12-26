@@ -2,6 +2,7 @@
    bottom right). The rules are in BucketFormModel; a refusal from the Api stays visible in the dialog (DESIGN 9).
    Unallocated has the priority only. Closes when the Api accepted everything that was sent. *@
 @using FinTrack.Budget.Contracts.V1.Buckets
+@using FinTrack.Web.Formatting
 @inject BucketsClient Buckets
 @inject IStringLocalizer<SharedResource> L
 
@@ -21,7 +22,7 @@
             {
                 <MudSelect T="Currency" Label="@L["Buckets.Currency"]" HelperText="@L["Buckets.Currency.Help"]" @bind-Value="Model.Currency"
                            ToStringFunc="CurrencyLabel" Variant="Variant.Outlined" Disabled="busy">
-                    @foreach (var currency in BucketFormModel.Currencies)
+                    @foreach (var currency in CurrencyChoices.All)
                     {
                         <MudSelectItem T="Currency" Value="currency">@CurrencyLabel(currency)</MudSelectItem>
                     }

@@ -2,6 +2,7 @@
    right). The name rules are in AccountFormModel; a refusal from the Api stays visible in the dialog (DESIGN 9).
    Closes with the account's name when the Api accepted it. *@
 @using FinTrack.Accounts.Contracts.V1
+@using FinTrack.Web.Formatting
 @inject AccountsClient Accounts
 @inject IStringLocalizer<SharedResource> L
 
@@ -18,7 +19,7 @@
             {
                 <MudSelect T="Currency" Label="@L["Accounts.Currency"]" HelperText="@L["Accounts.Currency.Help"]" @bind-Value="Model.Currency"
                            ToStringFunc="CurrencyLabel" Variant="Variant.Outlined" Disabled="busy">
-                    @foreach (var currency in AccountFormModel.Currencies)
+                    @foreach (var currency in CurrencyChoices.All)
                     {
                         <MudSelectItem T="Currency" Value="currency">@CurrencyLabel(currency)</MudSelectItem>
                     }

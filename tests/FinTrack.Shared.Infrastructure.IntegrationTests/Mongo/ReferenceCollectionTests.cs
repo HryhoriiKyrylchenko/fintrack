@@ -175,6 +175,157 @@ public sealed class ReferenceCollectionTests(MongoDatabaseFixture fixture)
     }
 
     [Fact]
+    public async Task InsertMissing_ReturnsTheDocumentsWhoseKeyWasAlreadyStored()
+    {
+        var (rates, _) = await NewRatesAsync();
+        var stored = Set(Friday, 4.2m, FakeClock.DefaultStart);
+        await rates.UpsertAsync(KeyOf(stored), stored, Cancellation);
+        var again = Set(Friday, 4.3m, FakeClock.DefaultStart);
+
+        var alreadyStored = await rates.InsertMissingAsync([Set(Friday.AddDays(-1), 4.1m, FakeClock.DefaultStart), again, Set(Friday.AddDays(3), 4.4m, FakeClock.DefaultStart)], set => KeyOf(set), Cancellation);
+
+        alreadyStored.ShouldHaveSingleItem().ShouldBeSameAs(again);
+    }
+
+    [Fact]
+    public async Task ASetWithCurrenciesNotPublished_HasItsExplicitShape_AndReadsBack()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var set = Sparse(Friday, [("PLN", 4.2345m)], ["CNY", "USD"]);
+
+        await rates.InsertMissingAsync([set], document => KeyOf(document), Cancellation);
+
+        ByName(await SingleAsync(raw)).ShouldBe(ByName(new BsonDocument
+        {
+            { "_id", new BsonBinaryData(set.Id, GuidRepresentation.Standard) },
+            { "schemaVersion", 1 },
+            { "base", "EUR" },
+            { "date", "2026-01-16" },
+            { "rates", new BsonDocument("PLN", new BsonDecimal128(4.2345m)) },
+            { "fetchedAt", new BsonDateTime(FakeClock.DefaultStart.UtcDateTime) },
+            { "notPublished", new BsonArray { "CNY", "USD" } },
+        }));
+        (await ReadAsync(rates)).NotPublished.ShouldBe(["CNY", "USD"]);
+    }
+
+    [Fact]
+    public async Task ASetStoredBeforeNotPublishedExisted_ReadsUnchanged_AndSaysNothingWasLeftOut()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var id = Guid.CreateVersion7();
+        var old = new BsonDocument
+        {
+            { "_id", new BsonBinaryData(id, GuidRepresentation.Standard) },
+            { "schemaVersion", 1 },
+            { "base", "EUR" },
+            { "date", "2026-01-16" },
+            { "rates", new BsonDocument { { "PLN", new BsonDecimal128(4.2345m) }, { "USD", new BsonDecimal128(1.1m) } } },
+            { "fetchedAt", new BsonDateTime(FakeClock.DefaultStart.UtcDateTime) },
+        };
+        await raw.InsertOneAsync(old, cancellationToken: Cancellation);
+
+        var set = await ReadAsync(rates);
+
+        set.Id.ShouldBe(id);
+        set.Date.ShouldBe(Friday);
+        set.Rates.ShouldBe(new Dictionary<string, decimal> { ["PLN"] = 4.2345m, ["USD"] = 1.1m }, ignoreOrder: true);
+        set.FetchedAt.ShouldBe(FakeClock.DefaultStart);
+        set.NotPublished.ShouldBeEmpty();
+        (await SingleAsync(raw)).ShouldBe(old);
+    }
+
+    [Fact]
+    public async Task Upsert_RemovesAStoredOptionalField_TheNewDocumentDoesNotHave()
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var first = Sparse(Friday, [("PLN", 4.2m)], ["USD"]);
+        await rates.UpsertAsync(KeyOf(first), first, Cancellation);
+
+        var again = Set(Friday, 4.3m, FakeClock.DefaultStart);
+        await rates.UpsertAsync(KeyOf(again), again, Cancellation);
+
+        var stored = await SingleAsync(raw);
+        stored["_id"].AsGuid.ShouldBe(first.Id);
+        stored.Contains("notPublished").ShouldBeFalse();
+    }
+
+    // Stored rates, stored codes not published, fetched rates, fetched codes not published ("CODE=rate" or "CODE", by space).
+    [Theory]
+    [InlineData("PLN=4.1 USD=1.1", "", "CZK=25 PLN=9 USD=9", "", "CZK=25 PLN=4.1 USD=1.1", "")] // a stored rate wins
+    [InlineData("PLN=4.1", "", "PLN=4.1", "USD CNY", "PLN=4.1", "CNY USD")] // asked now, not published
+    [InlineData("PLN=4.1", "CNY USD", "PLN=4.1 USD=1.1", "CNY", "PLN=4.1 USD=1.1", "CNY")] // published later
+    [InlineData("PLN=4.1", "USD", "PLN=4.1 USD=1.1", "", "PLN=4.1 USD=1.1", "")] // nothing left: the element is absent
+    [InlineData("PLN=4.1 USD=1.1", "", "PLN=4.1", "USD", "PLN=4.1 USD=1.1", "")] // left out now, but stored: the rate stays
+    [InlineData("PLN=4.1", "CNY", "CZK=25", "USD", "CZK=25 PLN=4.1", "CNY USD")] // both sides add
+    public async Task FillMissing_AddsOnlyWhatIsMissing_AsTheInMemoryRuleDoes(string storedRates, string storedAbsent, string fetchedRates, string fetchedAbsent, string expectedRates, string expectedAbsent)
+    {
+        var (rates, raw) = await NewRatesAsync();
+        var stored = Sparse(Friday, Rates(storedRates), Codes(storedAbsent));
+        var fetched = Sparse(Friday, Rates(fetchedRates), Codes(fetchedAbsent)) with { FetchedAt = FakeClock.DefaultStart.AddDays(3) };
+        await rates.UpsertAsync(KeyOf(stored), stored, Cancellation);
+
+        await FillAsync(rates, fetched);
+        await FillAsync(rates, fetched);
+
+        var document = await SingleAsync(raw);
+        document["_id"].AsGuid.ShouldBe(stored.Id);
+        document["fetchedAt"].ToUniversalTime().ShouldBe(stored.FetchedAt.UtcDateTime);
+        document.Contains("notPublished").ShouldBe(expectedAbsent.Length > 0);
+        var read = await ReadAsync(rates);
+        foreach (var set in new[] { read, stored.FilledWith(fetched) })
+        {
+            set.Id.ShouldBe(stored.Id);
+            set.FetchedAt.ShouldBe(stored.FetchedAt);
+            set.Rates.ShouldBe(Rates(expectedRates).ToDictionary(pair => pair.Code, pair => pair.Rate), ignoreOrder: true);
+            set.NotPublished.ShouldBe(Codes(expectedAbsent));
+        }
+    }
+
+    [Fact]
+    public async Task FillMissing_OfAKeyThatIsNotStored_InsertsNothing()
+    {
+        var (rates, raw) = await NewRatesAsync();
+
+        await FillAsync(rates, Set(Friday, 4.2m, FakeClock.DefaultStart));
+        await rates.FillMissingAsync([], set => KeyOf(set), "rates", "notPublished", Cancellation);
+
+        (await raw.CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Cancellation)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Writes_TakeADocumentsTextLiterally_NeverAsAnExpression()
+    {
+        // Text that would be a field path or a variable inside an aggregation pipeline.
+        var (rates, _) = await NewRatesAsync();
+        var stored = Sparse(Friday, [("PLN", 4.2m)], ["$date"]);
+
+        await rates.UpsertAsync(KeyOf(stored), stored, Cancellation);
+        await FillAsync(rates, Sparse(Friday, [("PLN", 4.2m)], ["$$ROOT", "$base"]));
+
+        (await ReadAsync(rates)).NotPublished.ShouldBe(["$$ROOT", "$base", "$date"]);
+    }
+
+    [Fact]
+    public async Task FillMissing_FromConcurrentWriters_LosesNothing_AndKeepsTheStoredRates()
+    {
+        var (rates, _) = await NewRatesAsync();
+        var days = Enumerable.Range(0, 20).Select(day => new DateOnly(2025, 12, 1).AddDays(day)).ToList();
+        await rates.InsertMissingAsync([.. days.Select(day => Sparse(day, [("PLN", 4.2m)], []))], set => KeyOf(set), Cancellation);
+
+        // Each writer brings its own currency and another PLN rate, and says the next writer's currency is not published.
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(writer => rates.FillMissingAsync(
+            [.. days.Select(day => Sparse(day, [("PLN", 5m + writer), ($"CU{writer}", 1m + writer)], [$"CU{writer + 1}"]))],
+            set => KeyOf(set), "rates", "notPublished", Cancellation)));
+
+        var expected = Enumerable.Range(0, 8).ToDictionary(writer => $"CU{writer}", writer => 1m + writer);
+        expected["PLN"] = 4.2m;
+        var sets = await rates.FindManyAsync(new BsonDocument("base", "EUR"), new BsonDocument("date", 1), Cancellation);
+        sets.Count.ShouldBe(days.Count);
+        sets.ShouldAllBe(set => set.Rates.OrderBy(pair => pair.Key).SequenceEqual(expected.OrderBy(pair => pair.Key)));
+        sets.ShouldAllBe(set => set.NotPublished.SequenceEqual(new[] { "CU8" }));
+    }
+
+    [Fact]
     public async Task Set_ChangesOnlyTheGivenFields_OfTheMatchingDocument()
     {
         var (rates, raw) = await NewRatesAsync();
@@ -292,6 +443,23 @@ public sealed class ReferenceCollectionTests(MongoDatabaseFixture fixture)
 
     private static FxRateSet Set(DateOnly date, decimal pln, DateTimeOffset fetchedAt) =>
         new(Guid.CreateVersion7(fetchedAt), FxRateSet.CurrentSchemaVersion, Currency.Eur, date, new Dictionary<string, decimal> { ["PLN"] = pln, ["USD"] = 1.1m }, fetchedAt);
+
+    private static FxRateSet Sparse(DateOnly date, (string Code, decimal Rate)[] rates, string[] notPublished) =>
+        new(Guid.CreateVersion7(), FxRateSet.CurrentSchemaVersion, Currency.Eur, date, rates.ToDictionary(pair => pair.Code, pair => pair.Rate), FakeClock.DefaultStart) { NotPublished = notPublished };
+
+    private static (string Code, decimal Rate)[] Rates(string text) =>
+        [.. Codes(text).Select(pair => pair.Split('=')).Select(pair => (pair[0], decimal.Parse(pair[1], System.Globalization.CultureInfo.InvariantCulture)))];
+
+    private static string[] Codes(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    private static Task FillAsync(ReferenceCollection<FxRateSet> rates, FxRateSet fetched) =>
+        rates.FillMissingAsync([fetched], set => KeyOf(set), "rates", "notPublished", Cancellation);
+
+    private static async Task<BsonDocument> SingleAsync(IMongoCollection<BsonDocument> raw) =>
+        (await raw.Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Cancellation)).ShouldHaveSingleItem();
+
+    private static async Task<FxRateSet> ReadAsync(ReferenceCollection<FxRateSet> rates) =>
+        (await rates.FindFirstAsync(new BsonDocument("base", "EUR"), new BsonDocument("date", 1), Cancellation)).ShouldNotBeNull();
 
     // A type that is both: the collection must refuse it.
     private sealed class OwnedReference : IReferenceDocument, IDocument

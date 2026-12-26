@@ -139,6 +139,8 @@ public class FinTrackJsonTests
     [InlineData("""{"amount":"1.1","currency":"PLN"}""", """{"amount":"1.10","currency":"PLN"}""")]
     [InlineData("""{"amount":"50","currency":"EUR"}""", """{"amount":"50.00","currency":"EUR"}""")]
     [InlineData("""{"amount":"0","currency":"USD"}""", """{"amount":"0.00","currency":"USD"}""")]
+    [InlineData("""{"amount":"1235","currency":"JPY"}""", """{"amount":"1235","currency":"JPY"}""")]
+    [InlineData("""{"amount":"1235.00","currency":"JPY"}""", """{"amount":"1235","currency":"JPY"}""")]
     public void Money_IsWrittenAtItsCurrencysScale(string json, string written) =>
         Serialize(Deserialize<Money>(json)).ShouldBe(written);
 

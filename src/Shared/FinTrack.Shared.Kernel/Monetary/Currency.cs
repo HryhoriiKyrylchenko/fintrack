@@ -10,6 +10,8 @@ namespace FinTrack.Shared.Kernel.Monetary;
 /// <remarks>
 /// The set of currencies is closed: every currency is registered here, so a code can never
 /// exist with two different precisions. To support a new currency, add a field and register it.
+/// A code is never removed and its precision never changes (plan 2 C28): stored amounts are read strictly, so they would
+/// become unreadable. A currency that is no longer published stays registered; its amounts stay correct in their own currency.
 /// </remarks>
 public sealed record Currency
 {
@@ -28,8 +30,44 @@ public sealed record Currency
     /// <summary>US dollar.</summary>
     public static readonly Currency Usd = new("USD", 2);
 
+    /// <summary>Czech koruna.</summary>
+    public static readonly Currency Czk = new("CZK", 2);
+
+    /// <summary>Danish krone.</summary>
+    public static readonly Currency Dkk = new("DKK", 2);
+
+    /// <summary>Hungarian forint.</summary>
+    public static readonly Currency Huf = new("HUF", 2);
+
+    /// <summary>Romanian leu.</summary>
+    public static readonly Currency Ron = new("RON", 2);
+
+    /// <summary>Swedish krona.</summary>
+    public static readonly Currency Sek = new("SEK", 2);
+
+    /// <summary>Pound sterling.</summary>
+    public static readonly Currency Gbp = new("GBP", 2);
+
+    /// <summary>Swiss franc.</summary>
+    public static readonly Currency Chf = new("CHF", 2);
+
+    /// <summary>Norwegian krone.</summary>
+    public static readonly Currency Nok = new("NOK", 2);
+
+    /// <summary>Japanese yen, which has no decimal places.</summary>
+    public static readonly Currency Jpy = new("JPY", 0);
+
+    /// <summary>Canadian dollar.</summary>
+    public static readonly Currency Cad = new("CAD", 2);
+
+    /// <summary>Australian dollar.</summary>
+    public static readonly Currency Aud = new("AUD", 2);
+
+    /// <summary>Chinese yuan (renminbi).</summary>
+    public static readonly Currency Cny = new("CNY", 2);
+
     private static readonly FrozenDictionary<string, Currency> Registered =
-        new[] { Pln, Eur, Usd }.ToFrozenDictionary(currency => currency.Code, StringComparer.Ordinal);
+        new[] { Pln, Eur, Usd, Czk, Dkk, Huf, Ron, Sek, Gbp, Chf, Nok, Jpy, Cad, Aud, Cny }.ToFrozenDictionary(currency => currency.Code, StringComparer.Ordinal);
 
     /// <summary>Every registered currency, for example to ask a rate source for all of them.</summary>
     public static IReadOnlyCollection<Currency> All => Registered.Values;

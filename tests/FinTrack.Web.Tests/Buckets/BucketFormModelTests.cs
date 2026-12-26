@@ -110,8 +110,4 @@ public class BucketFormModelTests
         form.Name = "Holiday ";
         form.CanSubmit.ShouldBeFalse();
     }
-
-    [Fact]
-    public void Currencies_AreTheRegisteredFiatOnes() =>
-        BucketFormModel.Currencies.ShouldBe([Currency.Pln, Currency.Eur, Currency.Usd]);
 }
