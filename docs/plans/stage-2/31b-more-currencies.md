@@ -4,7 +4,7 @@ Phase 2, Stage 2b: charts, goals, automatic allocation. Status: todo. Branch: `s
 Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C28](decisions.md#c28) (refines [C5](decisions.md#c5)), [C18](decisions.md#c18).
 - **Goal:** 15 currencies instead of 3, with rates for past days too, and no currency able to break the others' rates (C28).
 - **What we do (tests first, in this order, so the app works after each part):**
-  1. **FX, before any currency is registered** (`senior-implementer`):
+  1. **FX, before any currency is registered** (`backend-implementer` on Opus):
      - `FxRateSet.NotPublished`: optional element `notPublished` (codes asked and absent from the answer), `MapOptional`, not written when empty. No upcaster; `ref_fx_rate_ranges` is untouched.
      - `Parse` and `ParseSeries`: an absent quoted code goes to `NotPublished`; a code present but not a number above zero still refuses the whole answer, and so does a day without any quoted code. Only the bad-answer tests that expect a refusal for an absent code change.
      - `GetRatesOnAsync`: `FxRateCoverage` still picks the set (which day). A date is also uncovered when that set neither has a rate for an asked currency nor names it in `NotPublished` (which currencies); the request then starts at that set's date. All or nothing per date stays.
@@ -12,7 +12,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
      - `GetRateAsync`: today's newest set is used only when it knows both currencies (a rate or `NotPublished`); otherwise it fetches and stores the result, so a retired currency does not cause a request on every call.
      - Log the codes (never a rate) of currencies left out of an answer.
      - Tests: raw BSON of a set with and without `notPublished`, and of a pre-31b set (PLN and USD only) read unchanged; an old set filled once with its PLN and USD values and `_id` unchanged, then a second call without a request; two concurrent fills; a series starting before a currency's first day still answers the others; a retired currency is a gap without a second request; upgrade day (a set fetched today without the asked currency); offline on upgrade day keeps the old currencies' rates; a value published later fills a `notPublished` code. The CsCheck property's calendar gains a first day, a hole and a retirement per currency, and pre-31b sets: every success is the true rate, and every gap after a successful fetch was not published.
-  2. **Kernel** (`senior-implementer`): register CZK, DKK, HUF, RON, SEK, GBP, CHF, NOK, CAD, AUD, CNY (2 decimals) and JPY (0).
+  2. **Kernel** (`backend-implementer` on Opus): register CZK, DKK, HUF, RON, SEK, GBP, CHF, NOK, CAD, AUD, CNY (2 decimals) and JPY (0).
      - `CurrencyTests` pins every code with its decimals and says that a code is never removed.
      - Zero decimals (JPY is the first): properties for `Money.Split`, `Money.Convert`, `MoneyJsonConverter` and storage (`"1235"`), `ProportionalRepayment.Distribute`, `Goal`'s required monthly amount (rounded up to a whole yen), automatic allocation, and a transfer JPY to EUR (rate at 12 places). The code reads `DecimalPlaces` everywhere, so these should pass unchanged; a failure is a bug to fix here (in Budget: `ledger`).
      - Correct the remark in `NetWorthValuation` that the supported currencies always come together.
@@ -29,4 +29,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Switch the reporting currency to JPY: amounts in JPY have no decimals anywhere; a deposit of `10.5` JPY is refused; an allocation of 100 JPY over three loans sums exactly.
 - **Done when:** the above holds; all four currency fields at 360 and 1280 px, light and dark; databases of earlier steps read unchanged.
 - **Rollback:** a build from before this step cannot read a database that holds a new currency or a `notPublished` (strict reading), so take a backup before the first start on real data.
-- **Depends on:** 31. **Agent:** `senior-implementer` (FX and kernel), then `frontend-implementer`; docs and the end-to-end run by the orchestrator.
+- **Depends on:** 31. **Agent:** `backend-implementer` on Opus (FX and kernel), then `frontend-implementer`; docs and the end-to-end run by the orchestrator.
