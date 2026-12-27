@@ -67,7 +67,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | done |
 | - | Second run: plan 2 step 32 in the terminal, with a retrospective | pilot | done; P7 to P14 made |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | done |
-| W5 | CI | pilot | todo |
+| W5 | CI, after plan 2 step 32d and before step 33 | pilot | todo |
 
 ### W1. Roles and rules
 - New: `backend-implementer`, `plan-reviewer`, the skill `fix-bug`, `.claude/rules/shell.md`.
@@ -235,7 +235,9 @@ The merge commit and the pull request keep the wrong sentence of 1. W4 stays nex
 ### W5. CI
 - A check of the guidance files: valid frontmatter of agents and skills (Claude Code ignores unknown fields without a word), the agent names in pending steps exist, links resolve.
 - A failed weekly job opens or updates one GitHub issue, without AI.
-- GitHub settings, by the developer: `Publish` and the CodeQL jobs become required, and branches are deleted on merge.
+- GitHub settings, by the developer: `Publish` and the `Analyze` jobs of CodeQL are required, and branches are deleted on merge (all in place, checked 27 Dec 2026).
+  - Still to do, and it need not wait for W5: the check `CodeQL` becomes required too. The `Analyze` jobs only show that the scan ran; `CodeQL` fails on a new alert. On PR #143 it was red while every required check was green.
+- `mutate.mjs` (open from W4): after a hard kill during a build, that `dotnet build` can go on and write a mutated DLL into the copy. The script records the process ID and the start time of its running `dotnet` call, and the next run stops that process tree before it begins, only if both match. With a self-test.
 
 ## Deferred, no date
 
