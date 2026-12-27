@@ -126,7 +126,10 @@ function connect(ws) {
             pending.delete(message.id);
             message.error ? reject(new Error(`${message.error.message} (${message.error.code})`)) : resolve(message.result);
         } else if (message.method) {
-            listeners.get(message.sessionId)?.(message);
+            const listener = listeners.get(message.sessionId);
+            if (typeof listener === "function") {
+                listener(message);
+            }
         }
     };
 
