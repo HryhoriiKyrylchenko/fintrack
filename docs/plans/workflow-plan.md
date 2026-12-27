@@ -66,7 +66,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | W3 | Orchestrator | W2 | done |
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | done |
 | - | Second run: plan 2 step 32 in the terminal, with a retrospective | pilot | done; P7 to P14 made |
-| W4 | Shared verification harness, before plan 2 step 32b | pilot | todo |
+| W4 | Shared verification harness, before plan 2 step 32b | pilot | done |
 | W5 | CI | pilot | todo |
 
 ### W1. Roles and rules
@@ -220,6 +220,17 @@ The merge commit and the pull request keep the wrong sentence of 1. W4 stays nex
 - `e2e-session.ps1 start|stop` (a generated `fintrack_e2e_*` name, waiting, clean-up) and a module of check helpers in the skill `e2e-run`.
 - `mutate.mjs`: takes a list of mutations, checks that each matches once, runs its test and always restores the file.
 - Plan 2 steps 32b to 32d still build the regression suite; what they change in the skills and in `test-writer` is brought in line with this plan.
+- **Result (27 Dec 2026):**
+  - **Built:** in the skill `e2e-run`: `e2e-session.ps1` (start, status, stop), `checks.mjs` (Api, checks, seeds, stored documents, screenshots, a contact sheet) and `browser.mjs`, which `screenshot.mjs` now also uses. `scripts/dev/mutate.mjs`. Their self-tests are sections of `test-hooks.mjs`, which CI runs on Linux. The skills, `test-writer` and steps 32b to 32d name the new scripts.
+  - **Settled:**
+    - `mutate.mjs` works on a copy of the working tree in the temp folder, not on the repository with a restore: a killed run leaves nothing in `src/`, the gates stay valid, and the clean rebuild (6 of the 8 minutes in step 32) is not needed. Each mutation is applied alone after a baseline run, and "caught" needs a failed test, not only an exit code. It also takes files in `tests/`, which step 32b needs.
+    - `e2e-session.ps1` generates the database name, and no parameter can choose one. It proves that the Api is on that database before it reports success. `stop` stops the app before it drops, and drops nothing when it cannot stop the app.
+    - The check helpers are in Node, not PowerShell, because the browser driver is.
+  - **Found in review:** `start` could not work on Linux (its arguments were split wrongly), a check that failed after `finish()` still left "all passing" and exit 0, and an earlier version of this note claimed too much; all three fixed. Two MINOR, also fixed: `status` did not check the MongoDB address, and two mutation runs could take over the same dead lock (the system now holds the lock).
+  - **Verified, on Windows and on the final scripts:** a real session with a seed script, a refused second start, and a start killed half-way followed by `stop`. Six real mutations in Domain, Infrastructure and Web, with a warm copy: 4 caught, 1 survived, 1 did not compile, as intended; `git status` unchanged. Before the review fixes: the skill's example (start 84 s, 13 checks), the same mutations with a new copy (284 s), and all 11 test projects in the copy.
+  - **Not verified:** anything on Linux before CI runs; `-LiveRates` against the real service; Ctrl+C in both scripts; a real `dotnet` tree stopped by the time-out, and a real test process left by a killed mutation run (both tested with a stand-in). `mutate.mjs` does not run on macOS. Whether an end-to-end run gets cheaper shows in the next step that has one (31b: 40 minutes, 8.6M cache reads).
+  - **Open (MINOR):** after a hard kill of `mutate.mjs` during a build, that `dotnet build` can go on for some seconds and write a mutated DLL into the copy. Until this is fixed: wait until it has ended, then run with `--clean`.
+  - **Cost:** the hook self-test takes about a minute and a half on Windows. It runs only when `.claude/` or a script in `scripts/dev/` changed.
 
 ### W5. CI
 - A check of the guidance files: valid frontmatter of agents and skills (Claude Code ignores unknown fields without a word), the agent names in pending steps exist, links resolve.

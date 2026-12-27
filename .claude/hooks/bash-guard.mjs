@@ -110,7 +110,7 @@ function checkDatabase(cmd, cwd) {
     const startsApi = /\brun-local\.ps1\b/.test(cmd) || /\bfunc(\.exe)?\s+(host\s+)?start\b/.test(cmd)
         || (/\bdotnet\s+run\b/.test(cmd) && (/FinTrack\.Api\b/.test(cmd) || inside(cwd, join(repoRoot, "src", "Api"))));
     if (startsApi && !throwawayDatabase.test(cmd)) {
-        return "starting the Api without a throwaway database would open the real `fintrack` (local.settings.json). Set `$env:Mongo__DatabaseName = 'fintrack_e2e_<phase>_step<NN>'` in the same command (skill e2e-run).";
+        return "starting the Api without a throwaway database would open the real `fintrack` (local.settings.json). Use `pwsh .claude/skills/e2e-run/scripts/e2e-session.ps1 start` (skill e2e-run), which makes a throwaway one. To read a script that this rule matches by name, use the Read tool.";
     }
     if (/\bFinTrack\.Tools\b/.test(cmd)) {
         if (realDatabase.test(cmd)) return realData;

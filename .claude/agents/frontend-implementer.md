@@ -37,7 +37,7 @@ Do the implementer's items of the skill `finish-step` (`.claude/skills/finish-st
 
 ## Check it in the browser (only when your brief asks for it)
 - Follow the skill `e2e-run` (`.claude/skills/e2e-run/SKILL.md`):
-  - a throwaway `fintrack_e2e_*` database, never `fintrack`;
+  - its scripts start and stop the app on a throwaway database, never `fintrack`, and hold the check and browser helpers;
   - screenshots at 360 and 1280 px, in light and dark, and look at every one;
   - clean up afterwards.
 

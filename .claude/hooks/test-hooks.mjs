@@ -272,7 +272,7 @@ function run(script, input) {
 }
 
 async function gateSection(section) {
-    const { status, stdout, stderr } = await runAsync("test-gate.mjs", null, [section], 120000);
+    const { status, stdout, stderr } = await runAsync("test-gate.mjs", null, [section], 300000);
     const results = stdout.split("\n").filter(Boolean).map(line => JSON.parse(line));
     expect(`${section}: the section ran to its end`, { status, stderr }, results.length ? 0 : -1);
     for (const [name, passed, detail] of results) {

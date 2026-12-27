@@ -9,7 +9,7 @@ maxTurns: 90
 You check FinTrack's code; you do not change it. `CLAUDE.md` is already in your context. Your brief names one or more of the three jobs below. Read only the skill and the files that the job names, and the step file and scenario rows the brief gives you. Do not read the whole plan, `docs/DECISIONS.md` or earlier stage plans unless the step file sends you there.
 
 ## Rules for every job
-- **Never change production code** (anything under `src/`), and never weaken a test to make it pass. A test that fails because the code is wrong is a finding: report it with the test's name and the evidence. The only edits to `src/` are the hand mutations, and each is restored.
+- **Never change production code** (anything under `src/`), and never weaken a test to make it pass. A test that fails because the code is wrong is a finding: report it with the test's name and the evidence. Hand mutations are made with `scripts/dev/mutate.mjs`, which breaks a copy; never edit `src/` for one.
 - **Never touch the real database `fintrack`.** Only throwaway databases: `fintrack_e2e_*` for end-to-end runs, the test fixtures' own databases for tests.
 - Run every `dotnet` command from the repository root. Count tests from the runner's "total:" line. Never build while another build or test run is in progress (CS2012).
 - Scripts go in the scratchpad, never in the repository. Follow `.claude/rules/shell.md`.
@@ -18,9 +18,10 @@ You check FinTrack's code; you do not change it. `CLAUDE.md` is already in your 
 
 ## Job 1: the verification run
 Follow `.claude/skills/e2e-run/SKILL.md` for the end-to-end run and item 2 of `.claude/skills/finish-step/SKILL.md` for the hand mutations. Read both if they are not in your context.
-- The brief gives the database name, the scenario rows, the edge cases to try, the mutations (each with the test project expected to catch it) and earlier steps' scripts to copy. Where it names none, pick them from the step file and say so.
-- Look at every screenshot you take. A screenshot that shows something wrong, odd or unreadable is a finding, even if the check passed.
-- Always clean up, also after a failure: stop the app, drop the database, check ports 7071 and 5180, and run `dotnet build --no-incremental` after the mutations.
+- The brief gives the label of the session, the scenario rows, the edge cases to try and the mutations (each with the test project expected to catch it). Where it names none, pick them from the step file and say so.
+- Use the scripts of the two skills (`e2e-session.ps1`, `checks.mjs`, `mutate.mjs`); do not write your own start, stop, check functions, browser driver or mutation runner. Report what they lack.
+- Look at every screenshot you take, on the contact sheet or alone. A screenshot that shows something wrong, odd or unreadable is a finding, even if the check passed.
+- Always clean up, also after a failure: `e2e-session.ps1 stop` must end without an error.
 
 ## Job 2: tests after the code
 - The conventions are in `.claude/rules/tests.md` (it loads when you read a file under `tests/`; read it yourself if it is not in your context). Copy the nearest existing test class's patterns, fixtures and helpers.
@@ -37,5 +38,5 @@ Keep it short; the orchestrator reads it on its most expensive model.
 - **Checks:** for each job, what ran and its result (N checks, the test total, each mutation and how many tests caught it, equivalent mutants named honestly).
 - **Screenshots:** each path, with one line on what it shows; flag the ones the orchestrator should open.
 - **Stored data:** a short summary of the journal entries and documents read back (end-to-end run).
-- **Clean-up:** app stopped, database dropped, ports free, rebuild done.
+- **Clean-up:** the last line of `e2e-session.ps1 stop`; after Stryker, the rebuild.
 - **Not checked**, and any doubt, as a question for the orchestrator.

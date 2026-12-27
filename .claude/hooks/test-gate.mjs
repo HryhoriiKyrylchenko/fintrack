@@ -1,5 +1,6 @@
 // Self-test of gate.mjs, scripts/dev/hygiene.mjs and scripts/dev/verify.ps1 (needs pwsh), called by test-hooks.mjs;
-// the sections of test-workflow.mjs (the scripts of the orchestrator) run with them. Each section works in a throwaway
+// the sections of test-workflow.mjs (the scripts of the orchestrator), test-e2e.mjs (the end-to-end session and its
+// checks) and test-mutate.mjs (hand mutations) run with them. Each section works in a throwaway
 // git repository of its own in the temp folder, with copies of the hooks, so the sections run at the same time
 // and never touch this repository or its gates.
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
@@ -9,6 +10,8 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readd
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { e2eChecks, e2eRefusals, e2eSession } from "./test-e2e.mjs";
+import { mutateCopy, mutateLeftovers, mutateOutcomes, mutateRefusals } from "./test-mutate.mjs";
 import { stepContext, workflowReport } from "./test-workflow.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,6 +23,7 @@ const sections = {
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
     pushes, reviews, edits, hygiene, verifyScript, shortRuns, shortRunRecords, contextSize, stepContext, workflowReport,
+    e2eRefusals, e2eSession, e2eChecks, mutateOutcomes, mutateRefusals, mutateCopy, mutateLeftovers,
 };
 export const sectionNames = Object.keys(sections);
 
