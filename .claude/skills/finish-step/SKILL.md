@@ -28,16 +28,13 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
 ## The checklist
 
 1. **Tests first** were written for every new rule and every failure branch. Properties (CsCheck) cover each new invariant or calculation. A new Budget command is in `BudgetModelTests` (generator, `Kind`, its case, the accepted-and-rejected coverage check) and `StateKeepsChangingTests`.
-2. **Hand mutations:** break the new code 3 to 5 times, one change at a time, each compiling. Confirm that a test fails each time, then restore the code. Report each mutation and how many tests caught it, and report equivalent mutants honestly. Stryker runs on whole projects only, in its own step.
+2. **Hand mutations:** break the new code 3 to 5 times, one change at a time, and see that a test fails each time.
    - Leave them out in a step that ran Stryker and applied its survivors by hand: they would repeat that work. Say so in the Result note. New production code that Stryker did not see still gets them.
-   - Use a harness script (a `.ps1` in the scratchpad), run from the repository root:
-     - one exact replacement per mutation, checked to match exactly once;
-     - one test project and filter per mutation, chosen to catch it;
-     - each file restored by writing its content back and setting `LastWriteTime` to now, with a hash check against the original.
-   - A mutation must keep the code compiling. A constant `false &&` gives an unreachable-code warning, and dropping the last use of a namespace gives IDE0005; both are errors here.
-   - A non-zero exit is not "caught" until the log shows a test total and failed tests.
-   - Never run the harness while a reviewer is reading the files it edits.
-   - Afterwards run `dotnet build --no-incremental`.
+   - Write the list as a JSON file in the scratchpad and run `node scripts/dev/mutate.mjs <list.json>` in the background. The format is at the top of the script: a name, the file, `old` (matches exactly once), `new`, and the test projects that should catch it, each with a filter if that helps.
+   - It works on a copy of the working tree in the temp folder. The repository, its builds and the gates stay as they are, so nothing is restored or rebuilt afterwards. Never mutate a file in the repository by hand.
+   - It runs the tests without a mutation first, then applies each mutation alone. Exit code 0 means that all were caught, 1 that one or more were not, 2 that it did not run.
+   - Take the report from `<list>.result.json`: each mutation, its outcome and how many tests caught it. "Survived" is a missing test or an equivalent mutant: say which and why. "Not compiled", "timed out" and "no result" say nothing about the tests: change the mutation and run it again.
+   - The first run takes about 5 minutes, because it builds the copy; later a mutation takes 10 to 35 seconds. It does not see explicit tests.
 3. **Build:** `dotnet build -c Debug` and `dotnet build -c Release`, both with 0 warnings. Warnings are errors. The usual cause is IDE1006: private fields are camelCase with no `_`.
    - **Sonar:** then run `pwsh scripts/dev/sonar-check.ps1` (about 35 to 75 seconds; a first run about 3 minutes). It lists the Sonar findings in the files that differ from `main`; never run it during another build.
      - Fix a finding when the fix makes the code clearer or safer. Never change behaviour, a contract or a documented exception only to satisfy a rule.

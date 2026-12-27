@@ -54,11 +54,11 @@ Before phase 3, settle every doubt that a look at the code can answer, also one 
 
 Run these two at the same time. Neither changes a file in the repository, and nobody edits until both have replied: a verdict counts only for the content that the reviewer began with.
 - **`code-reviewer`:** the step file, the branch, the output of `verify.ps1`, each decision taken during the step, and the agents' reports or result files behind each claim of a check ("applied by hand", "each", "all"), for its verdict. "Check the docs against the code, and each claim of a check against the reports: a claim that says more than they do is a finding. No builds and no test runs."
-- **`test-writer`, job 1, the end-to-end run only,** if the step asks for one: the scenario rows, the database `fintrack_e2e_<step>`, the edge cases, and earlier scripts to copy. "Change no file in the repository. The hand mutations come later." The run starts the app, which builds, so `verify.ps1` must have ended.
+- **`test-writer`, job 1, the end-to-end run only,** if the step asks for one: the scenario rows, the label for `e2e-session.ps1` (the step's number) and the edge cases. "Change no file in the repository. Use the helpers of the skill `e2e-run`; say what they lack." The run starts the app, which builds, so `verify.ps1` must have ended.
 
 Then:
 - **CHANGES REQUIRED, or a fault in the run:** a fix round (orchestrator.md, "Escalation"), then `verify.ps1` and the review again. Repeat the end-to-end run only for what the fix touches. MINOR findings are fixed in the same round, or listed in the Result note.
-- **APPROVE:** `test-writer` makes the 3 to 5 hand mutations (not after a Stryker round, `finish-step`, item 2), each with the test project that should catch it. It restores every file, so both gates hold again; `node .claude/hooks/gate.mjs status` shows it. A mutation that survives needs a test, which makes both gates stale.
+- **APPROVE:** `test-writer` makes the 3 to 5 hand mutations (not after a Stryker round, `finish-step`, item 2), each with the test project that should catch it, in one run of `scripts/dev/mutate.mjs`. That works on a copy, so both gates hold. Take the outcomes from its result file. A mutation that survives needs a test, which makes both gates stale.
 - Open two to four screenshots yourself: the main result at 360 px dark and at 1280 px light, and what the run flags.
 
 ## 5. Close
