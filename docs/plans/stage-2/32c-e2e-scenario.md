@@ -10,7 +10,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - **Figures:** the numbers in scenario.md are written as literals, never computed by the app's code. Only converted figures depend on rates; with 32b's stub they are:
     - row 12, converted: 16 300,00 (M-2, at 4.0000), 15 200,00 (M-1, at 4.2000), 15 650,50 (M, at 4.1000) PLN;
     - after row 21, the Overview's converted total: 16 650,50 PLN (14 580,00 + 505,00 EUR at 4.1000).
-    - On the first days of a month before its first business day, M's rate is still M-1's. The test takes that rate from `RateStub.RateOn(today)`; a fast test covers such a day.
+    - On the first days of a month before its first business day, M's rate is still M-1's. The test takes that rate from `Rates.RateOn` for `Rates.Today` (class `SuiteRates`); a fast test covers such a day.
   - **Row 11, CSV:** download the file and compare its cells with the row's figures (separator `;`, UTF-8 with a BOM). That Excel opens it as columns stays a manual check (step 33).
   - **Row 15:** names, amounts, shares and their sum, and that `Unallocated` is shown. Whether the colours look the same on every chart stays a manual check.
   - **Offline** (scenario.md, item 3), as a last part of the same test: stop the Api, delete the stored rate sets of M-1's end from the suite's own database, start the Api with an unreachable rate address, and check the gap, its reason and the figures that stay.

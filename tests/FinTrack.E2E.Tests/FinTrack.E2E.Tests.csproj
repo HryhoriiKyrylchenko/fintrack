@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The end-to-end suite (plan 2 C29): the published Api and Web app, started on a throwaway database with invented
+    rates and driven in the installed browser. It sees the app only from outside, so it references no project of src/.
+    The tests that start the app are explicit; the fast tests of the harness itself run with every `dotnet test`.
+  -->
+  <ItemGroup>
+    <!-- For the two small servers (Web app, rates). Part of the SDK, not a package. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="MongoDB.Driver" />
+  </ItemGroup>
+
+  <!-- The shared helpers (tests/Common) need FinTrack.Shared.Kernel, which this project must not reference. -->
+  <ItemGroup>
+    <Compile Remove="$(MSBuildThisFileDirectory)../Common/**/*.cs" />
+  </ItemGroup>
+</Project>

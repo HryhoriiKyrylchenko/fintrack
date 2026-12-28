@@ -45,7 +45,7 @@ Why each piece matters:
 
 ## Linux and macOS
 
-Install the same tools with the package manager the vendors document (MongoDB's own repository or Homebrew tap, `npm install -g azurite`, Functions Core Tools v4 from Microsoft's repository or Homebrew). The check script also looks in `/usr/local/bin`, `/usr/bin`, `/opt/homebrew/bin` and `~/.local/bin`. The replica-set steps are the same; the configuration file is usually `/etc/mongod.conf` (Homebrew: `$(brew --prefix)/etc/mongod.conf`).
+Install the same tools with the package manager the vendors document (MongoDB's own repository or Homebrew tap, `npm install -g azurite`, Functions Core Tools v4 from Microsoft's repository or Homebrew). The check script also looks in `/usr/local/bin`, `/usr/bin`, `/opt/homebrew/bin` and `~/.local/bin`. The replica-set steps are the same; the configuration file is usually `/etc/mongod.conf` (Homebrew: `$(brew --prefix)/etc/mongod.conf`). With npm 12, Core Tools from npm need `npm install -g --allow-scripts=azure-functions-core-tools azure-functions-core-tools@4`: npm 12 runs an install script only when the package is allowed by name, and Core Tools downloads its program in one.
 
 ## Turn MongoDB into a single-node replica set
 
