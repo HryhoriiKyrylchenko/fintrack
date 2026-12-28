@@ -1,6 +1,6 @@
 # Step 32c. End-to-end suite: the phase 2 scenario (C)
 
-Phase 2, Stage 2b: charts, goals, automatic allocation. Status: todo. Branch: `stage-2/32c-e2e-scenario`.
+Phase 2, Stage 2b: charts, goals, automatic allocation. Status: done. Branch: `stage-2/32c-e2e-scenario`.
 Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C29](decisions.md#c29). Rows and figures: [scenario.md](scenario.md).
 - **Goal:** rows 1 to 21 of scenario.md, its three closing rows (Overview, Journal, Accounts tab) and its offline check run through the UI without a person.
 - **What we do:**
@@ -51,6 +51,8 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 - **Found in review:** the first round had 2 MAJOR findings, both fixed: row 21's check of M-1's last day had no figure of that day and could not fail; the handover note claimed three runs for the final code that came before the last fixes. 4 MINOR findings were fixed as well (the chart's gap offline, and three texts).
 - **Verified:**
   - Three local runs of the whole suite in a row on the final code, with Edge: total 2, failed 0 each; 4 min 01 s, 3 min 57 s and 4 min 03 s, the scenario 3 min 18 s to 3 min 21 s. Three runs earlier the same evening took about 3 min 10 s, the scenario about 2 min 45 s; from the run at 23:13 on, before the review fixes, it was the longer time. The cause was not looked into.
+  - CI, `workflow_dispatch` run 52403597819 of the branch, with Chrome on Linux: green in the second attempt, total 2, failed 0; the scenario 2 min 22 s, the job 5 min 25 s. The first attempt crossed midnight in Warsaw and was refused with exactly that reason, so the guard is proven in a real run. The second ran just after midnight in Warsaw, while UTC was still on the day before.
+  - The other jobs of that run were cancelled. "Tests on the newest MongoDB" had failed before that: the container of `mongo:latest` was not running after its start, before any build. The cause was not looked into; the scheduled run on `main` the same day was green.
   - Hand mutations: 3 of 3 caught at the expected row, each in a published app: income that counts opening balances (row 4: 15 500,00 instead of 3 500,00), a repayment split in equal parts (row 7: 500,00 instead of 750,00), unbudgeted money counted in the difference (row 19: 0,00 instead of -1 000,00). `src/` was restored and compared by hash.
   - Reconcile, the Overview and the balance history dialog at 1280 px light and 360 px dark, on screenshots.
-- **Not verified:** the `workflow_dispatch` run in CI (open); a run on the days before a month's first business day (fast tests of the figures only), or across midnight in Warsaw; the added roles and names with a screen reader (step 33).
+- **Not verified:** a run on the days before a month's first business day (fast tests of the figures only); the added roles and names with a screen reader (step 33).
