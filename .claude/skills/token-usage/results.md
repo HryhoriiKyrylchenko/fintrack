@@ -320,3 +320,24 @@ Three slices (FX, kernel currencies, Web), then the workflow pilot's fixes to `v
 | **total** | | 223 | | | 29.2M | 298.5k |
 
 Lesson: more than the other back-end C step, 28 (29.2M against 20.2M), though the first pilot of `step-context.mjs` cut the context at the first delegation to 75.4k (step 28: 130.9k). The end-to-end run was the largest part (8.6M, 29 %), and the three slices together 7.6M (26 %); the main session was 35 % (10.3M; step 28: 48 %).
+
+### Step 32 (tests, M), session `ae0a1d30`
+
+Stryker runs by the orchestrator, survivors in five `test-writer` calls by project. Session `2aa1f294` (the workflow fixes P7 to P14) is left out.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 111 | 68.5k | 212.7k | 15.4M | 65.1k |
+| code-reviewer (review) | Opus | 36 | - | 149.7k | 3.7M | 20.6k |
+| test-writer (survivors: Budget.Domain) | Sonnet | 23 | - | 69.5k | 1.2M | 16.5k |
+| test-writer (survivors: Infrastructure) | Sonnet | 47 | - | 132.8k | 4.5M | 32.7k |
+| test-writer (ReplaySpeedTests) | Sonnet | 37 | - | 147.8k | 4.0M | 34.6k |
+| backend-implementer (weekly Stryker matrix) | Sonnet | 5 | - | 28.9k | 0.1M | 2.7k |
+| test-writer (hand mutations) | Sonnet | 13 | - | 38.9k | 0.4M | 4.5k |
+| test-writer (survivors: Kernel and Budget) | Sonnet | 16 | - | 76.8k | 0.8M | 12.9k |
+| test-writer (survivors: Kernel, Accounts) | Sonnet | 32 | - | 98.4k | 2.1M | 25.3k |
+| test-writer (survivors: Budget.Application) | Sonnet | 39 | - | 107.6k | 3.1M | 28.9k |
+| test-writer (two Sonar findings) | Sonnet | 5 | - | 31.2k | 0.1M | 2.2k |
+| **total** | | 364 | | | 35.3M | 246.0k |
+
+Lesson: no earlier step of this kind to compare with; it cost more than the C step 31b (35.3M against 29.2M). The agents stayed small (peaks under 150k), but the main session ran the Stryker rounds itself: 111 turns, 44 % (15.4M; step 31b: 35 %).
