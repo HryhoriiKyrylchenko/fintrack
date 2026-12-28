@@ -20,3 +20,37 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 - **Prove that the test can fail:** three hand mutations in `src/`, each caught at the expected row (made by hand and restored: `scripts/dev/mutate.mjs` neither publishes nor runs explicit tests): an income figure that counts opening balances (row 4), a repayment split that ignores proportions (row 7), an `unbudgeted` that counts as a difference (row 19).
 - **Done when:** three local runs in a row and one `workflow_dispatch` run in CI are green; the Result note lists each row with "suite" or "by hand, step 33"; the run time is recorded.
 - **Depends on:** 32b. **Agent:** `test-writer`, in two calls: rows 1 to 11, then rows 12 to 21, the closing rows and offline.
+
+## Decided during the step
+
+1. **The journal is read from the Api in rows 6, 17, 18 and 19:** no page shows which entries are one group, and "nothing was written" is exact that way. Nothing is entered through the Api.
+2. **Accessibility gaps fixed in the app** (`frontend-implementer`, markup only): the `main` landmark; a named group for each bucket card and the total card on the Overview, each currency card of the monthly report and of Reconcile, and each home-account part of Reconcile; list roles for the Overview's "By currency" and the balance history. DESIGN 10 has the rule. The points of a line chart have no name of their own: the table is their equivalent.
+3. **The 15 s time-out of Playwright's assertions is set in `E2ETest`,** the same for every test, because Playwright keeps it for the whole process.
+4. **Offline deletes the rate sets of M-1's end and of the seven days before it,** the most that an earlier rate may bridge (`FxRateCoverage`), and no recorded range. `AppFixture.RestartApiWithoutStoredRatesAsync` does it on the suite's own database, with the Api stopped.
+5. **Before M's first business day the offline part fails with that reason** (the newest rate is one of those it must delete), after all rows have passed. The weekly run is on a Monday, so only a manual run can meet it.
+6. **Corrected in scenario.md, because the app is right:** Cash has two observations, as rows 8 and 19 both record it; row 20's "unbudgeted 0,00" and the closing Overview's "due 0,00" are shown by leaving the line out; the net contributed is on the bucket history, not on the Overview; item 3 is not possible before M's first business day.
+
+## Result (28 Dec 2026)
+
+- **Built:**
+  - `Phase2Scenario` in `tests/FinTrack.E2E.Tests/Scenario`: one explicit test with the first run, rows 1 to 21, the closing rows and offline; `ScenarioMonths` and `ScenarioRates` (the dates, and the converted figures as literals); the page helpers in `Pages/`, which `StartTests` uses too; fast tests in the `HarnessTests` files.
+  - `SuiteDatabase.DeleteStoredRatesAsync` and `AppFixture.RestartApiWithoutStoredRatesAsync` for the offline part.
+  - In the app, markup only: roles and names (decision 2).
+  - Docs: CONVENTIONS, DESIGN 10, `.claude/rules/tests.md`, scenario.md, step 33.
+- **Who checks what:**
+
+| Row | Checked by |
+|---|---|
+| 1 to 10, 12 to 14, 16 to 21 | suite |
+| 11 | suite (separator, BOM, figures); that Excel opens the file as columns: by hand, step 33 |
+| 15 | suite (names, amounts, shares, their sum, Unallocated); the colours: by hand, step 33 |
+| Overview, Journal, Accounts tab | suite |
+| Offline (item 3) | suite |
+
+- **No fault in the app's figures or behaviour was found.** One older layout fault is open: at 360 px the chip "Recorded with other accounts" in the balance history dialog runs over its outline.
+- **Found in review:** the first round had 2 MAJOR findings, both fixed: row 21's check of M-1's last day had no figure of that day and could not fail; the handover note claimed three runs for the final code that came before the last fixes. 4 MINOR findings were fixed as well (the chart's gap offline, and three texts).
+- **Verified:**
+  - Three local runs of the whole suite in a row on the final code, with Edge: total 2, failed 0 each; 4 min 01 s, 3 min 57 s and 4 min 03 s, the scenario 3 min 18 s to 3 min 21 s. Three runs earlier the same evening took about 3 min 10 s, the scenario about 2 min 45 s; from the run at 23:13 on, before the review fixes, it was the longer time. The cause was not looked into.
+  - Hand mutations: 3 of 3 caught at the expected row, each in a published app: income that counts opening balances (row 4: 15 500,00 instead of 3 500,00), a repayment split in equal parts (row 7: 500,00 instead of 750,00), unbudgeted money counted in the difference (row 19: 0,00 instead of -1 000,00). `src/` was restored and compared by hash.
+  - Reconcile, the Overview and the balance history dialog at 1280 px light and 360 px dark, on screenshots.
+- **Not verified:** the `workflow_dispatch` run in CI (open); a run on the days before a month's first business day (fast tests of the figures only), or across midnight in Warsaw; the added roles and names with a screen reader (step 33).

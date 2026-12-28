@@ -49,9 +49,10 @@ else
         @foreach (var row in rows)
         {
             var code = row.Currency.Code;
-            <MudCard Elevation="0" Outlined="true">
+            var headingId = "reconcile-currency-" + code;
+            <MudCard Elevation="0" Outlined="true" role="group" aria-labelledby="@headingId">
                 <MudCardContent>
-                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2">@(code)</MudText>
+                    <MudText Typo="Typo.h6" HtmlTag="h2" Class="mb-2" id="@headingId">@(code)</MudText>
                     <dl class="fintrack-summary">
                         <dt>@L["Reconcile.InBuckets"]</dt>
                         <dd><Amount Value="row.BucketsAvailable" Class="fintrack-card-figure" /></dd>
@@ -119,76 +120,79 @@ else
                         <MudAlert Severity="note.Severity" Variant="Variant.Outlined" Dense="true" Class="mt-3" role="status">@note.Text</MudAlert>
                     }
 
-                    @foreach (var part in row.Parts(L, CultureInfo.CurrentCulture))
+                    @foreach (var (partIndex, part) in row.Parts(L, CultureInfo.CurrentCulture).Index())
                     {
+                        var partHeadingId = headingId + "-part-" + partIndex.ToString(CultureInfo.InvariantCulture);
                         <MudDivider Class="my-4" />
-                        @if (part.IsRest)
-                        {
-                            <MudText Typo="Typo.subtitle1" HtmlTag="h3">@L["Reconcile.Rest.Title"]</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@part.Name</MudText>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-2">@part.Name</MudText>
-                        }
-                        <dl class="fintrack-summary">
-                            <dt>@L["Reconcile.InBuckets"]</dt>
-                            <dd><Amount Value="part.BucketsAvailable" /></dd>
-                            <dt>@L["Reconcile.InAccounts"]</dt>
-                            <dd>
-                                @if (part.AccountsTotal is { } partTotal)
-                                {
-                                    <Amount Value="partTotal" />
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
-                                }
-                            </dd>
-                            <dt>@L["Reconcile.Difference"]</dt>
-                            <dd>
-                                @if (part.Difference is { } partDifference)
-                                {
-                                    <Amount Value="partDifference" Sign="MoneySign.Always" />
-                                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-1">
-                                        <MudIcon Icon="@ComparisonIcon(part.Comparison)" Color="@ComparisonColor(part.Comparison)" Size="Size.Small" aria-hidden="true" />
-                                        <MudText Typo="Typo.body2" Color="@ComparisonColor(part.Comparison)" HtmlTag="span">@L[part.ComparisonKey!]</MudText>
-                                    </MudStack>
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
-                                }
-                            </dd>
-                            @if (part.HasUnbudgeted)
+                        <div role="group" aria-labelledby="@partHeadingId">
+                            @if (part.IsRest)
                             {
-                                <dt>@L["Reconcile.Unbudgeted"]</dt>
-                                <dd><Amount Value="part.Unbudgeted" /></dd>
+                                <MudText Typo="Typo.subtitle1" HtmlTag="h3" id="@partHeadingId">@L["Reconcile.Rest.Title"]</MudText>
+                                <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">@part.Name</MudText>
                             }
-                        </dl>
-                        @if (part.ReasonText is { } reason)
-                        {
-                            <MudAlert Severity="@(part.CanRecordBalances ? Severity.Warning : Severity.Info)" Variant="Variant.Outlined" Dense="true" Class="mt-2" role="status">@reason</MudAlert>
-                        }
-                        @if (part.CanRecordBalances || part.ResolveHref is not null)
-                        {
-                            <div class="fintrack-part-actions">
-                                @if (part.CanRecordBalances)
+                            else
+                            {
+                                <MudText Typo="Typo.subtitle1" HtmlTag="h3" Class="mb-2" id="@partHeadingId">@part.Name</MudText>
+                            }
+                            <dl class="fintrack-summary">
+                                <dt>@L["Reconcile.InBuckets"]</dt>
+                                <dd><Amount Value="part.BucketsAvailable" /></dd>
+                                <dt>@L["Reconcile.InAccounts"]</dt>
+                                <dd>
+                                    @if (part.AccountsTotal is { } partTotal)
+                                    {
+                                        <Amount Value="partTotal" />
+                                    }
+                                    else
+                                    {
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
+                                    }
+                                </dd>
+                                <dt>@L["Reconcile.Difference"]</dt>
+                                <dd>
+                                    @if (part.Difference is { } partDifference)
+                                    {
+                                        <Amount Value="partDifference" Sign="MoneySign.Always" />
+                                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="mt-1">
+                                            <MudIcon Icon="@ComparisonIcon(part.Comparison)" Color="@ComparisonColor(part.Comparison)" Size="Size.Small" aria-hidden="true" />
+                                            <MudText Typo="Typo.body2" Color="@ComparisonColor(part.Comparison)" HtmlTag="span">@L[part.ComparisonKey!]</MudText>
+                                        </MudStack>
+                                    }
+                                    else
+                                    {
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="span">@L["Reconcile.Difference.Unavailable"]</MudText>
+                                    }
+                                </dd>
+                                @if (part.HasUnbudgeted)
                                 {
-                                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf)" StartIcon="@Icons.Material.Outlined.EditNote"
-                                               aria-label="@L["Reconcile.RecordBalancesNamed", part.Name]" Class="fintrack-touch-target">
-                                        @L["Reconcile.RecordBalances"]
-                                    </MudButton>
+                                    <dt>@L["Reconcile.Unbudgeted"]</dt>
+                                    <dd><Amount Value="part.Unbudgeted" /></dd>
                                 }
-                                @if (part.ResolveHref is { } href)
-                                {
-                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@href" StartIcon="@Icons.Material.Outlined.Tune"
-                                               aria-label="@L["Reconcile.ResolveNamed", part.Name]" Class="fintrack-touch-target">
-                                        @L["Reconcile.Resolve"]
-                                    </MudButton>
-                                }
-                            </div>
-                        }
+                            </dl>
+                            @if (part.ReasonText is { } reason)
+                            {
+                                <MudAlert Severity="@(part.CanRecordBalances ? Severity.Warning : Severity.Info)" Variant="Variant.Outlined" Dense="true" Class="mt-2" role="status">@reason</MudAlert>
+                            }
+                            @if (part.CanRecordBalances || part.ResolveHref is not null)
+                            {
+                                <div class="fintrack-part-actions">
+                                    @if (part.CanRecordBalances)
+                                    {
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf)" StartIcon="@Icons.Material.Outlined.EditNote"
+                                                   aria-label="@L["Reconcile.RecordBalancesNamed", part.Name]" Class="fintrack-touch-target">
+                                            @L["Reconcile.RecordBalances"]
+                                        </MudButton>
+                                    }
+                                    @if (part.ResolveHref is { } href)
+                                    {
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@href" StartIcon="@Icons.Material.Outlined.Tune"
+                                                   aria-label="@L["Reconcile.ResolveNamed", part.Name]" Class="fintrack-touch-target">
+                                            @L["Reconcile.Resolve"]
+                                        </MudButton>
+                                    }
+                                </div>
+                            }
+                        </div>
                     }
                 </MudCardContent>
                 @if (row.CanRecordBalances || row.CanResolve)

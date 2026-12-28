@@ -103,9 +103,10 @@
                 @foreach (var section in view.Sections)
                 {
                     var figures = section.Section;
-                    <MudCard Elevation="0" Outlined="true">
+                    var headingId = "report-currency-" + section.Currency.Code;
+                    <MudCard Elevation="0" Outlined="true" role="group" aria-labelledby="@headingId">
                         <MudCardContent>
-                            <MudText Typo="Typo.h6" HtmlTag="h3" Class="mb-2">@section.Currency.Code</MudText>
+                            <MudText Typo="Typo.h6" HtmlTag="h3" Class="mb-2" id="@headingId">@section.Currency.Code</MudText>
                             <dl class="fintrack-summary">
                                 <dt>@view.StartLabel(L, Culture)</dt>
                                 <dd>

@@ -98,6 +98,19 @@ internal sealed partial class SuiteDatabase
         throw new InvalidOperationException($"The database {Name} is still there after the drop: something still writes to it.");
     }
 
+    /// <summary>
+    /// Deletes the stored reference rates dated <paramref name="first"/> through <paramref name="last"/>, and nothing else: only the
+    /// rate collection, never owner data. The Api must have stopped. Returns how many sets were deleted.
+    /// </summary>
+    public async Task<long> DeleteStoredRatesAsync(DateOnly first, DateOnly last, CancellationToken cancellationToken)
+    {
+        // The stored date is the text yyyy-MM-dd, which sorts in date order.
+        var dates = Builders<BsonDocument>.Filter.Gte("date", first.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))
+            & Builders<BsonDocument>.Filter.Lte("date", last.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        var rates = client.GetDatabase(VerifiedName(Name)).GetCollection<BsonDocument>("ref_fx_rates");
+        return (await rates.DeleteManyAsync(dates, cancellationToken)).DeletedCount;
+    }
+
     /// <summary>Makes one collection, so that a test of the drop has something to drop.</summary>
     internal Task WriteSomethingAsync(CancellationToken cancellationToken) =>
         client.GetDatabase(VerifiedName(Name)).GetCollection<BsonDocument>("probe").InsertOneAsync([], cancellationToken: cancellationToken);

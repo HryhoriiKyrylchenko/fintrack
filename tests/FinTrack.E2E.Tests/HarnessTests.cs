@@ -7,7 +7,7 @@ using FinTrack.E2E.Tests.Harness;
 namespace FinTrack.E2E.Tests;
 
 /// <summary>The harness's own logic, above all its safety rules. These tests start no process and run with every <c>dotnet test</c>.</summary>
-public sealed class HarnessTests : IDisposable
+public sealed partial class HarnessTests : IDisposable
 {
     private readonly string folder = Directory.CreateTempSubdirectory("fintrack-e2e-tests-").FullName;
 

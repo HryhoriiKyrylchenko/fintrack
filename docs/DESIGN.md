@@ -115,6 +115,7 @@ Buckets (phase 2, plan 2 C11): the first seven colours go to the active user buc
 - Touch targets at least 44 px.
 - Text contrast WCAG AA.
 - Charts have a text or table alternative for the same numbers.
+- The page content is the `main` landmark. A new card that shows the figures of one thing is a `group` named by its heading or label, as the total and the buckets on the Overview, the currencies of the monthly report and those of Reconcile are; some older cards do not have it yet.
 
 ## 11. Alternatives considered
 

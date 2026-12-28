@@ -11,6 +11,9 @@ namespace FinTrack.E2E.Tests;
 [Collection("End to end")]
 public abstract class E2ETest(AppFixture app) : IClassFixture<AppFixture>, IAsyncLifetime
 {
+    // A page reads several answers of the Api before it shows its figures.
+    private const float ExpectTimeout = 15_000;
+
     private BrowserSession? browser;
 
     /// <summary>The app.</summary>
@@ -22,6 +25,8 @@ public abstract class E2ETest(AppFixture app) : IClassFixture<AppFixture>, IAsyn
     /// <summary>Starts the app when this is the first test of the class, and opens the page.</summary>
     public virtual async ValueTask InitializeAsync()
     {
+        // Global in Playwright, so it is set for every test alike and does not depend on their order.
+        Assertions.SetDefaultExpectTimeout(ExpectTimeout);
         await App.EnsureStartedAsync(TestContext.Current.CancellationToken);
         browser = await App.OpenBrowserAsync();
     }
