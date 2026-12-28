@@ -33,7 +33,8 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
   - vulnerable packages;
   - the suite on the newest MongoDB;
   - the explicit tests (live Frankfurter, and replay timing in the run summary);
-  - Stryker per project (reports as artifacts).
+  - Stryker per project (reports as artifacts);
+  - the end-to-end suite on the published apps in Chrome (traces, screenshots and the Api log as artifacts when it fails).
 - **Code scanning** (`.github/workflows/codeql.yml`, advanced setup; GitHub's default setup is off because it cannot scan hidden folders): CodeQL on every pull request, on push to `main` and weekly, for Actions, C# and JavaScript. The JavaScript scan lists its folders in `.github/codeql/javascript.yml`, `.claude/` included; a new folder with JavaScript outside them must be added there.
 - MongoDB start for both workflows: `.github/actions/start-mongo`. Security reports: `SECURITY.md` (private vulnerability reporting).
 
@@ -52,6 +53,10 @@ pwsh scripts/dev/sonar-check.ps1 [-All] [-Summary] [-Rule S3358,S6966] [-Base ma
                                 # Only the rules the analyzer enables by default run.
                                 # Builds into its own folder under the temp folder. The analyzer is a local tool taken from the NuGet cache
                                 # (-Download fetches it), never a package reference: its licence is not permissive
+pwsh scripts/run-e2e.ps1 [-Filter <class>] [-SkipPublish]
+                                # the end-to-end suite (plan 2 C29): publishes the Api and the Web app into the temp folder, starts both on a
+                                # generated fintrack_e2e_suite_* database with invented rates, drives them in the installed Edge or Chrome,
+                                # then stops and drops everything. Traces and logs: TestResults/e2e. Rules: .claude/rules/tests.md
 dotnet tool restore             # once: installs the local tools of dotnet-tools.json (Stryker.NET)
                                 # mutation testing and replay timing: skill mutation-testing; results in docs/testing/test-audit.md
 ```
@@ -69,7 +74,8 @@ Only what the folder tree does not show:
 - `src/Tools/` (from plan 2 step 18): console tools in the guard role `Tool` (ARCHITECTURE 2.2, plan 2 C23). They may reference `MongoDB.Driver`, `FinTrack.Shared.Infrastructure` and each context's Infrastructure; no project references them. `src/Tools/FinTrack.Tools.Migrate` holds the one-time migration `accounts-from-budget`, kept until phase 6.
 - `src/Api/FinTrack.Api`: the Azure Functions app, with folders per context. `src/Web/FinTrack.Web`: Blazor WASM.
 - Test projects per context mirror Budget's: `tests/FinTrack.Accounts.Domain.Tests`, `tests/FinTrack.Accounts.Application.Tests` (with `AccountsModelTests`) and `tests/FinTrack.Accounts.Infrastructure.IntegrationTests` (from plan 2 step 16); the Accounts Api tests are in `tests/FinTrack.Api.IntegrationTests`, folder `Accounts/` (from step 17). The migration tool's tests are in `tests/FinTrack.Tools.IntegrationTests` (from step 18).
-- `tests/Common/`: test helpers linked into the test projects. It is not a project.
+- `tests/FinTrack.E2E.Tests` (from plan 2 step 32b): the end-to-end suite and its harness (`Harness/`: the servers, the rate stub, the processes, the database). It references no project under `src/`, so it sees the app only from outside.
+- `tests/Common/`: test helpers linked into the test projects, except `FinTrack.E2E.Tests` (they need the kernel). It is not a project.
 - The integration test projects run against a real MongoDB. `FinTrack.Web.Tests` holds plain unit tests of the Web app's non-UI code, with no UI test library.
 - `scripts/`: PowerShell 7 scripts. Helpers used only by Claude Code live in the skill that uses them (`.claude/skills/<skill>/scripts/`).
 - `infra/`: Bicep (cloud phase).

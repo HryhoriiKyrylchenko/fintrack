@@ -23,7 +23,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   4. **Manual check by the developer, about 15 minutes,** on `fintrack_e2e_2_step33`:
      - *a real phone:* Overview, a deposit with the on-screen keyboard, a chart, the *More* sheet. The app answers only on `localhost`, so an Android phone needs a USB cable and port forwarding of 5180 and 7071 in Chrome's `chrome://inspect`. Do not open the Api to the network for this: it has no login before phase 6. With an iPhone this part waits for phase 6;
      - *keyboard only:* a deposit and an allocation from start to end, with the focus always visible;
-     - *a screen reader* (Narrator or NVDA): the Overview, one form with an error, one chart's table.
+     - *a screen reader* (Narrator or NVDA): the Overview, one form with an error, one chart's table. Step 32b found that the page content has no `main` landmark (`MudMainContent` renders a plain element): decide on it here.
      - Findings are triaged as in part 2.
   5. **Checklist and docs.** Walk the checklist of the index with evidence.
      - README, GETTING-STARTED (charts, goals, automatic allocation, accounts and home accounts, what is still missing), ARCHITECTURE 8 (phase 2 complete; the money ledger's phase as decided in C26), CLAUDE.md "Current phase: 3", not planned yet.

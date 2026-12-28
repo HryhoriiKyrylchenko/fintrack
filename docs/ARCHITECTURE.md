@@ -92,7 +92,7 @@ Priority tags: **[P1]** build first, **[P2]** next, **[Later]** deferred but the
 - **Repeated commands (invariant 13)**: a command carries the client-generated ID of what it creates. If that document already exists and equals what the command would write, the command succeeds and writes nothing; if it differs, it fails with `<object>.id_reused` (for example `entry.id_reused`). A concurrent duplicate hits the unique `_id`, is retried as a conflict and then takes the same path. There is no separate record of handled commands.
 - **Language**: the UI is English only for now. All user-facing strings live in resource files (`IStringLocalizer`) from the first screen, with no text concatenation and no hard-coded strings in components. Numbers, numeric dates and currency formatting follow the user's locale setting; the words in a date (month and day names, AM and PM) are in the UI language. Translations are added later without touching code.
 - **Logging**: structured logging through `ILogger`. Never log amounts, balances, account identifiers, API keys or personal data; log IDs and error codes.
-- **CI**: build and all tests run on every push (GitHub Actions). A failing test blocks merging.
+- **CI**: build and all tests run on every push (GitHub Actions). A failing test blocks merging. Beside them, a weekly job drives the published Api and the published, trimmed Web app in a real browser on a throwaway database with invented rates (plan 2 C29). It is also run on demand and at the end of a stage, and never blocks a merge.
 
 ### 2.8 Configuration and secrets
 
@@ -361,7 +361,7 @@ Resolved:
 - Reporting currency: a user setting, switchable at any time. Crypto is valued in USD.
 - FX rates: Frankfurter API. Crypto prices: CoinGecko Demo plan. Stock and ETF prices: end-of-day, free source behind `IPriceProvider`, manual entry as fallback.
 - Cloud identity: Microsoft Entra External ID by default, provider-neutral OIDC in code.
-- Libraries: `Mediator` (Martin Othamar, MIT, source-generated) instead of MediatR; FluentResults; FluentValidation; MudBlazor; xUnit; Shouldly instead of FluentAssertions; CsCheck for property-based tests; `Microsoft.Extensions.Http` for calls to external rate and price services. Development tools, local `dotnet` tools (`dotnet-tools.json`), never part of the app: Stryker.NET (Apache-2.0) for mutation testing; nuget-license (Apache-2.0) for the licence check in CI. Only permissive licences are allowed for dependencies (they are compatible with the project's AGPL-3.0). One exception, for fonts only: Inter under OFL-1.1.
+- Libraries: `Mediator` (Martin Othamar, MIT, source-generated) instead of MediatR; FluentResults; FluentValidation; MudBlazor; xUnit; Shouldly instead of FluentAssertions; CsCheck for property-based tests; `Microsoft.Playwright` (MIT) for the end-to-end suite only, with the installed browser; `Microsoft.Extensions.Http` for calls to external rate and price services. Development tools, local `dotnet` tools (`dotnet-tools.json`), never part of the app: Stryker.NET (Apache-2.0) for mutation testing; nuget-license (Apache-2.0) for the licence check in CI. Only permissive licences are allowed for dependencies (they are compatible with the project's AGPL-3.0). One exception, for fonts only: Inter under OFL-1.1.
 - UI rules: `docs/DESIGN.md`. UI language: English, strings in resource files.
 - Storage: MongoDB only; the engine stays replaceable by a one-time migration (2.2).
 
