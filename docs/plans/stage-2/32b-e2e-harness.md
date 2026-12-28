@@ -1,6 +1,6 @@
 # Step 32b. End-to-end suite: harness and first test (C)
 
-Phase 2, Stage 2b: charts, goals, automatic allocation. Status: todo. Branch: `stage-2/32b-e2e-harness`.
+Phase 2, Stage 2b: charts, goals, automatic allocation. Status: done. Branch: `stage-2/32b-e2e-harness`.
 Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C29](decisions.md#c29) (package, browser, what the suite is for).
 The suite is built in three steps: this one (harness), [32c](32c-e2e-scenario.md) (the scenario), [32d](32d-e2e-behaviour.md) (UI behaviour, exploratory mode, skills).
 - **Goal:** one command publishes the Api and the Web app, starts both on a throwaway database with invented rates, and drives them in a browser; the same runs weekly in CI.
@@ -54,32 +54,22 @@ The suite is built in three steps: this one (harness), [32c](32c-e2e-scenario.md
 8. **Core Tools is pinned at 4.16.1 in CI,** the version that ran locally, not the newest 4.17.0.
 9. **PLN is 4.0000 in every month before M-2** as well. Weekends have no rates; public holidays do.
 
-## Handover (28 Dec 2026, after phase 3)
+## Result (28 Dec 2026)
 
-**State:** phases 0 to 3 are done. Nothing of the step is committed yet (only the record of step 32 is). `verify.ps1` passed on content `b32f1047fcfe`: total 5349, failed 0, skipped 4, 0 warnings, Sonar 0 findings. **Next: phase 4** with `code-reviewer`, then the hand mutations, then phase 5.
-
-**Built:**
-- `tests/FinTrack.E2E.Tests`: `AppFixture`, `E2ETest`, `StartTests` (the first test), `HarnessTests` (58 fast tests), `Harness/` (servers, rate stub and rates, processes, database, ports, output, browser, cleanup).
-- `scripts/run-e2e.ps1`; the job `end-to-end` in `scheduled.yml`; `Microsoft.Playwright` 1.66.1 in `Directory.Packages.props`; the project in `FinTrack.sln`.
-- Docs: ARCHITECTURE 2.7 and 11, DECISIONS (C29), CONVENTIONS, LOCAL-SETUP (npm 12), `.claude/rules/tests.md`, CLAUDE.md, a comment in `ci.yml`, a note for step 33 (no `main` landmark).
-
-**What the two implementer calls reported (the evidence for the reviewer):**
-- Proof 1: the published Api started in its own folder without a build and with environment variables only; health 200, `GET settings` 404 `settings.not_found`, CORS preflight 204, collections in the named database. The host ID was read from Azurite's lock names.
-- Proof 2: the trimmed Web app started with another `/appsettings.json`, in Edge.
-- Proof 3: Playwright with xunit.v3 4.0.4 on Microsoft.Testing.Platform, with Edge; no vulnerable package, and CI's `nuget-license` command exits 0.
-- A normal `dotnet test` starts nothing: it was run with the publish folder set, `TestResults/e2e` did not appear, and no Core Tools or Azurite ran afterwards.
-- Explicit run through the script: total 1, passed, exit 0 (last run after the Sonar fixes, with `-SkipPublish`). With publish 1 min 16 s to 2 min 5 s; without it about 50 s.
-- Forced failure (an expected amount changed, then undone): exit 2, a trace, a screenshot and the logs. The trace was opened in Playwright's viewer and showed the actions and the page.
-- After a passing and a failing run: no suite process, port 10000 free, no `fintrack_e2e_suite_*` database, no session file. The random ports were not checked one by one. After a killed test host the script named what was left, and it was removed by hand.
-- Checked live with temporary tests, since removed: a JavaScript error and a visible error bar each fail their test; the Api restarts offline on the same port; Azurite is reused, or started and stopped; without Core Tools on the PATH the run fails clearly and cleans up.
-- Driver size: `.playwright` adds 110 MB per build configuration on Windows (96 MB is Node.js); about 160 MB is expected on Linux (not measured).
-
-**Phase 4 so far (28 Dec 2026):** `code-reviewer` approved with 5 MINOR findings, all fixed (texts and docs only). `-Filter Nothing -SkipPublish` really ends with exit code 8. Five hand mutations, all caught: any name prefix (5 tests), the index for missing files (1), no cleanup after a failed start (1), the cleanup stops at a failed step (1), the drop although the Api may still run (1). Next: `verify.ps1` and a short second review, because the texts changed; then point 3 below.
-
-**Left:**
-1. `code-reviewer` on this content. No separate end-to-end run: the step changes no app behaviour, and the suite itself is the run.
-2. Hand mutations with `mutate.mjs` against `tests/FinTrack.E2E.Tests`, the step's three: the name check accepts any prefix; the fallback also answers missing files; the drop is skipped after a failure.
-3. After the push: start `scheduled.yml` on the branch (`gh workflow run scheduled.yml --ref stage-2/32b-e2e-harness`), wait for the job `end-to-end` only, then cancel the rest of that run (Stryker may take up to 90 minutes). The step is not done before this job passes.
-4. Compare the duration of `Build and test` with the last run on `main`, for the Result note.
-
-**Not verified yet:** Chrome, Linux and CI (also whether the runner's npm accepts `--allow-scripts`); a real unhandled Blazor exception (the text match is tested on a sample); `ProveDatabaseAsync` against an Api on another database; a converted figure (step 32c); the script's Ctrl+C path; the retry path when Azurite's folder is deleted.
+- **Built:**
+  - `tests/FinTrack.E2E.Tests`: `AppFixture`, `E2ETest`, the first test `StartTests`, 58 fast tests in `HarnessTests`, and `Harness/` (the two servers, rates, processes, database, ports, output, browser, cleanup).
+  - `scripts/run-e2e.ps1`; the weekly job `end-to-end` in `scheduled.yml`; `Microsoft.Playwright` 1.66.1.
+  - Docs: ARCHITECTURE 2.7 and 11, DECISIONS (C29), CONVENTIONS, LOCAL-SETUP (npm 12), `.claude/rules/tests.md`, CLAUDE.md, and a note for step 33 (no `main` landmark).
+- **The three proofs held;** no fallback was needed. The published Api starts in its own folder from environment variables only; the trimmed Web app starts with another `/appsettings.json`; Playwright runs with xunit.v3 4.0.4 on Microsoft.Testing.Platform.
+- **Found in review:** approved twice. The first round had 5 MINOR findings, all in messages, comments and docs, all fixed: a refusal said that nothing was written although the Api may already have made collections in the other database; "every figure is the same in each run" does not hold before a month's first business day; ARCHITECTURE called the Api trimmed; four statements said more than was checked; two comments in `SuiteProcess` promised too much. The second round had none.
+- **Verified:**
+  - `verify.ps1`: total 5349 (step 32: 5290), failed 0, skipped 4, 0 warnings, Sonar 0 findings. CI on the pull request is green with the same total.
+  - The first test passed locally with Edge, and with Chrome on Linux in the `workflow_dispatch` run 52268729584 of the branch (total 1, succeeded 1; the job took 2 min 33 s, the test 22 s). The local runs came before the review's text fixes; the CI run had them. The other jobs of that run were cancelled.
+  - Locally, the whole script took 1 min 16 s to 2 min 5 s with publishing and about 50 s without.
+  - A forced failure (a changed expected amount, undone) ended with exit code 2 and left a trace, a screenshot and the logs; the trace was opened and was readable. A filter that matches no test ends with 8.
+  - A normal `dotnet test` skips the test: `TestResults/e2e` did not appear, and no Core Tools or Azurite ran afterwards.
+  - After a passing and a failing run there was no suite process, port 10000 was free, and no `fintrack_e2e_suite_*` database and no session file was left. The random ports were not checked one by one.
+  - Checked live with temporary tests, since removed: a JavaScript error and a visible error bar each fail their test; the Api restarts offline on the same port; Azurite is reused, or started and stopped; without Core Tools the run fails clearly and cleans up.
+  - Hand mutations: 5 of 5 caught (any name prefix; the index for missing files; no cleanup after a failed start; the cleanup stops at a failed step; the drop although the Api may still run).
+- **Cost:** the Playwright driver adds 110 MB to the build output per configuration on Windows (96 MB is Node.js; Linux not measured). CI's `Build and test` took 168 s, against 241 s and 248 s in the last two runs on `main`: the runners differ more than the new project adds, so its own share is not known.
+- **Not verified:** a real unhandled Blazor exception (the text match is tested on a sample); `ProveDatabaseAsync` against an Api on another database; a converted figure (step 32c); Ctrl+C during the script; the retry when Azurite's folder is locked; more than one test class in a run (step 32c).
