@@ -47,9 +47,9 @@ else if (view.IsEmpty)
 }
 else
 {
-    <MudCard Elevation="0" Outlined="true" Class="mb-6">
+    <MudCard Elevation="0" Outlined="true" Class="mb-6" role="group" aria-labelledby="overview-total-label">
         <MudCardContent>
-            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Overview.TotalLabel", view.ReportingCurrency.Code]</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p" id="overview-total-label">@L["Overview.TotalLabel", view.ReportingCurrency.Code]</MudText>
             @if (view.Total is { } total)
             {
                 <p class="mt-1"><Amount Value="total" Class="fintrack-key-figure" /></p>
@@ -69,11 +69,11 @@ else
 
             @if (view.ShowCurrencyTotals)
             {
-                <MudText Typo="Typo.subtitle2" HtmlTag="h2" Class="mt-4 mb-1">@L["Overview.ByCurrency"]</MudText>
-                <MudStack Spacing="1">
+                <MudText Typo="Typo.subtitle2" HtmlTag="h2" Class="mt-4 mb-1" id="overview-by-currency">@L["Overview.ByCurrency"]</MudText>
+                <MudStack Spacing="1" role="list" aria-labelledby="overview-by-currency">
                     @foreach (var currencyTotal in view.CurrencyTotals)
                     {
-                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Baseline" Wrap="Wrap.Wrap">
+                        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Baseline" Wrap="Wrap.Wrap" role="listitem">
                             <MudText Typo="Typo.body1">@L["Currency." + currencyTotal.Currency.Code]</MudText>
                             <MudStack Spacing="0" AlignItems="AlignItems.End">
                                 <MudText Typo="Typo.body1"><Amount Value="currencyTotal.Available" /></MudText>
@@ -98,9 +98,9 @@ else
         @foreach (var card in view.Cards)
         {
             <MudItem xs="12" sm="6" md="4">
-                <MudCard Elevation="0" Outlined="true" Class="fintrack-full-height">
+                <MudCard Elevation="0" Outlined="true" Class="fintrack-full-height" role="group" aria-labelledby="@HeadingId(card)">
                     <MudCardContent>
-                        <MudText Typo="Typo.subtitle1" HtmlTag="h3">
+                        <MudText Typo="Typo.subtitle1" HtmlTag="h3" id="@HeadingId(card)">
                             <span class="fintrack-category-mark" style="background-color:@card.Colour" aria-hidden="true"></span>@BucketNames.Display(card.Bucket.Name, card.Bucket.Currency, L)
                         </MudText>
                         <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p" Class="mt-2">@L[card.AmountLabelKey]</MudText>
@@ -142,6 +142,8 @@ else
             loadError = ErrorInfo.From(result);
         }
     }
+
+    private static string HeadingId(OverviewCard card) => "overview-bucket-" + card.Bucket.Id.ToString("D");
 
     private static string MoneyText(Money money) => FinTrack.Web.Formatting.MoneyFormatter.Format(money, CultureInfo.CurrentCulture);
 }

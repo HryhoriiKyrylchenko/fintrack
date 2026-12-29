@@ -341,3 +341,20 @@ Stryker runs by the orchestrator, survivors in five `test-writer` calls by proje
 | **total** | | 364 | | | 35.3M | 246.0k |
 
 Lesson: no earlier step of this kind to compare with; it cost more than the C step 31b (35.3M against 29.2M). The agents stayed small (peaks under 150k), but the main session ran the Stryker rounds itself: 111 turns, 44 % (15.4M; step 31b: 35 %).
+
+### Step 32b (tests, scripts and CI, C), sessions `54131590` and `db84eade`
+
+Two slices in the first session, then a handover; review, fixes and mutations in the second. Left out: `258a88db` (it planned the step and fixed the hooks) and `8ee85da2` (the W2 gates).
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main (first session) | Opus | 34 | 82.3k | 160.2k | 4.2M | 22.9k |
+| backend-implementer (slice 2: script, test, CI) | Opus | 28 | - | 174.8k | 3.6M | 30.4k |
+| backend-implementer (slice 1: proofs, harness) | Opus | 23 | - | 170.5k | 2.6M | 60.3k |
+| main (second session) | Opus | 37 | 60.7k | 124.5k | 3.7M | 16.8k |
+| backend-implementer (two review findings) | Sonnet | 7 | - | 47.1k | 0.2M | 3.8k |
+| test-writer (hand mutations) | Sonnet | 5 | - | 52.2k | 0.2M | 5.2k |
+| code-reviewer (review) | Opus | 11 | - | 168.3k | 0.9M | 22.6k |
+| **total** | | 145 | | | 15.3M | 162.1k |
+
+Lesson: about half of the other multi-slice C step, 31b (15.3M against 29.2M). It had no separate end-to-end run (8.6M in 31b), and the handover kept the main session at 7.9M over two sessions (31b: 10.3M in one).

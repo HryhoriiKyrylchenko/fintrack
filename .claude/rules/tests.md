@@ -18,6 +18,7 @@ Binding with `CLAUDE.md` for everything in `tests/`. What "done" means for a ste
   - A test that drives the app derives from `E2ETest` and is `[Fact(Explicit = true)]` (a guard test requires it). Each class gets its own app and database. The harness's own logic has normal fast tests.
   - Safety, because the bash guard does not see what a test does: the database name is generated (`fintrack_e2e_suite_*`), and no setting, parameter or variable may choose one; the server must be this machine; a published Api with a `local.settings*.json` is refused; before the first write the Api must prove that it is on that database; the drop comes only after the Api has stopped. Do not weaken one of these, and never use an app that already runs.
   - `<database>.session.json` in `TestResults/e2e` names the database and the process IDs. It is deleted only after a complete cleanup, so one that is left names what a killed run left behind.
+  - `Phase2Scenario` runs the rows of `docs/plans/stage-2/scenario.md` in order, in one test: a change to a row changes its `RowNAsync` too. Page helpers (`Pages/`) find elements by role, label and text; an element that cannot be found so gets a role or a name in the app, never a test ID.
   - The Api's host ID is set with `AzureFunctionsWebHost__hostid`, not with `AzureFunctionsJobHost__id`; Azurite's lock names show which ID is in use.
 - Integration tests need MongoDB: `FINTRACK_TEST_MONGO`, default `mongodb://localhost:27017/?replicaSet=rs0`.
 

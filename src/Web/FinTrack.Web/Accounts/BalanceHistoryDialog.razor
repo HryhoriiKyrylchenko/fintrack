@@ -30,10 +30,10 @@
         }
         else
         {
-            <MudStack Spacing="0">
+            <MudStack Spacing="0" role="list">
                 @foreach (var row in view.Rows)
                 {
-                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Spacing="3" Class="py-3 fintrack-history-row">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Spacing="3" Class="py-3 fintrack-history-row" role="listitem">
                         <div class="fintrack-history-row__text">
                             <MudText Typo="Typo.caption" Color="Color.Secondary" HtmlTag="p">@row.DateText(CultureInfo.CurrentCulture)</MudText>
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Wrap="Wrap.Wrap">

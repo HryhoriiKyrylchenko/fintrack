@@ -66,6 +66,18 @@ public sealed class AppFixture : IAsyncLifetime
         await App.Api.StartAsync(rates, App.WriteSession, cancellationToken);
     }
 
+    /// <summary>
+    /// Stops the Api, deletes the stored reference rates dated <paramref name="first"/> through <paramref name="last"/> from the suite's
+    /// own database, and starts the Api again with rates from <paramref name="rates"/>. Returns how many rate sets were deleted.
+    /// </summary>
+    public async Task<long> RestartApiWithoutStoredRatesAsync(DateOnly first, DateOnly last, RateSource rates, CancellationToken cancellationToken)
+    {
+        await App.Api.StopAsync();
+        var deleted = await App.Database.DeleteStoredRatesAsync(first, last, cancellationToken);
+        await App.Api.StartAsync(rates, App.WriteSession, cancellationToken);
+        return deleted;
+    }
+
     /// <summary>Opens a browser page for one test.</summary>
     internal Task<BrowserSession> OpenBrowserAsync() => BrowserSession.OpenAsync(App.Browser, App.Web);
 
@@ -131,7 +143,7 @@ public sealed class AppFixture : IAsyncLifetime
         var browser = await playwright.Chromium.LaunchAsync(new() { Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome" });
         cleanup.Add(() => browser.CloseAsync());
 
-        running = new Running(rates, web.Address, api, browser, output, WriteSession);
+        running = new Running(rates, web.Address, api, database, browser, output, WriteSession);
     }
 
     /// <summary>
@@ -185,5 +197,5 @@ public sealed class AppFixture : IAsyncLifetime
         Directory.Delete(folder, recursive: true);
     }
 
-    private sealed record Running(SuiteRates Rates, Uri Web, ApiHost Api, IBrowser Browser, string Output, Action WriteSession);
+    private sealed record Running(SuiteRates Rates, Uri Web, ApiHost Api, SuiteDatabase Database, IBrowser Browser, string Output, Action WriteSession);
 }
