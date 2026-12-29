@@ -211,7 +211,7 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 32 | [Mutation testing and replay timing](stage-2/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31b | done |
 | 32b | [End-to-end suite: harness and first test](stage-2/32b-e2e-harness.md) | C | `backend-implementer` on Opus | 31b, 32 | done |
 | 32c | [End-to-end suite: the phase 2 scenario](stage-2/32c-e2e-scenario.md) | C | `test-writer` | 32b | done |
-| 32d | [End-to-end suite: UI behaviour and the exploratory mode](stage-2/32d-e2e-behaviour.md) | M | `test-writer`; skills and docs by the orchestrator | 32b, 32c | todo |
+| 32d | [End-to-end suite: UI behaviour and the exploratory mode](stage-2/32d-e2e-behaviour.md) | M | `test-writer`; skills and docs by the orchestrator | 32b, 32c | done |
 | 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | M | orchestrator; `test-writer` (exploratory session); `backend-implementer` (one script switch); the developer (upgrade rehearsal, manual check) | all | todo |
 
 ## Phase 2 is complete when...

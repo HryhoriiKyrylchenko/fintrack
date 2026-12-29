@@ -1,11 +1,21 @@
 ---
 name: e2e-run
-description: Run FinTrack end to end on a throwaway MongoDB database (e2e-session.ps1, Api :7071, Web :5180), seed or click through scenario rows, take UI screenshots, then clean up. Use when a plan step or task asks for an end-to-end check, a manual UI check, or screenshots of the running app.
+description: Run FinTrack end to end on a throwaway MongoDB database (e2e-session.ps1, Api :7071, Web :5180), seed or click through scenario rows, take UI screenshots, then clean up; also how to run an exploratory session with the end-to-end suite's helpers. Use when a plan step or task asks for an end-to-end check, a manual UI check, screenshots of the running app, or an exploratory session.
 ---
 
 # End-to-end run on a throwaway database
 
 The real database `fintrack` and its restored copies (`fintrack_restored_*`) hold the developer's data. **Never** read from them, write to them or drop them in a check. The hook `.claude/hooks/bash-guard.mjs` blocks Mongo tools that name any database but a throwaway one (`fintrack_e2e_*` and the test fixtures' prefixes) or pick databases with a wider filter, and starting the Api unless the same command sets `Mongo__DatabaseName` to a `fintrack_e2e_*` name.
+
+## Which tool
+
+| Need | Use |
+|---|---|
+| Layout and screenshots of a Web step; scenario rows of a step; stored documents | `e2e-session.ps1` with `checks.mjs` (sections 1 to 4): the development build, no publish |
+| The regression check of phase 2's scenario and the known browser faults | the suite: `pwsh scripts/run-e2e.ps1` (rules: `.claude/rules/tests.md`). Weekly in CI, at the end of a stage, and on demand when a step changes a page that it covers |
+| Looking for unknown faults that need delayed, lost or missing answers, or the published apps | an exploratory session (section 5) |
+
+Never run two of them at the same time: each builds.
 
 ## 1. Start
 
@@ -74,3 +84,22 @@ In the step's Result note, give:
 - the widths and themes seen;
 - that `e2e-session.ps1 stop` ended without an error;
 - what was not checked.
+
+## 5. Exploratory session
+
+It looks for faults that no test knows yet, with the suite's fixture, its safety rules and its page helpers. Sections 1 to 4 do not apply: `run-e2e.ps1` starts, stops and drops everything itself. The brief gives the charters and the limit on them and on tokens. Stop at the limit and say what was not reached.
+
+1. Write one class per charter in `tests/FinTrack.E2E.Tests/Explore/`, which git ignores. It derives from `E2ETest`, and each test is `[Fact(Explicit = true)]`, as in `Behaviour/`: preparation through the Api, held or lost answers with the helpers there, elements with those in `Pages/`. Invented amounts only.
+2. Start each class with its charter: "Explore <what> with <which data or conditions> to find <which kind of fault>".
+3. Run `pwsh scripts/run-e2e.ps1 -Filter <class>` in the background. Add `-SkipPublish` while `src/` has not changed since the last publish.
+4. Read what the page shows (text, screenshots in the scratchpad) and follow what looks odd. An assertion is only useful for what you already expect.
+5. At the end, delete the folder `Explore/`: its files are compiled into the test project, and a full run of the suite would run them. Propose the checks worth keeping: a test in `Behaviour/` only for what needs a browser, otherwise a test at the lowest level that shows the fault.
+
+**A finding** has:
+- a title and the charter;
+- the steps from an empty database, with the data;
+- what was expected, and the rule or document that says so;
+- what happened, with a screenshot or the text;
+- how often it happened (n of m tries).
+
+Without a rule or document behind the expectation it is a question or a wish: list it as one. Change no production code.

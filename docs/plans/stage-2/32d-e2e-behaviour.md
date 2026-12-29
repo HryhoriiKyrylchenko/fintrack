@@ -1,6 +1,6 @@
 # Step 32d. End-to-end suite: UI behaviour and the exploratory mode (M)
 
-Phase 2, Stage 2b: charts, goals, automatic allocation. Status: todo. Branch: `stage-2/32d-e2e-behaviour`.
+Phase 2, Stage 2b: charts, goals, automatic allocation. Status: done. Branch: `stage-2/32d-e2e-behaviour`.
 Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C29](decisions.md#c29).
 - **Goal:** faults that only a browser shows, and that were met before, cannot come back unnoticed; exploratory sessions can use the suite's helpers.
 - **What we do:**
@@ -23,3 +23,49 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 - **Prove that the tests can fail:** put each of the two old faults back (`5f23a2d` in one dialog, the CSS of `30e3e46`) and see tests 1 and 2 fail; the same for one more test of the agent's choice.
 - **Done when:** the whole suite is green three times locally and once in CI (`workflow_dispatch`); a file in `Explore/` runs with `run-e2e.ps1 -Filter` and `git status` does not show it; the suite's total time is recorded.
 - **Depends on:** 32b, and 32c for the page helpers. **Agent:** `test-writer`; docs, the skills and the agent file by the orchestrator.
+
+## Decided during the step
+
+1. **One class `BehaviourTests`,** partial, one file per subject: one class is one app and one database. The settings are saved again before every test, so a test that changes the locale cannot disturb another.
+2. **Test 3 asserts one POST as well as one entry.** The Api writes one entry for one ID, so the entry alone would not show that the button's guard is broken.
+3. **Test 10, "type filter":** the only one in the UI is the switch "Show entries that move no money".
+4. **Test 11, "the dialog":** the deposit is a page, so the focus is checked after the date popup in the form and after "Reverse" on the Journal.
+5. **Test 7 covers a selection of what the UI writes to the address:** the Journal's bucket, the Reports' month, the Bucket history tab with its period and bucket, and the Accounts tab. Not covered: the Journal's plan and loan (`planId`, `loanId`), the day on Reconcile (`asOf`), and the Reports' other tabs with their periods. The Journal's period and its switch, and the Reports' "Show as table", are not in the address and are lost on a reload: not a fault by this step's wording.
+6. **Test 9:** in a Polish locale `10.5` is refused as not a number, and `10,5` because JPY has no decimals. The test holds both messages.
+7. **No converted figures of past days in `Behaviour/`:** the harness deletes the stored rates but not the record of the days covered (`ref_fx_rate_ranges`). The harness stays as it is.
+8. **The old faults are put back in a copy of the working tree** in the temp folder, whose own `run-e2e.ps1` publishes and tests it. `src/` and the gates stay as they are.
+9. **Two findings about the app are not fixed here** (no app code in this step); they are in step 33's list "Open from earlier steps".
+10. **Test 8 also saves `en-US`:** Polish and German write dates alike, so only a third locale shows that a date follows the setting.
+11. **After the first review** (CHANGES REQUIRED, content `6e35f9bf546c`): the Reports test has a second, older bucket, because the app falls back to the oldest one when the address names none; test 8 as in 10; S1117 fixed; an unused member of `Interception` removed. `BehaviourTests` then ran once with the publish: total 13, failed 0, 2 min 18 s. The three runs of the whole suite are from before these fixes.
+
+## Result (29 Dec 2026)
+
+- **Built:**
+  - `BehaviourTests` in `tests/FinTrack.E2E.Tests/Behaviour/`: 13 explicit tests for the 11 behaviours (behaviour 7 has three), with `Seed` (data through the Api) and `Interception` (held, lost and missing answers); the page helpers `JournalPage`, `SettingsPage` and `Keyboard`.
+  - The exploratory mode: `Explore/` is ignored by git.
+  - Docs: the skill `e2e-run` ("Which tool", section 5), `finish-step` item 5, `.claude/agents/test-writer.md` (job 4), `.claude/rules/tests.md`, CONVENTIONS.
+  - Nothing in `src/` changed.
+- **Settled during the step:** the list above.
+- **Found on the way:**
+  - In the app, not fixed here: "Add entry" loses the focus, and the text after a lost answer. In the harness, not fixed here: a page that hangs also hangs the run. All three are in step 33's list "Open from earlier steps".
+  - In the new tests, fixed: the address of Reports carries `?month=`; tests 3 to 6 prepared data before the settings were saved; the accessible name of a required field ends with an asterisk.
+- **Found in review:** two rounds. The first asked for changes (decision 11); the second approved content `9a7e5130a61b` with one MINOR, old figures in the handover text that this note replaces.
+- **Verified:**
+  - `verify.ps1` on `9a7e5130a61b`: total 5389, failed 0, skipped 18 (15 of them this suite); hooks 558 of 558; 0 warnings; Sonar 0 findings.
+  - The whole suite three times in a row with Edge, before the review's fixes: total 15, failed 0 each; 4 min 59 s, 4 min 58 s and 5 min 29 s for the tests, without the publish. After the fixes `BehaviourTests` alone, once: total 13, failed 0, 2 min 18 s. `StartTests` and the scenario use none of the files that the fixes changed.
+  - A charter in `Explore/` ran with `run-e2e.ps1 -Filter` (total 1, passed), and `git status` did not show it.
+  - The tests can fail: five hand mutations in a copy of the tree, each caught by the expected test only, the other 12 green each time:
+
+    | Mutation | Caught by | At |
+    |---|---|---|
+    | `5f23a2d`: `BucketDialog` can be closed while it saves | test 1 | the dialog's button is gone |
+    | `30e3e46`: the padding is back on the closed *More* sheet | test 2 | the tap on "Plans" does not open it |
+    | both guards of "Confirm and save" removed | test 3 | two POSTs; there was still one entry (decision 2) |
+    | `BucketChoices.Resolve` always gives the first bucket | test 7, Reports | choosing the bucket, before the reload |
+    | the Reports page ignores `?bucket=` when it is loaded | test 7, Reports | the heading after the reload |
+- **Not verified:**
+  - The suite in CI, with Chrome on Linux: started after the push.
+  - The whole suite in one local run after the review's fixes.
+  - That tests 4 to 6 and 8 to 11, the other two of test 7, and the direct-link half of the Reports test can fail: by reading only (`code-reviewer`).
+  - The addresses that decision 5 names as not covered.
+  - Each test alone or in another order; a run across midnight in Warsaw, which unlike the scenario has no guard; the new tests at phone width, except test 2.
