@@ -358,11 +358,17 @@ function anchors(path) {
 
 function slug(heading) {
     const code = [];
-    return heading.trim()
+    let text = heading.trim()
         .replace(/(`+)(.+?)\1/g, (_, ticks, inner) => `\u0000${code.push(inner) - 1}\u0000`)
         .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-        .replace(/\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1")
-        .replace(/<\/?[A-Za-z][^>]*>/g, "")
+        .replace(/\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])/g, "$1");
+    // Again until nothing changes: removing one tag can leave another.
+    let before;
+    do {
+        before = text;
+        text = text.replace(/<\/?[A-Za-z][^>]*>/g, "");
+    } while (text !== before);
+    return text
         .replace(/(^|[^\p{L}\p{N}])(_{1,3})(?=\S)(.*?\S)\2(?![\p{L}\p{N}])/gu, "$1$3")
         .replace(/\u0000(\d+)\u0000/g, (_, n) => code[n])
         .toLowerCase()

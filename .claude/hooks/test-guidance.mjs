@@ -30,10 +30,10 @@ export function guidanceCheck(repo, check) {
         "docs/plans/stage-9/01-old.md": ["# Old", "", "**Agent:** `gone`."],
         "docs/plans/stage-9/02-new.md": ["# New", "", "- **Depends on:** `nothing-here`. **Agent:** `one`, then", "  `two`. **Note:** `gone` is not asked.", "- `gone` in the next item.", "",
             "```", "**Agent:** `gone`", "```"],
-        "docs/My File.md": ["# Title `List<T>` & _more_ [link](x.md) ##", "", "## snake_case", "", "Twice", "-----", "", "## Twice", "", "## Zl 1.5 -- x", "", "<a id=\"c1\"></a>"],
+        "docs/My File.md": ["# Title `List<T>` & _more_ [link](x.md) ##", "", "## snake_case", "", "Twice", "-----", "", "## Twice", "", "## Zl 1.5 -- x", "", "<a id=\"c1\"></a>", "", "## Nested <<b>i> tag"],
         "docs/x.md": ["# X"],
         "docs/links.md": ["---", "key: [no](nowhere.md)", "---", "[a](My%20File.md) [b](<My File.md#title-listt--more-link>) [c](My%20File.md#snake_case)",
-            "[d](My%20File.md#twice) [e](My%20File.md#twice-1) [f](My%20File.md#zl-15----x) [g](My%20File.md#c1)",
+            "[d](My%20File.md#twice) [e](My%20File.md#twice-1) [f](My%20File.md#zl-15----x) [g](My%20File.md#c1) [s](My%20File.md#nested--tag)",
             "[h](/docs/x.md \"Title\") [i](plans/) [j](..) [k](#here) [![l](x.md)](x.md) <img src=\"x.md\">",
             "[m](https://example.com/nowhere) [n](mailto:someone@example.com) [o](//example.com/x)",
             "[p][ref] [ref][] [`q`][ref] arr[0][1] \\[r](nowhere.md)", "", "[ref]: x.md", "",
@@ -43,7 +43,7 @@ export function guidanceCheck(repo, check) {
     };
     for (const [path, lines] of Object.entries(clean)) write(path, ...lines);
     const good = scan();
-    check("guidance: a clean repository, with the near misses", good.status === 0 && good.stdout === "guidance-check: 0 findings; 5 agents, skills and rules, 1 pending plan rows, 18 links.\n", `exit ${good.status}. ${good.stdout}${good.stderr}`);
+    check("guidance: a clean repository, with the near misses", good.status === 0 && good.stdout === "guidance-check: 0 findings; 5 agents, skills and rules, 1 pending plan rows, 19 links.\n", `exit ${good.status}. ${good.stdout}${good.stderr}`);
 
     // An ignored file is not read, and it is no link target.
     write(".gitignore", ".claude/state/", ".claude/metrics/", "private.md");
