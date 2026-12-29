@@ -358,3 +358,20 @@ Two slices in the first session, then a handover; review, fixes and mutations in
 | **total** | | 145 | | | 15.3M | 162.1k |
 
 Lesson: about half of the other multi-slice C step, 31b (15.3M against 29.2M). It had no separate end-to-end run (8.6M in 31b), and the handover kept the main session at 7.9M over two sessions (31b: 10.3M in one).
+
+### Step 32c (tests, C, with markup in the Web app), session `037cc577`
+
+The UI check of MudBlazor 9.17.0 (PR #146) was made in the same session.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 91 | 77.8k | 248.5k | 16.0M | 50.3k |
+| test-writer (rows 1 to 11) | Sonnet | 28 | - | 288.5k | 5.2M | 78.5k |
+| test-writer (rows 12 to 21, closing, offline) | Sonnet | 44 | - | 323.9k | 10.2M | 77.5k |
+| frontend-implementer (landmark and named cards) | Sonnet | 13 | - | 77.0k | 0.6M | 18.4k |
+| test-writer (new names, final runs) | Sonnet | 48 | - | 148.0k | 4.1M | 38.0k |
+| test-writer (UI check of MudBlazor 9.17.0) | Sonnet | 19 | - | 89.9k | 1.0M | 14.3k |
+| code-reviewer (review) | Opus | 16 | - | 227.9k | 2.0M | 24.7k |
+| **total** | | 259 | | | 39.0M | 301.6k |
+
+Lesson: 2.5 times the other C step of the suite, 32b (39.0M against 15.3M). The main session went on in one session up to a context of 248.5k and took 41 % (16.0M; step 32b: 7.9M over two sessions with a handover), and the second scenario slice was the largest agent (10.2M, peak 323.9k).

@@ -232,6 +232,8 @@ $RECYCLE.BIN/
 *.swp
 *.swo
 .claude/settings.local.json
+# Charters of an exploratory session (skill e2e-run); a check worth keeping moves to Behaviour/
+tests/FinTrack.E2E.Tests/Explore/
 # Token usage and agent log (.claude/hooks/session-usage.mjs and gate.mjs), gate records (gate.mjs)
 .claude/metrics/
 .claude/state/
