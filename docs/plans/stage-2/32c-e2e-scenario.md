@@ -57,3 +57,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - Hand mutations: 3 of 3 caught at the expected row, each in a published app: income that counts opening balances (row 4: 15 500,00 instead of 3 500,00), a repayment split in equal parts (row 7: 500,00 instead of 750,00), unbudgeted money counted in the difference (row 19: 0,00 instead of -1 000,00). `src/` was restored and compared by hash.
   - Reconcile, the Overview and the balance history dialog at 1280 px light and 360 px dark, on screenshots.
 - **Not verified:** a run on the days before a month's first business day (fast tests of the figures only); the added roles and names with a screen reader (step 33).
+- *Merged as PR #147 (`73ef04a`); CI green on the pull request and on `main` (5376 tests, 5 explicit skipped). The open layout fault, the chip in the balance history dialog, was fixed afterwards in PR #148.*
