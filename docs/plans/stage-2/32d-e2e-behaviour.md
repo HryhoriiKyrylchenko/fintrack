@@ -53,6 +53,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 - **Verified:**
   - `verify.ps1` on `9a7e5130a61b`: total 5389, failed 0, skipped 18 (15 of them this suite); hooks 558 of 558; 0 warnings; Sonar 0 findings.
   - The whole suite three times in a row with Edge, before the review's fixes: total 15, failed 0 each; 4 min 59 s, 4 min 58 s and 5 min 29 s for the tests, without the publish. After the fixes `BehaviourTests` alone, once: total 13, failed 0, 2 min 18 s. `StartTests` and the scenario use none of the files that the fixes changed.
+  - In CI, with Chrome on Linux: the job "End-to-end tests" of the manual run 52611936619 on this branch (pull request #149): total 15, failed 0, 3 min 46 s for the tests, 6 min for the job. The behaviour tests ran in another order than in the local runs. The run's mutation jobs that were still going were cancelled.
   - A charter in `Explore/` ran with `run-e2e.ps1 -Filter` (total 1, passed), and `git status` did not show it.
   - The tests can fail: five hand mutations in a copy of the tree, each caught by the expected test only, the other 12 green each time:
 
@@ -64,8 +65,7 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
     | `BucketChoices.Resolve` always gives the first bucket | test 7, Reports | choosing the bucket, before the reload |
     | the Reports page ignores `?bucket=` when it is loaded | test 7, Reports | the heading after the reload |
 - **Not verified:**
-  - The suite in CI, with Chrome on Linux: started after the push.
-  - The whole suite in one local run after the review's fixes.
+  - The whole suite in one local run after the review's fixes (CI ran it on the final code).
   - That tests 4 to 6 and 8 to 11, the other two of test 7, and the direct-link half of the Reports test can fail: by reading only (`code-reviewer`).
   - The addresses that decision 5 names as not covered.
-  - Each test alone or in another order; a run across midnight in Warsaw, which unlike the scenario has no guard; the new tests at phone width, except test 2.
+  - Each test alone; a run across midnight in Warsaw, which unlike the scenario has no guard; the new tests at phone width, except test 2.
