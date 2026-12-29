@@ -376,7 +376,7 @@ h1:focus {
     padding: 4px 0;
 }
 
-/* A label that is a whole sentence wraps instead of overflowing a narrow screen. */
+/* A long label (a phrase or a whole sentence) wraps instead of overflowing a narrow screen or column. */
 .mud-chip.fintrack-wrapping-chip {
     height: auto;
     min-height: 24px;
