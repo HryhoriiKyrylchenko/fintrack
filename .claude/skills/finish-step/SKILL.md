@@ -1,6 +1,6 @@
 ---
 name: finish-step
-description: The FinTrack "done means" checklist for a plan step or a code task, run before reporting it done or asking for review: build, tests, hand mutations, end-to-end and UI checks, line endings, the Result note and the docs sync. Use when an implementation is believed complete.
+description: The FinTrack "done means" checklist for a plan step or a code task, run before reporting it done or asking for review (build, tests, hand mutations, end-to-end and UI checks, line endings, the Result note and the docs sync). Use when an implementation is believed complete.
 ---
 
 # Finish a step
@@ -54,6 +54,7 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
      - `docs/plans/stage-*-plan.md` and `docs/plans/stage-*/` are ASCII only: write "~", "-" and "to".
      - ARCHITECTURE, DESIGN, DECISIONS, test-audit, CLAUDE.md and the .resx hold deliberate ones.
    - New untracked files have no trailing blanks (`awk '/[ \t]$/'`), and no CR (`tr -cd '\r' < file | wc -c`).
+   - `node scripts/dev/guidance-check.mjs` is clean: the frontmatter of agents, skills and rules, the agents of pending plan steps, and the links of every `*.md`.
    - No financial data, secrets or `local.settings.json` in the change. Invented amounts only for anything about an owner.
 7. **Result note:** in the step file `docs/plans/stage-<phase>/NN-*.md`, add a "Result" with these parts:
    - **Built**

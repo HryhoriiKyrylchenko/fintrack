@@ -4,9 +4,11 @@
     Runs the checks of the skill finish-step that need no judgement, and records the result as a gate.
 
 .DESCRIPTION
-    In this order: hygiene of the changed files (hygiene.mjs), the self-test of the Claude Code hooks when they,
-    this script or a script (.mjs) in scripts/dev changed, a parse check of changed PowerShell files, the Release build, the whole
-    test suite, the Debug build and the Sonar rules. It stops at the first step that fails.
+    In this order: hygiene of the changed files (hygiene.mjs), the check of the guidance files and of the links in
+    every document (guidance-check.mjs, always), the self-test of the Claude Code hooks when they, this script or a
+    script (.mjs) in scripts/dev changed, a parse check of changed PowerShell files, the Release build, the whole
+    test suite, the Debug build and the Sonar rules. The first four all run, so that one round fixes them together;
+    after a failure nothing is built, and the build steps stop at the first that fails.
 
     The builds, tests and Sonar are left out when only documentation, .claude, .github or scripts differ from
     main: no project reads those files. They are also left out when only documents (docs/, *.md in the root and in
@@ -131,6 +133,11 @@ try {
         Write-Result 'hygiene' 'clean'
         $run.Lines | Where-Object { $_ -like 'note:*' } | ForEach-Object { Write-Host "    $_" }
     }
+
+    # Also when only documents changed: they need it most.
+    $run = Invoke-Logged 'guidance' { node scripts/dev/guidance-check.mjs }
+    if ($run.Code -ne 0) { Stop-Step 'guidance' "exit $($run.Code)" $run.Lines $run.Log }
+    else { Write-Result 'guidance' ($run.Lines | Select-Object -Last 1) }
 
     if ($Full -or @($changed -match '^(\.claude/|scripts/dev/([^/]+\.mjs|verify\.ps1)$)').Count -gt 0) {
         $run = Invoke-Logged 'hooks' { node .claude/hooks/test-hooks.mjs }

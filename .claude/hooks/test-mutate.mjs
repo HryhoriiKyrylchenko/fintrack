@@ -12,12 +12,25 @@ const scripts = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "sc
 
 // Project A has 5 tests and project B 3. What a source says decides what "the tests" do with it.
 const stub = `
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2), command = args[0];
 const project = command === "build" ? args[1] : args[2];
 appendFileSync(process.env.STUB_CALLS, command + " " + project + " " + args.slice(3).filter(a => !a.startsWith("-p:") && a !== "--no-build").join(" ") + "\\n");
 const output = "obj/" + project.replaceAll("/", "_") + ".txt";
 if (command === "build") {
+    const source = readFileSync("src/a.cs", "utf8");
+    if (source.includes("LINGER")) {
+        // What a compiler is to dotnet: a process of the build that writes the output later. Outside Windows it stays
+        // in the group of the call; on Windows it has to be detached to outlive this stub, as a compiler does.
+        const outside = name => process.env.STUB_CALLS.replace("calls.txt", name);
+        mkdirSync("obj", { recursive: true });
+        const later = "const fs = require('node:fs'), [go, output, text] = process.argv.slice(1); let waited = 0; setInterval(() => { if (fs.existsSync(go)) { fs.writeFileSync(output, text); process.exit(0); } if (++waited > 1200) process.exit(0); }, 100);";
+        const compiler = spawn(process.execPath, ["-e", later, outside("go.txt"), process.cwd() + "/" + output, source], { detached: process.platform === "win32", stdio: "ignore" });
+        writeFileSync(outside("compiler.txt"), String(compiler.pid));
+        writeFileSync(outside("hung.txt"), process.pid + "\\n");
+        await new Promise(done => setTimeout(done, 60000));
+    }
     const sources = readdirSync("src").sort().map(name => "src/" + name);
     const stale = !existsSync(output) || sources.some(file => statSync(file).mtimeMs > statSync(output).mtimeMs);
     const list = sources.join();
@@ -99,6 +112,7 @@ function sandbox(repo) {
         const stub = Number(readFileSync(hung, "utf8"));
         return {
             pid: tool.pid,
+            stub,
             kill: () => { tool.kill("SIGKILL"); pause(500); },
             stop: () => {
                 tool.kill("SIGKILL");
@@ -321,25 +335,144 @@ export function mutateLeftovers(repo, check) {
         let result = box.run([mutation("m", "BREAK_A")]);
         const program = process.platform === "win32" ? "test.exe" : "test";
         const inside = box.copy(`tests/A/bin/${program}`), beside = join(box.outside, "bin", program);
-        for (const path of [inside, beside]) {
+        const [leftover, outsider] = [inside, beside].map(path => {
             mkdirSync(dirname(path), { recursive: true });
             copyFileSync(process.execPath, path);
-            started.push(orphan(path));
-        }
+            const pid = orphan(path);
+            started.push(pid);
+            return pid;
+        });
         // What a killed run leaves behind.
         writeFileSync(join(box.home, `${box.folder()}.lock`), "999999");
         const running = started.every(alive);
         result = box.run([mutation("m", "BREAK_A")], ["--clean"]);
         const output = `exit ${result.status}, running before: ${running}. ${result.output}`;
-        check("mutate.mjs: a leftover process of the copy is stopped and named", running && result.status === 0 && !alive(started[0]) && result.output.includes(`stopping process ${started[0]},`), output);
-        check("mutate.mjs: a process outside the copy keeps running", alive(started[1]) && !result.output.includes(`process ${started[1]},`), output);
+        check("mutate.mjs: a leftover process of the copy is stopped and named", running && result.status === 0 && ended(started, leftover) && result.output.includes(`stopping process ${leftover},`), output);
+        check("mutate.mjs: a process outside the copy keeps running", alive(outsider) && !result.output.includes(`process ${outsider},`), output);
         startsAtOnce(box, repo, check);
         killedWhileTesting(box, check);
+        recordedCall(box, repo, check, started);
     } finally {
         for (const pid of started) if (alive(pid)) process.kill(pid, "SIGKILL");
         // Windows frees the program's file a moment after its process has ended.
         box.remove();
     }
+}
+
+// Runs the tool, and lets the stub's compiler write once the tool says that it waits for it.
+const released = `
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+const [tool, list, go] = process.argv.slice(2);
+const child = spawn(process.execPath, [tool, list]);
+let output = "", given = false;
+const take = data => {
+    output += data;
+    if (!given && output.includes("waiting for")) { given = true; writeFileSync(go, ""); }
+};
+child.stdout.on("data", take);
+child.stderr.on("data", take);
+child.on("close", status => console.log(JSON.stringify({ status, output })));
+`;
+
+// The dotnet call of a killed run: recorded, and stopped or waited for by the next run.
+function recordedCall(box, repo, check, started) {
+    const windows = process.platform === "win32";
+    const file = join(box.home, `${box.folder()}.call.json`), lock = join(box.home, `${box.folder()}.lock`);
+    const go = join(box.outside, "go.txt"), compilerFile = join(box.outside, "compiler.txt");
+    const output = () => readFileSync(box.copy("obj/tests_A.txt"), "utf8");
+    const survivor = () => box.run([mutation("m", "uno")]);
+    const good = result => result.status === 1 && result.report?.mutations[0].outcome === "survived" && !output().includes("LINGER");
+    check("mutate.mjs: a run that ends leaves no record of a dotnet call", !existsSync(file), file);
+
+    // A run killed while its build goes on. `rootToo` ends the stub as well, so that only its compiler is left. On
+    // Windows the stub ends with the tool in any case.
+    const killedBuild = rootToo => {
+        rmSync(go, { force: true });
+        const running = box.start([mutation("m", "LINGER BREAK_A")]);
+        const compiler = Number(readFileSync(compilerFile, "utf8"));
+        started.push(running.stub, compiler);
+        const call = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+        const found = windows
+            ? Number(execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", `[DateTimeOffset]::new((Get-CimInstance Win32_Process -Filter 'ProcessId=${running.stub}').CreationDate.ToUniversalTime()).ToUnixTimeMilliseconds()`], { encoding: "utf8" }))
+            : startTicks(running.stub);
+        check("mutate.mjs: the record names the running dotnet call and its start", call.pid === running.stub && (windows ? found >= call.from - 100 && found <= call.to + 100 : found === call.start), `${JSON.stringify(call)}, process ${running.stub} started ${found}`);
+        if (rootToo) running.stop();
+        else running.kill();
+        ended(started, running.stub);
+        return { stub: running.stub, compiler };
+    };
+
+    let left = killedBuild(true);
+    write(box.outside, "released.mjs", released);
+    const list = join(box.outside, "released.json");
+    writeFileSync(list, JSON.stringify([mutation("m", "uno")]));
+    const alone = alive(left.compiler);
+    const { stdout } = spawnSync(process.execPath, [join(box.outside, "released.mjs"), join(repo, "scripts/dev/mutate.mjs"), list, go], { cwd: repo, encoding: "utf8", env: box.env, timeout: 90000 });
+    const waited = JSON.parse(stdout || "{}");
+    const at = waited.output?.indexOf(`waiting for processes of a killed run's dotnet build to end: `) ?? -1;
+    const over = ended(started, left.compiler);
+    check("mutate.mjs: what a killed build started is waited for before the copy is brought in line", alone && over && at >= 0 && at < waited.output.indexOf("copy: ") && waited.output.includes(String(left.compiler)), `running before: ${alone}. ${waited.status} ${waited.output}`);
+    let after = JSON.parse(existsSync(list.replace(".json", ".result.json")) ? readFileSync(list.replace(".json", ".result.json"), "utf8") : "null");
+    check("mutate.mjs: the copy is right after the waiting", good({ status: waited.status, report: after }), `${waited.status} ${waited.output}`);
+
+    if (!windows) {
+        left = killedBuild(false);
+        const running = alive(left.stub) && alive(left.compiler);
+        const result = survivor();
+        const over = [left.stub, left.compiler].map(pid => ended(started, pid)).every(Boolean);
+        check("mutate.mjs: a build that goes on after a killed run is stopped with its processes", running && over && result.output.includes(`stopping process ${left.stub}, left over from a killed run: dotnet build`) && good(result), `running before: ${running}. ${result.status} ${result.output}`);
+    }
+
+    // A live process stands for the recorded call. Its record is written here, as Windows ends the real one.
+    const program = () => {
+        const code = "const before = Date.now(); const child = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' }); console.log(JSON.stringify([child.pid, before, Date.now(), process.pid])); child.unref();";
+        const [pid, from, to, parent] = JSON.parse(execFileSync(process.execPath, ["-e", code], { encoding: "utf8" }));
+        started.push(pid);
+        const start = windows ? { from, to } : { start: startTicks(pid), boot: readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim() };
+        return { pid, parent, call: { pid, command: "build", ...start } };
+    };
+    const leftBehind = text => {
+        writeFileSync(lock, "999999");
+        writeFileSync(file, text);
+        return survivor();
+    };
+
+    const stranger = program();
+    const other = windows ? { ...stranger.call, from: stranger.call.from - 3600000, to: stranger.call.to - 3600000 } : { ...stranger.call, start: `${Number(stranger.call.start) - 1}` };
+    let result = leftBehind(JSON.stringify(other));
+    check("mutate.mjs: a process that has the recorded ID but another start is left alone", alive(stranger.pid) && !result.output.includes(`process ${stranger.pid},`) && good(result) && !existsSync(file), `${result.status} ${result.output}`);
+
+    for (const [name, text] of [["half written", JSON.stringify(stranger.call).slice(0, 20)], ["without a start", JSON.stringify({ pid: stranger.pid })]]) {
+        result = leftBehind(text);
+        check(`mutate.mjs: a record that is ${name} stops neither a run nor a process`, alive(stranger.pid) && good(result) && !existsSync(file), `${result.status} ${result.output}`);
+    }
+
+    // After a restart the recorded ID means nothing. On Windows a stranger can have it as the ID of its parent.
+    const [name, old] = windows
+        ? ["a child of the recorded ID is neither waited for nor stopped", { pid: stranger.parent, command: "build", from: 1000, to: 2000 }]
+        : ["a process with the recorded ID and start is left alone", { ...stranger.call, boot: "another" }];
+    result = leftBehind(JSON.stringify(old));
+    check(`mutate.mjs: with a record from before the boot ${name}`, alive(stranger.pid) && !result.output.includes("killed run's dotnet") && !result.output.includes(`process ${stranger.pid},`) && good(result) && !existsSync(file), `${result.status} ${result.output}`);
+
+    result = leftBehind(JSON.stringify(stranger.call));
+    const stopped = ended(started, stranger.pid);
+    check("mutate.mjs: the recorded process is stopped and named", stopped && result.output.includes(`stopping process ${stranger.pid}, left over from a killed run: dotnet build`) && good(result) && !existsSync(file), `${result.status} ${result.output}`);
+}
+
+// Whether a process has ended. One that has is taken off the list of those to kill at the end: its ID may be given
+// to another.
+function ended(started, pid) {
+    if (alive(pid)) return false;
+    const at = started.indexOf(pid);
+    if (at >= 0) started.splice(at, 1);
+    return true;
+}
+
+// Field 22 of /proc/<pid>/stat.
+function startTicks(pid) {
+    const text = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return text.slice(text.lastIndexOf(")") + 2).split(" ")[19];
 }
 
 // Started by a process that ends at once, as after a hard kill: nothing here has to wait for it.

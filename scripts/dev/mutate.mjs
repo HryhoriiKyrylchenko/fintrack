@@ -12,7 +12,10 @@
 // "edits": [ { "file", "old", "new" } ] takes the place of "file", "old" and "new" for several replacements.
 // Each "old" must match exactly once. The tests run in the given order until one catches the mutation.
 // --clean removes the copy first (alone: only that). --timeout is for each build and each test run (default 10).
-// A run that takes over from a killed one first stops the processes that still run from a file inside the copy.
+// A run that takes over from a killed one first stops the processes that still run from a file inside the copy, and
+// the dotnet call that was going on, whose build could still write a mutated output into the copy. What is left of a
+// call that has itself ended (on Windows the usual case) is not stopped but waited for, up to a minute; then the run
+// refuses.
 //
 // Exit code: 0 every mutation was caught, 1 one or more was not, 2 it could not run (wrong list, a test that does
 // not pass without a mutation, another run, Ctrl+C). Test: .claude/hooks/test-mutate.mjs. No npm package.
@@ -20,7 +23,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -29,6 +32,11 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const key = createHash("sha256").update(process.platform === "win32" ? repoRoot.toLowerCase() : repoRoot).digest("hex").slice(0, 12);
 const home = join(tmpdir(), "fintrack-mutate");
 const work = join(home, key), copy = join(work, "tree"), logs = join(work, "logs"), lockFile = join(home, `${key}.lock`);
+// The dotnet call that is going on, beside the lock and not in `work`, which --clean removes.
+const callFile = join(home, `${key}.call.json`);
+// Windows notes a process's creation on a clock that moves in steps of up to 16 ms, so it can lie a step outside the
+// two readings of the clock around spawn(). No ID is freed and given out again within this.
+const tolerance = 100;
 // The self-test puts a script in place of dotnet.
 const dotnet = process.env.FINTRACK_DOTNET_SCRIPT ? [process.execPath, process.env.FINTRACK_DOTNET_SCRIPT] : ["dotnet"];
 // A mutant may leave a member or a using unused, which the code-style rules would turn into an error. The baseline
@@ -280,8 +288,10 @@ async function execute(args, log) {
     let timedOut = false, timer;
     try {
         const code = await new Promise((done, failed) => {
+            const before = Date.now();
             // Its own process group outside Windows, so that the whole tree can be killed.
             running = spawn(program, [...first, ...args], { cwd: copy, env: environment, stdio: ["ignore", out, out], detached: process.platform !== "win32" });
+            record(running.pid, args[0], before, Date.now());
             timer = setTimeout(() => { timedOut = true; kill(); }, options.timeout * 60000);
             running.on("error", error => failed(new Refusal(`dotnet could not be started: ${error.message}`)));
             running.on("exit", done);
@@ -292,15 +302,27 @@ async function execute(args, log) {
         clearTimeout(timer);
         closeSync(out);
         running = null;
+        rmSync(callFile, { force: true });
     }
 }
 
 function kill() {
-    if (!running?.pid) return;
+    if (running?.pid) killTree(running.pid);
+}
+
+function killTree(pid) {
     try {
-        if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(running.pid), "/t", "/f"], { stdio: "ignore" });
-        else process.kill(-running.pid, "SIGKILL");
+        if (process.platform === "win32") execFileSync("taskkill", ["/pid", String(pid), "/t", "/f"], { stdio: "ignore" });
+        else process.kill(-pid, "SIGKILL");
     } catch { /* it has just ended */ }
+}
+
+// An ID alone does not name a process, because it is given out again. So the start is noted too: on Linux the ticks
+// since this boot, on Windows the clock around spawn(), which asks the system nothing and so costs no process.
+function record(pid, command, before, after) {
+    if (!pid) return;
+    const start = process.platform === "win32" ? { from: before, to: after } : { start: procStat(pid)?.start, boot: bootId() };
+    writeFileSync(callFile, JSON.stringify({ pid, command, ...start }));
 }
 
 // The run that is going on ends; the finally blocks restore the copy and remove the lock.
@@ -355,8 +377,11 @@ async function lock() {
         throw new Refusal(`another run${owner} uses the copy; wait for it.`);
     }
     server.unref();
-    if (existsSync(lockFile)) stopLeftovers();
+    const left = existsSync(lockFile);
     writeFileSync(lockFile, String(process.pid));
+    // In this order: a test program of the copy is stopped at once, and not waited for as part of the dotnet call.
+    if (left) stopLeftovers();
+    await stopCall();
 }
 
 // A run that was killed can leave a test process running, which holds files of the copy. Only a process whose
@@ -374,6 +399,61 @@ function stopLeftovers() {
     if (left.length) throw new Refusal(`these processes run from the copy and could not be stopped: ${left.map(p => `${p.pid} ${p.path}`).join(", ")}`);
 }
 
+// The dotnet call of a killed run. If the recorded process still runs, its tree is stopped. On Windows node takes
+// its direct child with it when it dies, but not what that child started, such as a compiler. Those can no longer be
+// told apart for certain from strangers, so they are not stopped, only waited for.
+async function stopCall() {
+    const call = recorded();
+    if (call) {
+        let { own, left } = ofCall(call);
+        const ids = () => left.map(p => p.pid).join(", ");
+        if (own) {
+            console.log(`stopping process ${call.pid}, left over from a killed run: dotnet ${call.command}`);
+            killTree(call.pid);
+        } else if (left.length) console.log(`waiting for processes of a killed run's dotnet ${call.command} to end: ${ids()}`);
+        for (const end = Date.now() + 60000; left.length;) {
+            if (Date.now() > end) throw new Refusal(`these processes may belong to a killed run's dotnet ${call.command} and could write into the copy: ${ids()}. Stop them or wait for them; if they are not its own, delete ${callFile}.`);
+            await new Promise(done => setTimeout(done, 200));
+            if (interrupted) throw new Refusal("interrupted.");
+            left = ofCall(call).left;
+        }
+    }
+    rmSync(callFile, { force: true });
+}
+
+// null for no record and for one that is broken or half written: then nothing is stopped.
+function recorded() {
+    try {
+        const call = JSON.parse(readFileSync(callFile, "utf8"));
+        // Nothing of a call from before the last boot runs still, but its ID may by now be a stranger's parent ID. The
+        // margin is for a clock that was set since.
+        const whole = process.platform === "win32"
+            ? Number.isFinite(call.from) && Number.isFinite(call.to) && call.to >= Date.now() - uptime() * 1000 - 10000
+            : typeof call.start === "string" && call.boot === bootId();
+        return Number.isInteger(call.pid) && call.pid > 1 && whole ? call : null;
+    } catch {
+        return null;
+    }
+}
+
+// What still runs of a recorded call, and whether the recorded process itself does (`own`).
+function ofCall(call) {
+    const all = processes().filter(p => p.pid !== process.pid);
+    const root = all.find(p => p.pid === call.pid), windows = process.platform === "win32";
+    const own = root !== undefined && (windows ? root.start >= call.from - tolerance && root.start <= call.to + tolerance : root.start === call.start);
+    if (!windows) {
+        // The call leads a process group, and Linux gives no ID out while a group has it. So if another process has
+        // the ID now, the group is gone.
+        const group = root && !own ? [] : all.filter(p => p.group === call.pid && Number(p.start) >= Number(call.start));
+        return { own, left: group };
+    }
+    // Windows keeps the ID of a parent that is gone. What was created after another process took the ID is not ours.
+    const children = (parent, from, until) => all.filter(p => p.parent === parent && p.start >= from && p.start < until);
+    const tree = children(call.pid, call.from - tolerance, root && !own ? root.start : Infinity);
+    for (const p of tree) tree.push(...children(p.pid, p.start, Infinity).filter(child => !tree.includes(child)));
+    return { own, left: own ? [root, ...tree] : tree };
+}
+
 // The processes started from a file inside the copy.
 function inCopy() {
     if (!existsSync(copy)) return [];
@@ -383,18 +463,38 @@ function inCopy() {
     return processes().filter(({ pid, path }) => pid !== process.pid && exact(path).startsWith(folder));
 }
 
-// Every process whose executable can be read.
+// Every process that runs; `path` is empty where the executable cannot be read.
 function processes() {
     if (process.platform !== "win32") {
         return readdirSync("/proc").filter(name => /^\d+$/.test(name)).flatMap(name => {
-            try {
-                return [{ pid: Number(name), path: readlinkSync(`/proc/${name}/exe`) }];
-            } catch { return []; }
+            const stat = procStat(name);
+            if (!stat) return [];
+            let path = "";
+            try { path = readlinkSync(`/proc/${name}/exe`); } catch { /* not ours to see */ }
+            return [{ pid: Number(name), path, ...stat }];
         });
     }
-    const query = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId, ExecutablePath | ConvertTo-Json -Compress";
+    // The creation time as Unix milliseconds, so that neither the culture nor the time zone takes part.
+    const created = "@{n='Created';e={if ($_.CreationDate) { [DateTimeOffset]::new($_.CreationDate.ToUniversalTime()).ToUnixTimeMilliseconds() }}}";
+    const query = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, ExecutablePath, ${created} | ConvertTo-Json -Compress`;
     const found = JSON.parse(execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }));
-    return found.filter(p => p.ExecutablePath).map(p => ({ pid: p.ProcessId, path: p.ExecutablePath }));
+    return found.map(p => ({ pid: p.ProcessId, parent: p.ParentProcessId, path: p.ExecutablePath ?? "", start: p.Created }));
+}
+
+// Process group and start time (ticks since boot) of a process on Linux, or null for one that has ended, a zombie
+// included. The name in parentheses may hold spaces and brackets, so the fields are counted after the last ")".
+function procStat(pid) {
+    try {
+        const text = readFileSync(`/proc/${pid}/stat`, "utf8");
+        const fields = text.slice(text.lastIndexOf(")") + 2).split(" ");
+        return fields[0] === "Z" ? null : { group: Number(fields[2]), start: fields[19] };
+    } catch {
+        return null;
+    }
+}
+
+function bootId() {
+    return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
 }
 
 function isFile(path) {
