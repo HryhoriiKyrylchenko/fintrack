@@ -46,7 +46,7 @@
                                 }
                                 @if (row.HasGroup)
                                 {
-                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Link">@L["Accounts.History.Group"]</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Link" Class="fintrack-wrapping-chip">@L["Accounts.History.Group"]</MudChip>
                                 }
                             </MudStack>
                             @if (row.Note is { } note)

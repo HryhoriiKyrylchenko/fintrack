@@ -28,6 +28,12 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   5. **Checklist and docs.** Walk the checklist of the index with evidence.
      - README, GETTING-STARTED (charts, goals, automatic allocation, accounts and home accounts, what is still missing), ARCHITECTURE 8 (phase 2 complete; the money ledger's phase as decided in C26), CLAUDE.md "Current phase: 3", not planned yet.
      - Check that GETTING-STARTED still says the migration tool (C23) stays until phase 6.
+- **Open from earlier steps:** settle both before the phase closes, and tick them here.
+  - [x] *The chip ran over its outline at 360 px* (found in step 32c, older than it; cosmetic). Accounts tab, "Balance history": beside a Reverse button the text "Recorded with other accounts" was wider than its chip. Fixed with the class `fintrack-wrapping-chip` in `Accounts/BalanceHistoryDialog.razor`. Measured at 360 and 1280 px, light and dark: the text is inside the outline, and the dialog does not scroll sideways.
+  - [ ] *"Tests on the newest MongoDB" (weekly job)* failed on 28 Dec 2026 in the manual run 52403597819, before any build: the container of `mongo:latest` had exited after its start.
+    - *Ruled out:* a new version (the green scheduled run of the same day used the same image digest, MongoDB 9.0.9) and a slow start (the container was not running). Why it exited is not known: the action `start-mongo` stopped before it printed the container's log.
+    - *Changed:* the action now stops as soon as the container has exited, and prints its state and log on every failure. It does not retry, so that a crash of a new server version stays visible. Tested only against a stub `docker`, not yet on a runner.
+    - *Left:* look at the next scheduled run (Monday, 4 Jan 2027). If it is green, tick this; if it fails, the step's output now shows the container's state, exit code and log: find the cause from there. The run uses `main`, so this change must be merged before it.
 - **Done when:** every item ticked with its evidence; the suite green on the final commit, after the last fix; the rehearsal reported by the developer, or skipped by the developer in writing; no open finding of the first kind.
 - **Depends on:** all, 32b to 32d included. **Agent:** orchestrator; `test-writer` (part 2); `backend-implementer` (the switch in part 3); the developer (parts 3 and 4).
 

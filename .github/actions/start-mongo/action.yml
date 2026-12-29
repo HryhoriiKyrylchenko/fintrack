@@ -1,6 +1,7 @@
 # Starts MongoDB as a single-node replica set on localhost:27017 and waits until it is primary.
 # Transactions need a replica set; GitHub service containers cannot pass --replSet, so it is started here.
 # The container is named "mongo", so a later step can read its log with `docker logs mongo`.
+# A failed start prints the container's state and log. It never retries: a crashing server must show.
 name: Start MongoDB
 description: Single-node MongoDB replica set rs0 on localhost:27017.
 
@@ -18,9 +19,31 @@ runs:
       env:
         MONGO_VERSION: ${{ inputs.version }}
       run: |
+        diagnose() {
+          local status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "Starting MongoDB failed (exit code $status). Container state and log:"
+            docker inspect --format 'status={{.State.Status}} exitCode={{.State.ExitCode}} oomKilled={{.State.OOMKilled}} error={{.State.Error}}' mongo || true
+            docker logs mongo || true
+          fi
+        }
+        trap diagnose EXIT
+
+        require_running() {
+          if [ "$(docker inspect --format '{{.State.Running}}' mongo)" != "true" ]; then
+            echo "The mongo container is not running."
+            exit 1
+          fi
+        }
+
         docker run --detach --name mongo --publish 27017:27017 "mongo:${MONGO_VERSION}" --replSet rs0 --bind_ip_all
         for attempt in $(seq 1 60); do
           docker exec mongo mongosh --quiet --eval "db.adminCommand({ ping: 1 }).ok" > /dev/null 2>&1 && break
+          require_running
+          if [ "$attempt" -eq 60 ]; then
+            echo "MongoDB did not answer a ping in 60 attempts."
+            exit 1
+          fi
           sleep 1
         done
         docker exec mongo mongosh --quiet --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
@@ -29,8 +52,8 @@ runs:
             docker exec mongo mongosh --quiet --eval "print('MongoDB', db.version(), 'is primary of rs0')"
             exit 0
           fi
+          require_running
           sleep 1
         done
         echo "MongoDB did not become primary in time."
-        docker logs mongo
         exit 1
