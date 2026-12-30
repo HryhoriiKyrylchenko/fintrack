@@ -236,7 +236,7 @@ The merge commit and the pull request keep the wrong sentence of 1. W4 stays nex
 - A check of the guidance files: valid frontmatter of agents and skills (Claude Code ignores unknown fields without a word), the agent names in pending steps exist, links resolve.
 - A failed weekly job opens or updates one GitHub issue, without AI.
 - GitHub settings, by the developer: `Publish` and the `Analyze` jobs of CodeQL are required, and branches are deleted on merge (all in place, checked 27 Dec 2026).
-  - Still to do, and it need not wait for W5: the check `CodeQL` becomes required too. The `Analyze` jobs only show that the scan ran; `CodeQL` fails on a new alert. On PR #143 it was red while every required check was green.
+  - The check `CodeQL` is required too, since 30 Dec 2026. The `Analyze` jobs only show that the scan ran; `CodeQL` fails on a new alert. On PR #143 it was red while every required check was green.
 - `mutate.mjs` (open from W4): after a hard kill during a build, that `dotnet build` can go on and write a mutated DLL into the copy. The script records the process ID and the start time of its running `dotnet` call, and the next run stops that process tree before it begins, only if both match. With a self-test.
 - **Result (29 Dec 2026):**
   - **Built:** `scripts/dev/guidance-check.mjs`, a step of the required job `Build and test` and a part of every `verify.ps1` run; `scripts/dev/weekly-issue.mjs`, the last job of the weekly run; in `mutate.mjs` the record of the running `dotnet` call. The self-tests are sections of `test-hooks.mjs`.
@@ -251,7 +251,7 @@ The merge commit and the pull request keep the wrong sentence of 1. W4 stays nex
   - **Not verified:** a real issue (the first failed weekly run on `main` shows it); a real `dotnet` build that outlives the killed run, since nothing was left in the one tried (a stand-in covers it); the refusals after a minute. On Windows, a process whose parent inside the tree has ended too cannot be traced and is not waited for. A shutdown with Fast Startup does not count as a restart, so an old record can survive it; the refusal then names the file to delete.
   - **Cost:** the hook self-test now takes about two and a half minutes on Windows.
   - **Open (MINOR):** for a heading with nested tag-like text (`<<b>i>`) the check probably expects another anchor than GitHub gives; no real heading has that form.
-  - **Open, by the developer:** the check `CodeQL` is not yet required on `main` (looked up 29 Dec 2026).
+  - **Settings:** the check `CodeQL` is required on `main` since 30 Dec 2026, set after the merge of PR #150 at the request of the developer. Only results of GitHub code scanning count for it.
 
 ## Deferred, no date
 
