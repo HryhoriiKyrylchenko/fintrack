@@ -67,7 +67,7 @@ Each step is one branch `workflow/NN-name` and one pull request.
 | - | Pilot: plan 2 step 31b with the new workflow, then a retrospective | W3 | done |
 | - | Second run: plan 2 step 32 in the terminal, with a retrospective | pilot | done; P7 to P14 made |
 | W4 | Shared verification harness, before plan 2 step 32b | pilot | done |
-| W5 | CI, after plan 2 step 32d and before step 33 | pilot | todo |
+| W5 | CI, after plan 2 step 32d and before step 33 | pilot | done |
 
 ### W1. Roles and rules
 - New: `backend-implementer`, `plan-reviewer`, the skill `fix-bug`, `.claude/rules/shell.md`.
@@ -229,7 +229,7 @@ The merge commit and the pull request keep the wrong sentence of 1. W4 stays nex
   - **Found in review:** `start` could not work on Linux (its arguments were split wrongly), a check that failed after `finish()` still left "all passing" and exit 0, and an earlier version of this note claimed too much; all three fixed. Two MINOR, also fixed: `status` did not check the MongoDB address, and two mutation runs could take over the same dead lock (the system now holds the lock).
   - **Verified, on Windows and on the final scripts:** a real session with a seed script, a refused second start, and a start killed half-way followed by `stop`. Six real mutations in Domain, Infrastructure and Web, with a warm copy: 4 caught, 1 survived, 1 did not compile, as intended; `git status` unchanged. Before the review fixes: the skill's example (start 84 s, 13 checks), the same mutations with a new copy (284 s), and all 11 test projects in the copy.
   - **Not verified:** a real session and real mutations on Linux (the self-tests pass there, in the CI of PR #143); `-LiveRates` against the real service; Ctrl+C in both scripts; a real `dotnet` tree stopped by the time-out, and a real test process left by a killed mutation run (both tested with a stand-in). `mutate.mjs` does not run on macOS. Whether an end-to-end run gets cheaper shows in the next step that has one (31b: 40 minutes, 8.6M cache reads).
-  - **Open (MINOR):** after a hard kill of `mutate.mjs` during a build, that `dotnet build` can go on for some seconds and write a mutated DLL into the copy. Until this is fixed: wait until it has ended, then run with `--clean`.
+  - **Open (MINOR), fixed in W5:** after a hard kill of `mutate.mjs` during a build, that `dotnet build` can go on for some seconds and write a mutated DLL into the copy. Until this is fixed: wait until it has ended, then run with `--clean`.
   - **Cost:** the hook self-test takes about a minute and a half on Windows. It runs only when `.claude/` or a script in `scripts/dev/` changed.
 
 ### W5. CI
@@ -238,6 +238,20 @@ The merge commit and the pull request keep the wrong sentence of 1. W4 stays nex
 - GitHub settings, by the developer: `Publish` and the `Analyze` jobs of CodeQL are required, and branches are deleted on merge (all in place, checked 27 Dec 2026).
   - Still to do, and it need not wait for W5: the check `CodeQL` becomes required too. The `Analyze` jobs only show that the scan ran; `CodeQL` fails on a new alert. On PR #143 it was red while every required check was green.
 - `mutate.mjs` (open from W4): after a hard kill during a build, that `dotnet build` can go on and write a mutated DLL into the copy. The script records the process ID and the start time of its running `dotnet` call, and the next run stops that process tree before it begins, only if both match. With a self-test.
+- **Result (29 Dec 2026):**
+  - **Built:** `scripts/dev/guidance-check.mjs`, a step of the required job `Build and test` and a part of every `verify.ps1` run; `scripts/dev/weekly-issue.mjs`, the last job of the weekly run; in `mutate.mjs` the record of the running `dotnet` call. The self-tests are sections of `test-hooks.mjs`.
+  - **Found by the check:** one fault. The description of the skill `finish-step` held an unquoted `: `, which is invalid YAML; it is reworded.
+  - **Settled:**
+    - The guidance check reads the YAML strictly and accepts only the forms these files use. The known fields and tools are lists in the script, taken from the Claude Code documentation of 29 Dec 2026, so a new field needs a line there.
+    - Only pending steps have their agents checked: finished ones are history. Links are checked in every `*.md`, with their `#fragments`.
+    - The issue is reported from `main` only. A job that ran out of time counts as failed, a run cancelled as a whole does not. While the issue is open, a later failure adds a comment. Nothing closes it: the developer does, when the cause is fixed.
+    - `mutate.mjs` on Windows: when node is killed, the system ends its `dotnet` child too, but not what that child started, such as a compiler. The recorded process is then gone, and the match that allows a stop with it. So the next run stops the tree only if ID and start time match, and otherwise waits up to a minute for what the call left, then refuses.
+  - **Found in review:** APPROVE with three MINOR findings, all fixed: on Windows a record from before a restart could make every run wait for a stranger; the self-test kept the IDs of ended processes and could stop another one; the header of `mutate.mjs` claimed a stop where it mostly waits. CodeQL then raised one alert on the pull request (#150): HTML tags were removed from a heading in one pass. It could do no harm there, and is fixed.
+  - **Verified:** the self-tests of all three parts on Windows and on Linux (609 checks in the CI of PR #150). The new checks of `mutate.mjs` fail without the fix. One real mutation run was killed during its build; the next run repaired the copy and caught the mutation. The bot filter and the job list of the weekly script were tried against the real GitHub API, reading only.
+  - **Not verified:** a real issue (the first failed weekly run on `main` shows it); a real `dotnet` build that outlives the killed run, since nothing was left in the one tried (a stand-in covers it); the refusals after a minute. On Windows, a process whose parent inside the tree has ended too cannot be traced and is not waited for. A shutdown with Fast Startup does not count as a restart, so an old record can survive it; the refusal then names the file to delete.
+  - **Cost:** the hook self-test now takes about two and a half minutes on Windows.
+  - **Open (MINOR):** for a heading with nested tag-like text (`<<b>i>`) the check probably expects another anchor than GitHub gives; no real heading has that form.
+  - **Open, by the developer:** the check `CodeQL` is not yet required on `main` (looked up 29 Dec 2026).
 
 ## Deferred, no date
 

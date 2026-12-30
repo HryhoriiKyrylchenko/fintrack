@@ -40,6 +40,10 @@ jobs:
       - name: Self-test of the Claude Code hooks
         run: node .claude/hooks/test-hooks.mjs
 
+      # Frontmatter of agents, skills and rules, the agents of pending plan steps, and the links of every *.md.
+      - name: Check the guidance files
+        run: node scripts/dev/guidance-check.mjs
+
       # 8.0 (the default of the action) is the oldest supported server version (ARCHITECTURE 2.2).
       - name: Start MongoDB
         uses: ./.github/actions/start-mongo

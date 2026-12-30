@@ -1,6 +1,7 @@
 // Self-test of gate.mjs, scripts/dev/hygiene.mjs and scripts/dev/verify.ps1 (needs pwsh), called by test-hooks.mjs;
 // the sections of test-workflow.mjs (the scripts of the orchestrator), test-e2e.mjs (the end-to-end session and its
-// checks) and test-mutate.mjs (hand mutations) run with them. Each section works in a throwaway
+// checks), test-mutate.mjs (hand mutations), test-guidance.mjs (the check of the guidance files) and test-weekly.mjs
+// (the issue of the weekly run) run with them. Each section works in a throwaway
 // git repository of its own in the temp folder, with copies of the hooks, so the sections run at the same time
 // and never touch this repository or its gates.
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
@@ -11,7 +12,9 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { e2eChecks, e2eRefusals, e2eSession } from "./test-e2e.mjs";
+import { guidanceCheck } from "./test-guidance.mjs";
 import { mutateCopy, mutateLeftovers, mutateOutcomes, mutateRefusals } from "./test-mutate.mjs";
+import { weeklyIssue } from "./test-weekly.mjs";
 import { stepContext, workflowReport } from "./test-workflow.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -23,7 +26,7 @@ const sections = {
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
     pushes, reviews, edits, hygiene, verifyScript, shortRuns, shortRunRecords, contextSize, stepContext, workflowReport,
-    e2eRefusals, e2eSession, e2eChecks, mutateOutcomes, mutateRefusals, mutateCopy, mutateLeftovers,
+    guidanceCheck, weeklyIssue, e2eRefusals, e2eSession, e2eChecks, mutateOutcomes, mutateRefusals, mutateCopy, mutateLeftovers,
 };
 export const sectionNames = Object.keys(sections);
 
@@ -31,7 +34,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const repo = mkdtempSync(join(tmpdir(), "fintrack-hooktest-"));
     try {
         prepare(repo);
-        sections[process.argv[2]](repo, (name, passed, detail) => console.log(JSON.stringify([name, passed, detail])));
+        await sections[process.argv[2]](repo, (name, passed, detail) => console.log(JSON.stringify([name, passed, detail])));
     } finally {
         rmSync(repo, { recursive: true, force: true, maxRetries: 5 });
     }
@@ -323,7 +326,7 @@ function verifySandbox(repo) {
     commit(repo, "stub self-test");
     git(repo, "branch", "-f", "main", "HEAD");
     write(repo, "src/a.cs", "class A { int x; }\n");
-    copyFileSync(join(here, "../../scripts/dev/verify.ps1"), join(repo, "scripts/dev/verify.ps1"));
+    for (const name of ["verify.ps1", "guidance-check.mjs"]) copyFileSync(join(here, "../../scripts/dev", name), join(repo, "scripts/dev", name));
     write(repo, "scripts/dev/sonar-check.ps1", "param([string] $Base)\nAdd-Content (Join-Path $PSScriptRoot '../../.claude/metrics/stubs/calls.txt') 'sonar'\n1..45 | ForEach-Object { \"finding $_ of the stub\" }\n'sonar-check: 45 findings in 1 changed files.'\nexit 1\n");
     // In an ignored folder, so that what a stub does is no change of the content.
     const stubs = join(repo, ".claude/metrics/stubs"), temp = join(repo, ".claude/metrics/temp");
@@ -364,7 +367,7 @@ function verifyScript(repo, check) {
 
     dotnet(passing);
     expect("Sonar findings are printed and do not fail the run", run(), 0, "pass", "pass",
-        ["hooks          the stub self-test ran", "Sonar          sonar-check: 45 findings", "    finding 1 of the stub", "    finding 40 of the stub", "verify: PASSED"], ["finding 41 of the stub"]);
+        ["guidance       guidance-check: 0 findings;", "hooks          the stub self-test ran", "Sonar          sonar-check: 45 findings", "    finding 1 of the stub", "    finding 40 of the stub", "verify: PASSED"], ["finding 41 of the stub"]);
 
     dotnet("throw 'the stub crashed'");
     // -Full: the code has not changed since that pass, so a plain run would not call dotnet.
@@ -396,17 +399,23 @@ function shortRuns(repo, check) {
     sandbox.dotnet(passing);
 
     expect("the first run does everything", full);
-    const record = codeRecords(repo);
+    let record = codeRecords(repo);
     check("verify.ps1: a full pass is recorded for the code", record.includes("45 findings"), record || "no record");
 
     write(repo, "docs/note.md", "Spec\n");
     write(repo, "README.md", "Read me\n");
-    write(repo, ".claude/skills/x/SKILL.md", "Skill\n");
+    write(repo, ".claude/skills/x/SKILL.md", "---\nname: x\ndescription: Skill\n---\n");
     expect("only documents changed: no builds, tests or Sonar, and the new content passes", { calls: "", shown: short });
     write(repo, "docs/note.md", "Spec, again\n");
     expect("a short run after a short run", { calls: "", shown: short });
     check("verify.ps1: a short run does not renew the full pass", codeRecords(repo) === record, codeRecords(repo));
     expect("-Full runs everything", { ...full, args: ["-Full"] });
+    // A change of documents only still has its links checked, and a finding fails the run.
+    write(repo, "docs/note.md", "[x](gone.md)\n");
+    expect("a broken link in a document fails a short run", { status: 1, calls: "", shown: ["guidance       FAILED: exit 1", "docs/note.md:1: broken link \"gone.md\""] });
+    write(repo, "docs/note.md", "Spec\n");
+    expect("once it is fixed everything runs, as after any failed run", full);
+    record = codeRecords(repo);
 
     appendFileSync(join(repo, "scripts/dev/sonar-check.ps1"), "# changed\n");
     expect("a changed script runs everything", full);

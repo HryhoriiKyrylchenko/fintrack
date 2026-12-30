@@ -1,5 +1,6 @@
 # Weekly checks that are too slow, too machine-dependent or too external for every pull request.
-# They never block a merge. A failed scheduled run is e-mailed to whoever last changed this file.
+# They never block a merge. A failed scheduled run is e-mailed to whoever last changed this file, and the last job
+# opens or updates one GitHub issue for it.
 # GitHub switches scheduled workflows off after 60 days without activity in the repository.
 name: Scheduled checks
 
@@ -236,3 +237,25 @@ jobs:
           path: ${{ matrix.tests }}/StrykerOutput/*/reports/
           retention-days: 30
           if-no-files-found: ignore
+
+  # One GitHub issue for what failed above (scripts/dev/weekly-issue.mjs); nothing closes it by itself. Name every
+  # other job in needs. A run on a branch reports nothing, and neither does a run cancelled as a whole; a job that
+  # ran out of time shows as cancelled itself and does count.
+  report:
+    name: Report failed checks
+    needs: [vulnerable-packages, newest-mongodb, explicit-tests, end-to-end, mutation]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Open or update the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/dev/weekly-issue.mjs

@@ -25,6 +25,7 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
 
 - **On every pull request** (`.github/workflows/ci.yml`, with a MongoDB 8.0 single-node replica set):
   - The self-test of the Claude Code hooks, first in the job `Build and test`, so a broken guard blocks the merge.
+  - `scripts/dev/guidance-check.mjs` in the same job: the frontmatter of agents, skills and rules, the agents named in pending plan steps, and the relative links of every `*.md`. A new frontmatter field or tool of Claude Code is added to the lists at the top of the script.
   - `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`.
   - Parallel jobs: `Publish` (the Api and the Web app; artifacts on `main`) and `Licences` (every package, transitive ones included, against `.github/allowed-licences.json`, with the local tool `nuget-license`).
   - Actions are pinned to commit SHAs, and Dependabot updates them.
@@ -34,7 +35,8 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
   - the suite on the newest MongoDB;
   - the explicit tests (live Frankfurter, and replay timing in the run summary);
   - Stryker per project (reports as artifacts);
-  - the end-to-end suite on the published apps in Chrome (traces, screenshots and the Api log as artifacts when it fails).
+  - the end-to-end suite on the published apps in Chrome (traces, screenshots and the Api log as artifacts when it fails);
+  - when a job failed on `main`, the last job opens the issue "Scheduled checks are failing", or adds a comment to it while it is open (`scripts/dev/weekly-issue.mjs`, no AI). Nothing closes the issue by itself: close it when the cause is fixed. A new job goes into the `needs` of that last job.
 - **Code scanning** (`.github/workflows/codeql.yml`, advanced setup; GitHub's default setup is off because it cannot scan hidden folders): CodeQL on every pull request, on push to `main` and weekly, for Actions, C# and JavaScript. The JavaScript scan lists its folders in `.github/codeql/javascript.yml`, `.claude/` included; a new folder with JavaScript outside them must be added there.
 - MongoDB start for both workflows: `.github/actions/start-mongo`. Security reports: `SECURITY.md` (private vulnerability reporting).
 
