@@ -82,29 +82,36 @@ It starts the old and the new build on a copy of your data and compares what bot
 6. Look at the new build with real rates: stop it, run `Remove-Item Env:FxRates__BaseAddress, Env:FxRates__Timeout` in the same window (the database name stays set), start it again, and look at the Overview and every report. Only look; enter nothing. From here on the old build may no longer read the copy (step 31b).
 7. Clean up: stop the app and close its window. Drop the copy, checking the name twice: `mongosh "mongodb://localhost:27017/<copy>?replicaSet=rs0" --eval "db.dropDatabase()"`. Then `git worktree remove ..\FinTrack-old --force` (it holds the copied settings file), and delete the two `rehearsal-*.json` files or keep them with your backups.
 
-## Handover (30 Dec 2026, after phase 3)
+## Handover (31 Dec 2026, 00:40; phase 4 done except what is listed under "Left")
 
-**State:** branch `stage-2/33-phase-2-verification`. One commit (`a909cbc`, step 32d's record); everything else is uncommitted in the working tree. `verify.ps1` passed on content `f872c067071e`: total 5407, failed 0, skipped 21; Sonar 0 findings. This block is in `docs/plans/`, so the pass should still hold: check with `gate.mjs status`. No review yet. No agent runs.
+**State:** branch `stage-2/33-phase-2-verification`, pushed, with a draft pull request. `verify.ps1` passed and `code-reviewer` approved content `01458679404c` (full build and tests on `f872c067071e`: total 5407, failed 0, skipped 21; Sonar 0 findings; only documents changed after it). The review had two MINOR findings, both wording in this file, fixed. No agent runs.
 
-**Built**
-- `scripts/dev/api-fingerprint.ps1`: `-IgnoreAdded`. Run on 12 invented cases, each with and without the switch; without it, output and exit code were the same as the old script's. Not run on real fingerprints.
-- Focus (decision 2): `Shared/PageHeading.razor`, used by `AddEntryPage`, `RecordBalancesPage`, `PausePlansPage`, `ResumePlansPage` and `AllocatePage` (there also for each new proposal, such as after "Use this order" and "Preview again"). Rule added to `.claude/rules/web.md`.
-- The text after a lost answer (decision 3): `ErrorAlert.Hint`, `EntryDraft.LostAnswerHintKey`, resource `Entries.MaybeSaved`, `LostAnswerTests`.
-- End-to-end suite: limits on the clean-up (decision 6; `Harness/BrowserSession.cs`, `AppFixture.cs`, `Behaviour/Interception.cs`), proven by `BrowserSessionTests` for the visibility check only; new `Behaviour/BehaviourTests.Focus.cs`; focus and text asserted in the keyboard and lost-answer tests.
-- Docs sync: README, GETTING-STARTED, ARCHITECTURE 8 (phase 2 complete, 30 Dec 2026: correct the date if the step closes later), CLAUDE.md (current phase 3, not planned yet). GETTING-STARTED still says that the migration tool stays until phase 6 (checked).
+**Built:** decisions 1 to 6 above; files in the commit `c60c7dc`. CLAUDE.md keeps the words "Plan index: `docs/plans/stage-2-plan.md`", because `step-context.mjs` reads the default stage from them.
 
-**Runs of the suite**
-- Whole suite in the working tree, not a clean clone: total 18, passed 18, 6 min 08 s. That was before the last change to `AllocatePage` (focus for each new proposal) and to the focus test.
-- `BehaviourTests` alone after that change: total 14, passed 14.
+**Decided by the developer (31 Dec 2026)**
+- They do the manual check (part 4) before the merge.
+- A green run of "Tests on the newest MongoDB" started by hand on this branch closes that item; no wait for 4 Jan 2027.
 
-**Next: phase 4,** then the parts that are still open:
-1. `code-reviewer` on the branch.
-2. Exploratory session (part 2): `test-writer`, fresh, at most 4 charters and about 150,000 tokens. Triage; a bug gets its own `fix/` branch. It may run beside the review, because `Explore/` is ignored by git.
-3. By hand on `fintrack_e2e_2_step33` (part 1, skill `e2e-run`; it builds, so not at the same time as 2): the CSV of row 11 in Excel, the colours of row 15 across the charts, and the changed pages at 360 and 1280 px, light and dark (the five pages with `PageHeading`, and the alert with its second line).
-4. After APPROVE: 3 to 5 hand mutations. Suggested: `LostAnswerHintKey` without the check of `Raise`, and without `IsAnswerLost` (`FinTrack.Web.Tests`). The focus requests are only caught by the end-to-end suite, which `mutate.mjs` does not run; nobody has shown yet that those assertions can fail.
-5. The whole suite on a clean clone, and once in CI (`workflow_dispatch` of `scheduled.yml` on the branch), both on the final code.
-6. The weekly job "Tests on the newest MongoDB": the item asks for the scheduled run of 4 Jan 2027. The run of point 5 also exercises the changed action on a runner; whether that is enough to close the step before 4 Jan is the developer's decision.
-7. The developer's manual check (part 4): phone, keyboard, screen reader. Not asked for yet.
-8. The checklist of the index with evidence, the three open items above ticked, the Result note, the status `done`.
+**Evidence**
+- *Suite on a clean clone* of `c60c7dc`: total 18, passed 18, 7 min 18 s.
+- *Exploratory session* (`test-writer`, 4 charters, 181,810 tokens as the harness counted them, over the box of about 150,000; 7 runs with tests, 4 more did not build): no fault. One question, left as it is: a plan paid elsewhere after "Review the summary" makes part of the saved split a prepayment without a warning. ARCHITECTURE 4.7 allows that.
+  - Not reached: a loan repaid or a bucket archived between summary and confirm; `preselected`; "Resolve with an adjustment"; other report periods; reports at 360 px and in dark; the content of a JPY CSV; one currency without a rate today while the others have one.
+- *Hand mutations:* `mutate.mjs`, 3 of 3 caught by `FinTrack.Web.Tests` (`LostAnswerHintKey` without the check of `Raise`, without `IsAnswerLost`; `IsAnswerLost` without `ServerError`). In a copy of the files with the end-to-end suite, 2 of 2 caught (no `FocusAsync` in `PageHeading`; `ShowStage` ignores `newProposal`).
+- *By hand* on `fintrack_e2e_2step33_20261231000845` (dropped; the script refuses `2_step33`; live rates):
+  - Row 15: each bucket has one colour on the Overview, donut, legend, table and history line; Unallocated is grey; light and dark.
+  - Layout: form and summary of the five pages, the proposal, and the alert with its second line, at 360 and 1280 px, light and dark. No sideways scroll and no focus ring; one overlap, finding 1.
+  - Row 11: the file has a BOM, `;`, decimal commas and the page's figures. **Excel is not installed here, so opening it in Excel is not checked,** nor Polish letters inside a CSV.
+
+**Findings to triage with the developer** (none stops the phase)
+1. *Overlap on "Resume plans" at 360 px* (cosmetic, from step 11). When the checkbox label wraps, the caption "Paused from ..." runs into its second line. `wwwroot/css/app.css`, `.fintrack-bulk-reason`, margin `-8px`. "Pause plans" uses the same class; not seen there. Recommended: fix.
+2. *A test that fails around midnight* (`BehaviourTests.Yen.cs:50`): it compares the entry's date with `App.Rates.Today`, taken when the fixture started. Failed once, in a run that crossed midnight. Recommended: fix; look for other uses of `Rates.Today` with the same fault.
+3. *Question: one grosz apart.* The Overview's total converts each currency's sum once (22 871,07 PLN); the allocation converts each bucket and adds up (22 871,08 PLN). ARCHITECTURE does not mention it. Recommended: accept, and say so in ARCHITECTURE 10.
+4. *Question: wording on Plans.* A paused plan reads "Paused from October 2026, no end" (status, then the plan's start) above "Paused from December 2026, until changed". The first reads like a pause from October. Recommended: separate the status from the period.
+
+**Left**
+1. CI: the run 52855918724 of "Scheduled checks" on this branch was still queued for a runner (GitHub incident "Run start delays for Actions runners", 30 Dec 2026, 20:05 UTC). Needed from it: "End-to-end tests" and "Tests on the newest MongoDB". `BrowserSessionTests` expects every renderer to end within 10 seconds: watch it on the runner's Chrome. The mutation jobs are not needed.
+2. The developer's manual check, and Excel if they have it on another machine.
+3. The triage above. A fix changes `src/` or `tests/`: `verify.ps1`, the review and the suite again.
+4. The checklist of the index with evidence, the open items above ticked, the Result note in place of this block, the dates in ARCHITECTURE 8 if needed, the status `done`, and the pull request out of draft.
 
 **Known and left:** "Resume all" has no focus test. After a refused save the focus can still be on the body.
