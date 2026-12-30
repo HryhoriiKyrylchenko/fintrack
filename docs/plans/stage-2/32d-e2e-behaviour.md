@@ -69,3 +69,4 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
   - That tests 4 to 6 and 8 to 11, the other two of test 7, and the direct-link half of the Reports test can fail: by reading only (`code-reviewer`).
   - The addresses that decision 5 names as not covered.
   - Each test alone; a run across midnight in Warsaw, which unlike the scenario has no guard; the new tests at phone width, except test 2.
+- *Merged as PR #149 (`2683252`); CI green on the pull request and on `main` (5389 tests, 18 explicit skipped).*
