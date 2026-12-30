@@ -73,6 +73,13 @@ public sealed record EntryDraft(
         _ => throw new InvalidOperationException($"Unknown entry kind {Kind}."),
     };
 
+    /// <summary>
+    /// The resource key of the line under an error that says the entry may be saved already and that saving it again is safe, or
+    /// <c>null</c>. It needs a lost answer (<paramref name="errorCode"/>) and a form that sends the same request again after "Back": a
+    /// deposit with a raise does not, because "Back" declines the raise.
+    /// </summary>
+    public string? LostAnswerHintKey(string? errorCode) => Raise is null && ApiClient.IsAnswerLost(errorCode) ? "Entries.MaybeSaved" : null;
+
     private static Currency? UnallocatedCurrency(EntryTarget target) => target.IsUnallocated ? target.Currency : null;
 }
 

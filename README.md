@@ -4,7 +4,7 @@ A personal finance tracker for planning savings and tracking investments. Money 
 
 FinTrack runs entirely on your own machine. The cloud deployment is optional.
 
-> **Status:** phase 1b, the Budget core, is complete. Built so far: buckets in several currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal and adjustment; monthly contribution plans with carry-over of shortfalls, pauses and waivers; bucket limits; loans from your own savings with repayment plans; splitting one payment across plans, loans and buckets; an overview with totals in your reporting currency and what needs attention; and the journal. Stage 2a of phase 2 is complete too: accounts and reconciliation with your bank balances, a monthly report with CSV export, pausing and resuming several plans at once, repaying all loans of a bucket in proportion, and a backup script. It is meant to be used next to your existing spreadsheet for now. Stage 2b is next: charts, goals with a date, priorities and automatic allocation. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
+> **Status:** phases 1 and 2 (the budget) are complete. Built so far: buckets in 15 currencies, opening balances, deposits, spends, transfers (also between currencies), corrections by reversal and adjustment; monthly contribution plans with carry-over of shortfalls, pauses and waivers; bucket limits and goals with a date; loans from your own savings with repayment plans; splitting one payment across plans, loans and buckets, by hand or proposed by priority; accounts, home accounts and reconciliation with your bank balances; a monthly report and charts with CSV export; and a backup script. It is meant to be used next to your existing spreadsheet for now. Phase 3 is next: a crypto portfolio. See [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md).
 
 > **Upgrading from stage 2a:** accounts and their balances now live in their own part of the app. A database used with stage 2a needs a one-time migration before it is used with this build; do not create accounts with it before that (that stops the migration for that database). The checklist is in [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md#move-a-stage-2a-database-once).
 
@@ -21,19 +21,21 @@ Built:
 
 - Buckets in any currency, totals in a reporting currency of your choice
 - Monthly contribution plans with carry-over of shortfalls, pauses and limits
+- Goals with a date: what a month they need, and when your plans get there
 - Self-loans between buckets with repayment plans
 - Splitting one payment across plans, loans and buckets, with a proposal you confirm; repaying all loans of a bucket in proportion
-- Accounts and reconciliation with your bank balances
+- Automatic allocation by the priority of your buckets; it only proposes
+- Accounts, home accounts and reconciliation with your bank balances
 - A monthly report per currency with CSV export
+- Charts: net worth over time, plan versus actual, allocation, bucket history, each with a table
 - Pausing and resuming several plans at once
 - Backups of the local database with a script
 
 Planned:
 
-- Automatic allocation by priority; goals with a date
 - Crypto portfolio: sections (core, active, reserve), positions, average price, profit and loss, target levels
 - Stocks and ETFs
-- Charts: net worth over time, plan versus actual, bucket history, allocation, portfolio value versus amount invested
+- Portfolio charts: value versus amount invested
 - Later: read-only imports, AI-assisted analysis of your own portfolio
 
 The full specification is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). UI rules are in [docs/DESIGN.md](docs/DESIGN.md).

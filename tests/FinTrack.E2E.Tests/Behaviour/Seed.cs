@@ -65,6 +65,13 @@ internal sealed class Seed(HttpClient api, DateOnly today)
         occurredOn = Day(today),
     });
 
+    /// <summary>Creates a PLN bank account.</summary>
+    public Task AccountAsync(string name) =>
+        PostAsync("accounts", new { id = Guid.CreateVersion7(), name, currency = "PLN", kind = "Bank" });
+
+    /// <summary>Sets the bucket's priority for the allocation preview, or takes it away with <c>null</c>.</summary>
+    public Task PriorityAsync(SeededBucket bucket, int? priority) => PostAsync($"buckets/{bucket.Id}/priority", new { priority });
+
     /// <summary>The bucket's journal entries, newest first.</summary>
     public async Task<IReadOnlyList<SeededEntry>> JournalAsync(SeededBucket bucket)
     {

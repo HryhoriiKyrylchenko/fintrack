@@ -40,6 +40,15 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 - **Done when:** every item ticked with its evidence; the suite green on the final commit, after the last fix; the rehearsal reported by the developer, or skipped by the developer in writing; no open finding of the first kind.
 - **Depends on:** all, 32b to 32d included. **Agent:** orchestrator; `test-writer` (part 2); `backend-implementer` (the switch in part 3); the developer (parts 3 and 4).
 
+## Decided during the step
+
+1. **The open items are fixed on this branch,** in one pull request with the script switch and the docs: they are listed work of this step. A fault that the exploratory session or the manual check finds gets its own `fix/` branch, as part 2 says.
+2. **Focus:** when a page replaces its form by the summary, goes back, or starts again after a save, the focus goes to the page's `h1`, as it does after a navigation. "Add entry", "Record balances", "Pause plans", "Resume all" and "Allocate a payment" share the pattern, so all five change. The shared piece is `Shared/PageHeading.razor`, a plain `h1` with MudText's classes, because `MudText` gives no element to focus. After a refused save the focus stays as it was; the alert is announced.
+3. **The text after a lost answer** says more on "Add entry": when `ApiClient.IsAnswerLost` holds, a line under the error says that the entry may be saved already, and that saving it again without changes does not save it twice. "Without changes" is needed: the Api refuses the same ID with other content (`entry.id_reused`). The general text of `client.api_unreachable` stays, because reads use it too. The line is not shown for a deposit that raises a limit: "Back" declines the raise, so the second request differs and is answered with `entry.id_reused` if the first one was written. Nothing is saved twice there either.
+4. **Upgrade rehearsal: skipped by the developer** (30 Dec 2026, their answer to the orchestrator's question): `fintrack` holds no real data yet, so the comparison would prove almost nothing. The instructions and the switch stay for a later upgrade.
+5. **`-IgnoreAdded`** counts a whole route that only the second file has like any other added property, but also names it (`added route: GET ...`). Such a line can mean a new plan or month and not a new field, so look at it. The name holds no amounts.
+6. **A page that hangs:** each call of the browser's clean-up has a limit of 30 seconds, and a late call is reported with what did not answer (the page, for the check and the screenshot). A late close of the browser itself fails the fixture's clean-up. The limits cover the clean-up only: a test body that calls into a looping page can still wait, and there the CI job's time limit stays the last stop. When undoing an interception is late, that is a warning, so that it does not replace the test's own failure.
+
 ## Upgrade rehearsal: instructions for the developer
 
 It starts the old and the new build on a copy of your data and compares what both answer. Your `fintrack` database is only read, by the backup. Do all of it on one day: the answers include today's date. Paths are examples; `D:\Backups\FinTrack` is outside the repository.
@@ -68,7 +77,34 @@ It starts the old and the new build on a copy of your data and compares what bot
    pwsh scripts/dev/api-fingerprint.ps1 -Out D:\Backups\FinTrack\rehearsal-new.json -Days D:\Backups\FinTrack\rehearsal-old.json
    pwsh scripts/dev/api-fingerprint.ps1 -Compare D:\Backups\FinTrack\rehearsal-old.json D:\Backups\FinTrack\rehearsal-new.json -IgnoreAdded
    ```
-   Expected: `equal`. Anything else is a list of paths without values; send those paths, never the files.
+   Expected: a line that starts with `equal`, with the count of added properties. Look at each `added route:` line under it (decision 5). `not equal` comes with a list of paths without values; send those paths, never the files.
    It covers settings, overview, buckets, plans, loans, accounts, the journal, today's reconciliation and every monthly report. It does not cover the charts, goals and allocation shares.
 6. Look at the new build with real rates: stop it, run `Remove-Item Env:FxRates__BaseAddress, Env:FxRates__Timeout` in the same window (the database name stays set), start it again, and look at the Overview and every report. Only look; enter nothing. From here on the old build may no longer read the copy (step 31b).
 7. Clean up: stop the app and close its window. Drop the copy, checking the name twice: `mongosh "mongodb://localhost:27017/<copy>?replicaSet=rs0" --eval "db.dropDatabase()"`. Then `git worktree remove ..\FinTrack-old --force` (it holds the copied settings file), and delete the two `rehearsal-*.json` files or keep them with your backups.
+
+## Handover (30 Dec 2026, after phase 3)
+
+**State:** branch `stage-2/33-phase-2-verification`. One commit (`a909cbc`, step 32d's record); everything else is uncommitted in the working tree. `verify.ps1` passed on content `f872c067071e`: total 5407, failed 0, skipped 21; Sonar 0 findings. This block is in `docs/plans/`, so the pass should still hold: check with `gate.mjs status`. No review yet. No agent runs.
+
+**Built**
+- `scripts/dev/api-fingerprint.ps1`: `-IgnoreAdded`. Run on 12 invented cases, each with and without the switch; without it, output and exit code were the same as the old script's. Not run on real fingerprints.
+- Focus (decision 2): `Shared/PageHeading.razor`, used by `AddEntryPage`, `RecordBalancesPage`, `PausePlansPage`, `ResumePlansPage` and `AllocatePage` (there also for each new proposal, such as after "Use this order" and "Preview again"). Rule added to `.claude/rules/web.md`.
+- The text after a lost answer (decision 3): `ErrorAlert.Hint`, `EntryDraft.LostAnswerHintKey`, resource `Entries.MaybeSaved`, `LostAnswerTests`.
+- End-to-end suite: limits on the clean-up (decision 6; `Harness/BrowserSession.cs`, `AppFixture.cs`, `Behaviour/Interception.cs`), proven by `BrowserSessionTests` for the visibility check only; new `Behaviour/BehaviourTests.Focus.cs`; focus and text asserted in the keyboard and lost-answer tests.
+- Docs sync: README, GETTING-STARTED, ARCHITECTURE 8 (phase 2 complete, 30 Dec 2026: correct the date if the step closes later), CLAUDE.md (current phase 3, not planned yet). GETTING-STARTED still says that the migration tool stays until phase 6 (checked).
+
+**Runs of the suite**
+- Whole suite in the working tree, not a clean clone: total 18, passed 18, 6 min 08 s. That was before the last change to `AllocatePage` (focus for each new proposal) and to the focus test.
+- `BehaviourTests` alone after that change: total 14, passed 14.
+
+**Next: phase 4,** then the parts that are still open:
+1. `code-reviewer` on the branch.
+2. Exploratory session (part 2): `test-writer`, fresh, at most 4 charters and about 150,000 tokens. Triage; a bug gets its own `fix/` branch. It may run beside the review, because `Explore/` is ignored by git.
+3. By hand on `fintrack_e2e_2_step33` (part 1, skill `e2e-run`; it builds, so not at the same time as 2): the CSV of row 11 in Excel, the colours of row 15 across the charts, and the changed pages at 360 and 1280 px, light and dark (the five pages with `PageHeading`, and the alert with its second line).
+4. After APPROVE: 3 to 5 hand mutations. Suggested: `LostAnswerHintKey` without the check of `Raise`, and without `IsAnswerLost` (`FinTrack.Web.Tests`). The focus requests are only caught by the end-to-end suite, which `mutate.mjs` does not run; nobody has shown yet that those assertions can fail.
+5. The whole suite on a clean clone, and once in CI (`workflow_dispatch` of `scheduled.yml` on the branch), both on the final code.
+6. The weekly job "Tests on the newest MongoDB": the item asks for the scheduled run of 4 Jan 2027. The run of point 5 also exercises the changed action on a runner; whether that is enough to close the step before 4 Jan is the developer's decision.
+7. The developer's manual check (part 4): phone, keyboard, screen reader. Not asked for yet.
+8. The checklist of the index with evidence, the three open items above ticked, the Result note, the status `done`.
+
+**Known and left:** "Resume all" has no focus test. After a refused save the focus can still be on the body.

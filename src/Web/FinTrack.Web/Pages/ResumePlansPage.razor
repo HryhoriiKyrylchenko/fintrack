@@ -13,7 +13,7 @@
 <PageTitle>@L["Plans.Bulk.Resume.PageTitle"]</PageTitle>
 
 <div class="fintrack-narrow">
-    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing && form is not null ? form.SummaryTitle(L) : L["Plans.Bulk.Resume.PageTitle"].Value)</MudText>
+    <PageHeading Text="@(reviewing && form is not null ? form.SummaryTitle(L) : L["Plans.Bulk.Resume.PageTitle"].Value)" FocusRequest="headingFocus" />
 
     @if (loadError is not null)
     {
@@ -134,6 +134,7 @@
     private bool reviewing;
     private bool showErrors;
     private bool busy;
+    private int headingFocus;
 
     /// <summary>The scope from <c>?bucket=&lt;id&gt;</c>; every plan when absent or not a bucket with plans.</summary>
     [SupplyParameterFromQuery(Name = "bucket")]
@@ -192,9 +193,17 @@
     {
         showErrors = true;
         reviewing = form!.IsValid;
+        if (reviewing)
+        {
+            headingFocus++;
+        }
     }
 
-    private void Back() => reviewing = false;
+    private void Back()
+    {
+        reviewing = false;
+        headingFocus++;
+    }
 
     private async Task ConfirmAsync()
     {

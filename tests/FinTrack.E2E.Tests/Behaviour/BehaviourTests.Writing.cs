@@ -83,7 +83,8 @@ public sealed partial class BehaviourTests
         await form.Button("Confirm and save").ClickAsync();
 
         (await lost.ReachedAsync()).ShouldBe(204);
-        await Expect(Alert("The server cannot be reached.")).ToBeVisibleAsync();
+        await Expect(Alert("The server cannot be reached.")).ToContainTextAsync(
+            "The entry may be saved already. Select \"Back\", then review and save it again without changes: it is not saved twice.");
         var written = (await Seed.JournalAsync(bucket)).ShouldHaveSingleItem();
 
         // The page offers no second "Confirm and save" after a failure: back to the form, which keeps what was typed, and review again.

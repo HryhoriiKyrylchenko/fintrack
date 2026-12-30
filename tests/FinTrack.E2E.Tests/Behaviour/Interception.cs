@@ -1,3 +1,4 @@
+using FinTrack.E2E.Tests.Harness;
 using Microsoft.Playwright;
 
 namespace FinTrack.E2E.Tests.Behaviour;
@@ -89,7 +90,16 @@ internal sealed class Interception : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Release();
-        await page.UnrouteAsync(matches, handler);
+        try
+        {
+            await BrowserSession.WithinAsync(page.UnrouteAsync(matches, handler), BrowserSession.CloseLimit, $"Unrouting on {page.Url}");
+        }
+        catch (TimeoutException late)
+        {
+            // Not thrown: it would replace the failure of the test that is leaving this block. The page does not answer, so closing its
+            // session reports that as a fault of the test.
+            TestContext.Current.AddWarning(late.Message);
+        }
     }
 
     private static Func<string, bool> Exactly(string path) => address => new Uri(address).AbsolutePath == $"/api/v1/{path}";

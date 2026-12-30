@@ -29,7 +29,7 @@
 <PageTitle>@(Settling ? L["Reconcile.Adjust.Title"] : L["Entries.PageTitle"])</PageTitle>
 
 <div class="fintrack-narrow">
-    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing ? L["Entries.SummaryTitle"] : Settling ? L["Reconcile.Adjust.Title"] : L["Entries.Title"])</MudText>
+    <PageHeading Text="@(reviewing ? L["Entries.SummaryTitle"] : Settling ? L["Reconcile.Adjust.Title"] : L["Entries.Title"])" FocusRequest="headingFocus" />
     @if (!reviewing && reconcileGone is null && model?.Reconciliation?.NoBucketKey is null)
     {
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
@@ -344,7 +344,7 @@
 
                 @if (submitError is not null)
                 {
-                    <ErrorAlert Error="submitError" Class="mt-4" />
+                    <ErrorAlert Error="submitError" Hint="@(draft.LostAnswerHintKey(submitError.Code) is { } hint ? L[hint].Value : null)" Class="mt-4" />
                 }
                 @if (raiseOffer is { } offer)
                 {
@@ -407,6 +407,7 @@
     private bool reviewing;
     private bool showErrors;
     private bool busy;
+    private int headingFocus;
 
     /// <summary>The kind to start with, from <c>?kind=</c> (for example <c>transfer</c> or <c>repay</c>); a deposit when absent or unknown.</summary>
     [SupplyParameterFromQuery(Name = "kind")]
@@ -603,6 +604,7 @@
         {
             submitError = null;
             reviewing = true;
+            headingFocus++;
         }
     }
 
@@ -610,6 +612,7 @@
     private void Back()
     {
         reviewing = false;
+        headingFocus++;
         submitError = null;
         raiseOffer = null;
         model!.DeclineRaise();
@@ -698,5 +701,6 @@
         draft = null;
         reviewing = false;
         showErrors = false;
+        headingFocus++;
     }
 }

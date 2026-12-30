@@ -30,9 +30,14 @@
     $env:FxRates__BaseAddress = 'http://127.0.0.1:9/' and $env:FxRates__Timeout = '00:00:02', skill e2e-run). The script itself never
     calls a rate source and never writes to the Api.
 
-    COMPARE (-Compare <a> <b>)
+    COMPARE (-Compare <a> <b> [-IgnoreAdded])
     Compares two files written by -Out. Prints "equal" and exits 0, or prints up to 20 differing paths and exits 1. Exit code 2 when a
     file is missing or is not JSON.
+
+    With -IgnoreAdded, for a newer build whose answers have new fields, an object property that exists only in the second file is not a
+    difference: such properties are counted, not listed, and the count is printed with either result. An added object counts once,
+    whatever it holds. A whole route that only the second file has is counted too, and named. Everything else stays a difference: a
+    property only in the first file, a changed value, null on one side, a different array length.
 
 .PARAMETER Out
     Record mode. The file to write (replaced when it exists).
@@ -50,6 +55,9 @@
 .PARAMETER Other
     Compare mode. The second file (the second positional value after -Compare).
 
+.PARAMETER IgnoreAdded
+    Compare mode, optional. Counts the properties that exist only in the second file instead of reporting them as differences.
+
 .EXAMPLE
     # Before: the old build's Api runs on the database (offline rates).
     pwsh scripts/dev/api-fingerprint.ps1 -Out $env:TEMP\before.json
@@ -58,6 +66,10 @@
     # After the migration: the new build's Api runs on the same database (offline rates).
     pwsh scripts/dev/api-fingerprint.ps1 -Out $env:TEMP\after.json -Days $env:TEMP\before.json
     pwsh scripts/dev/api-fingerprint.ps1 -Compare $env:TEMP\before.json $env:TEMP\after.json
+
+.EXAMPLE
+    # After an upgrade that only adds fields to the answers.
+    pwsh scripts/dev/api-fingerprint.ps1 -Compare $env:TEMP\old.json $env:TEMP\new.json -IgnoreAdded
 #>
 [CmdletBinding(DefaultParameterSetName = 'Record')]
 param(
@@ -74,7 +86,10 @@ param(
     [string] $Compare,
 
     [Parameter(Mandatory, ParameterSetName = 'Compare', Position = 1)]
-    [string] $Other
+    [string] $Other,
+
+    [Parameter(ParameterSetName = 'Compare')]
+    [switch] $IgnoreAdded
 )
 
 Set-StrictMode -Version Latest
@@ -295,8 +310,17 @@ function Invoke-Record {
 
 # --- Compare ---------------------------------------------------------------------------------------------------------------------
 
+$script:AddedCount = 0
+$script:AddedRoutes = [System.Collections.Generic.List[string]]::new()
+
+# Without -IgnoreAdded the walk stops at the limit. With it, the walk goes on to the end, so that the count of added properties is
+# complete; only the list that is printed is cut.
+function Test-Stop([System.Collections.Generic.List[string]] $Differences) {
+    return -not $IgnoreAdded -and $Differences.Count -ge $MaxDifferences
+}
+
 function Compare-Node($Left, $Right, [string] $Path, [System.Collections.Generic.List[string]] $Differences) {
-    if ($Differences.Count -ge $MaxDifferences) { return }
+    if (Test-Stop $Differences) { return }
     if ($null -eq $Left -or $null -eq $Right) {
         if (-not ($null -eq $Left -and $null -eq $Right)) { $Differences.Add("$Path (null on one side)") }
         return
@@ -306,10 +330,15 @@ function Compare-Node($Left, $Right, [string] $Path, [System.Collections.Generic
         foreach ($pair in $Left) { [void] $keys.Add($pair.Key) }
         foreach ($pair in $Right) { [void] $keys.Add($pair.Key) }
         foreach ($key in $keys) {
-            if (-not $Left.ContainsKey($key)) { $Differences.Add("$Path.$key (only in the second file)"); continue }
+            if (-not $Left.ContainsKey($key)) {
+                if (-not $IgnoreAdded) { $Differences.Add("$Path.$key (only in the second file)"); continue }
+                $script:AddedCount++
+                if ($Path -ceq '$.routes') { $script:AddedRoutes.Add($key) }
+                continue
+            }
             if (-not $Right.ContainsKey($key)) { $Differences.Add("$Path.$key (only in the first file)"); continue }
             Compare-Node $Left[$key] $Right[$key] "$Path.$key" $Differences
-            if ($Differences.Count -ge $MaxDifferences) { return }
+            if (Test-Stop $Differences) { return }
         }
         return
     }
@@ -317,7 +346,7 @@ function Compare-Node($Left, $Right, [string] $Path, [System.Collections.Generic
         $count = [Math]::Min($Left.Count, $Right.Count)
         for ($index = 0; $index -lt $count; $index++) {
             Compare-Node $Left[$index] $Right[$index] "$Path[$index]" $Differences
-            if ($Differences.Count -ge $MaxDifferences) { return }
+            if (Test-Stop $Differences) { return }
         }
         if ($Left.Count -ne $Right.Count) { $Differences.Add("$Path (length $($Left.Count) and $($Right.Count))") }
         return
@@ -339,14 +368,31 @@ function Invoke-Compare {
 
     $differences = [System.Collections.Generic.List[string]]::new()
     Compare-Node $left $right '$' $differences
+    $added = "added properties, only in the second file, not listed: $($script:AddedCount)"
     if ($differences.Count -eq 0) {
-        Write-Host 'equal' -ForegroundColor Green
+        if ($IgnoreAdded) {
+            Write-Host "equal ($added)" -ForegroundColor Green
+            Write-AddedRoutes
+        }
+        else {
+            Write-Host 'equal' -ForegroundColor Green
+        }
         exit 0
     }
 
     Write-Host "not equal; the first differing paths (at most $MaxDifferences):" -ForegroundColor Red
-    foreach ($difference in $differences) { Write-Host "  $difference" }
+    $listed = if ($IgnoreAdded) { $differences | Select-Object -First $MaxDifferences } else { $differences }
+    foreach ($difference in $listed) { Write-Host "  $difference" }
+    if ($IgnoreAdded) {
+        Write-Host $added
+        Write-AddedRoutes
+    }
     exit 1
+}
+
+# A whole added route is more than a new field, so it is named (a route holds no amounts).
+function Write-AddedRoutes {
+    foreach ($route in $script:AddedRoutes) { Write-Host "  added route: $route" -ForegroundColor Yellow }
 }
 
 if ($PSCmdlet.ParameterSetName -eq 'Compare') {

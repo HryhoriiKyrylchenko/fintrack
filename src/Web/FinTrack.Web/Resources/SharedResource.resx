@@ -856,6 +856,9 @@
   <data name="Entries.Saved.Transfer" xml:space="preserve">
     <value>Transfer saved.</value>
   </data>
+  <data name="Entries.MaybeSaved" xml:space="preserve">
+    <value>The entry may be saved already. Select "Back", then review and save it again without changes: it is not saved twice.</value>
+  </data>
   <data name="Entries.ToOverview" xml:space="preserve">
     <value>Overview</value>
   </data>

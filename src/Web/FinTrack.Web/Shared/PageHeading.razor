@@ -1,0 +1,30 @@
+@* The h1 of a page that swaps its content in place (a form for its summary and back), so the pressed button disappears and the
+   focus would fall to the body (plan 2 step 33). The page raises FocusRequest together with that change, and the heading takes the
+   focus after the render that shows it; never on first load. A plain h1 with MudText's classes, because MudText gives no element
+   reference to focus. It shows no focus ring, as after a navigation (app.css, "h1:focus"). *@
+
+<h1 @ref="heading" tabindex="-1" class="mud-typography mud-typography-h5 mud-typography-gutterbottom">@Text</h1>
+
+@code {
+    private ElementReference heading;
+    private int focused;
+
+    /// <summary>The heading's text.</summary>
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = default!;
+
+    /// <summary>A count the page raises each time the heading is to take the focus.</summary>
+    [Parameter]
+    public int FocusRequest { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (FocusRequest == focused)
+        {
+            return;
+        }
+
+        focused = FocusRequest;
+        await heading.FocusAsync();
+    }
+}
