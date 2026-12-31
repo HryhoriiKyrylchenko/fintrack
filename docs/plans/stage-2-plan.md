@@ -212,29 +212,29 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 | 32b | [End-to-end suite: harness and first test](stage-2/32b-e2e-harness.md) | C | `backend-implementer` on Opus | 31b, 32 | done |
 | 32c | [End-to-end suite: the phase 2 scenario](stage-2/32c-e2e-scenario.md) | C | `test-writer` | 32b | done |
 | 32d | [End-to-end suite: UI behaviour and the exploratory mode](stage-2/32d-e2e-behaviour.md) | M | `test-writer`; skills and docs by the orchestrator | 32b, 32c | done |
-| 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | M | orchestrator; `test-writer` (exploratory session); `backend-implementer` (one script switch); the developer (upgrade rehearsal, manual check) | all | todo |
+| 33 | [Phase 2 verification and docs sync](stage-2/33-phase-2-verification.md) | M | orchestrator; `test-writer` (exploratory session); `backend-implementer` (one script switch); the developer (upgrade rehearsal, manual check) | all | done |
 
 ## Phase 2 is complete when...
 
-- [ ] Accounts can be created, archived only when empty, and their balances recorded and reversed; reconciliation per currency gives the difference or why it is missing, and an adjustment resolves it after a summary (C2 to C4).
-- [ ] Accounts live in their own context (`accounts_*`). Budget holds no account and no observation, and reads balances only through `Accounts.Contracts`. Each account's balance history is on the Accounts tab (C22).
-- [ ] The migration moved a 2a database once: the replay proof is equal, a second run writes nothing, and the developer's run on `fintrack` is recorded (C23).
-- [ ] Home accounts group buckets and accounts. Reconciliation compares each group and the rest, and shows a spending account's surplus as unbudgeted. Without home accounts and spending accounts the figures equal step 4's (C24).
-- [ ] The monthly report shows income (deposits only), opening balances, spends, transfers, adjustments apart, loans opened and repaid, plan shortfalls carried over and the change in net worth, per currency and converted with rate dates; CSV export works (C7, C18).
-- [ ] Historical rates are fetched once per range, stored by date and never invented: a missing one is a gap with its reason (C5).
-- [ ] Bulk pause and resume write one group, all or nothing; invariant 6 holds (C12).
-- [ ] Proportional repayment sums exactly and never exceeds a loan (C13).
-- [ ] Net worth over time, plan versus actual, allocation and bucket history are charts with tables, gaps and category colours (C6, C8, C11).
-- [ ] Goals show the required monthly amount and a forecast, never stored (C16).
-- [ ] Automatic and semi-automatic allocation propose by priority, ask on a tie, and write only what is confirmed; invariant 9 (C14, C15).
-- [ ] The Journal pages in the database with a type filter (C19).
-- [ ] 15 currencies can be used for buckets, accounts and reporting, one of them (JPY) without decimals; past rates of a new currency are added to stored days without changing a stored value, and a currency without a rate leaves the others' rates intact (C28).
-- [ ] `BudgetModelTests` and `AccountsModelTests` cover every new command; every new stored shape has a raw-BSON test; 1a, 1b and (migrated) 2a documents read unchanged.
-- [ ] Mutation testing and timing recorded; no projection unless the timing requires it.
-- [ ] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0).
-- [ ] The end-to-end suite passes on the published, trimmed app, locally and in the weekly CI job: scenario rows 1 to 21, the offline check and the UI behaviour tests. It can only use a `fintrack_e2e_suite_*` database it created (C29).
-- [ ] The exploratory session's and the manual check's findings are triaged, none that stops the phase is open, and the developer's upgrade rehearsal is recorded (step 33).
-- [ ] ARCHITECTURE, CLAUDE.md, CONVENTIONS, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built.
+- [x] Accounts can be created, archived only when empty, and their balances recorded and reversed; reconciliation per currency gives the difference or why it is missing, and an adjustment resolves it after a summary (C2 to C4). *Evidence:* steps 3 to 5; suite rows.
+- [x] Accounts live in their own context (`accounts_*`). Budget holds no account and no observation, and reads balances only through `Accounts.Contracts`. Each account's balance history is on the Accounts tab (C22). *Evidence:* steps 16, 17, 19.
+- [x] The migration moved a 2a database once: the replay proof is equal, a second run writes nothing, and the developer's run on `fintrack` is recorded (C23). *Evidence:* step 18, with the developer's run of 20 Dec 2026.
+- [x] Home accounts group buckets and accounts. Reconciliation compares each group and the rest, and shows a spending account's surplus as unbudgeted. Without home accounts and spending accounts the figures equal step 4's (C24). *Evidence:* steps 20 to 22.
+- [x] The monthly report shows income (deposits only), opening balances, spends, transfers, adjustments apart, loans opened and repaid, plan shortfalls carried over and the change in net worth, per currency and converted with rate dates; CSV export works (C7, C18). *Evidence:* steps 8 and 9.
+- [x] Historical rates are fetched once per range, stored by date and never invented: a missing one is a gap with its reason (C5). *Evidence:* step 7.
+- [x] Bulk pause and resume write one group, all or nothing; invariant 6 holds (C12). *Evidence:* steps 10 and 11.
+- [x] Proportional repayment sums exactly and never exceeds a loan (C13). *Evidence:* steps 12 and 13.
+- [x] Net worth over time, plan versus actual, allocation and bucket history are charts with tables, gaps and category colours (C6, C8, C11). *Evidence:* steps 6, 23 and 24; step 33.
+- [x] Goals show the required monthly amount and a forecast, never stored (C16). *Evidence:* steps 25 and 26.
+- [x] Automatic and semi-automatic allocation propose by priority, ask on a tie, and write only what is confirmed; invariant 9 (C14, C15). *Evidence:* steps 27 to 29.
+- [x] The Journal pages in the database with a type filter (C19). *Evidence:* step 30.
+- [x] 15 currencies can be used for buckets, accounts and reporting, one of them (JPY) without decimals; past rates of a new currency are added to stored days without changing a stored value, and a currency without a rate leaves the others' rates intact (C28). *Evidence:* step 31b.
+- [x] `BudgetModelTests` and `AccountsModelTests` cover every new command; every new stored shape has a raw-BSON test; 1a, 1b and (migrated) 2a documents read unchanged. *Evidence:* the rule of every step, in the steps' own Result notes; step 32.
+- [x] Mutation testing and timing recorded; no projection unless the timing requires it. *Evidence:* step 32.
+- [x] Release build 0 warnings; `dotnet test` green locally and in CI (MongoDB 8.0). *Evidence:* step 33: total 5421, failed 0, in both.
+- [x] The end-to-end suite passes on the published, trimmed app, locally and in the weekly CI job: scenario rows 1 to 21, the offline check and the UI behaviour tests. It can only use a `fintrack_e2e_suite_*` database it created (C29). *Evidence:* steps 32b to 32d; step 33: 18 of 18 on a clean clone and in CI.
+- [x] The exploratory session's and the manual check's findings are triaged, none that stops the phase is open, and the developer's upgrade rehearsal is recorded (step 33). *Evidence:* step 33: the rehearsal was skipped by the developer, and the parts of the manual check are not reported one by one.
+- [x] ARCHITECTURE, CLAUDE.md, CONVENTIONS, DESIGN, README, LOCAL-SETUP and GETTING-STARTED describe what was built. *Evidence:* step 33.
 
 ## Deliberately deferred
 
@@ -257,3 +257,16 @@ Each step is one file in [stage-2/](stage-2/), named like its branch. An agent g
 ## Verification of the whole phase
 
 Clean clone, build, test, then the scenario through the UI, the offline check and CI: [stage-2/scenario.md](stage-2/scenario.md). With C29 the suite does this (steps 32b to 32d); what stays by hand is in [step 33](stage-2/33-phase-2-verification.md).
+
+## What comes next
+
+Decided by the developer on 31 Dec 2026: before phase 3 there is a stage of its own. It settles the developer's questions about the main functionality, and improves the workflow.
+
+1. **Discuss.** The developer brings the questions, and they are taken one by one. Each outcome is written into the list below: the question, what was decided, and what changes. No code.
+2. **Plan.** When the list is complete, `planner` writes the stage's plan from it, `plan-reviewer` checks it, and the developer approves it.
+3. **Build** step by step, as in phase 2.
+4. Only then phase 3 (Investments: crypto) is planned.
+
+Points for that stage:
+- *From the developer:* none recorded yet.
+- *Left open by step 33,* to be taken up or dropped there: the parts of the manual check that were not reported (a real phone, keyboard only, a screen reader, a CSV in Excel), and what its Result note lists as "known and left".

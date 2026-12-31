@@ -1,6 +1,6 @@
 # Step 33. Phase 2 verification and docs sync (M)
 
-Phase 2, Stage 2b: charts, goals, automatic allocation. Status: todo. Branch: `stage-2/33-phase-2-verification`. (Step 25 before the 13 Dec 2026 revision.)
+Phase 2, Stage 2b: charts, goals, automatic allocation. Status: done. Branch: `stage-2/33-phase-2-verification`. (Step 25 before the 13 Dec 2026 revision.)
 Revised and approved 25 Dec 2026: parts 1 to 5 below; before it, all rows were clicked by hand.
 Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisions: [C29](decisions.md#c29).
 - **Goal:** phase 2 is closed.
@@ -30,13 +30,14 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
      - Check that GETTING-STARTED still says the migration tool (C23) stays until phase 6.
 - **Open from earlier steps:** settle each before the phase closes, and tick them here.
   - [x] *The chip ran over its outline at 360 px* (found in step 32c, older than it; cosmetic). Accounts tab, "Balance history": beside a Reverse button the text "Recorded with other accounts" was wider than its chip. Fixed with the class `fintrack-wrapping-chip` in `Accounts/BalanceHistoryDialog.razor`. Measured at 360 and 1280 px, light and dark: the text is inside the outline, and the dialog does not scroll sideways.
-  - [ ] *"Tests on the newest MongoDB" (weekly job)* failed on 28 Dec 2026 in the manual run 52403597819, before any build: the container of `mongo:latest` had exited after its start.
+  - [x] *"Tests on the newest MongoDB" (weekly job)* failed on 28 Dec 2026 in the manual run 52403597819, before any build: the container of `mongo:latest` had exited after its start.
     - *Ruled out:* a new version (the green scheduled run of the same day used the same image digest, MongoDB 9.0.9) and a slow start (the container was not running). Why it exited is not known: the action `start-mongo` stopped before it printed the container's log.
-    - *Changed:* the action now stops as soon as the container has exited, and prints its state and log on every failure. It does not retry, so that a crash of a new server version stays visible. Tested only against a stub `docker`, not yet on a runner.
-    - *Left:* look at the next scheduled run (Monday, 4 Jan 2027). If it is green, tick this; if it fails, the step's output now shows the container's state, exit code and log: find the cause from there. The run uses `main`, so this change must be merged before it.
-  - [ ] *"Add entry" loses the focus* (found in step 32d; accessibility). After Enter on "Review", and again after "Confirm and save", the pressed button is gone and the focus is on the body. The next Tab goes on in the form, but nothing takes a screen reader to "Check before saving". Possible fix: focus the heading. The two next-Tab assertions of the keyboard test in `Behaviour/` change with it.
-  - [ ] *The text after a lost answer* (found in step 32d). "Add entry" says "The server cannot be reached. Start it, then check again.", not that the entry may be saved already. Trying again is safe (one entry, tested). Decide whether the text should say so.
-  - [ ] *A page that hangs also hangs the end-to-end run* (found in step 32d; harness). A mutation that sent the page into an endless loop failed its test, but the clean-up then waited on the page without a limit (`Harness/BrowserSession.cs`, the check of `#blazor-error-ui`): 11 minutes, until the renderer was stopped by hand. In CI only the job's time limit would end it. Possible fix: a time limit on that check and on closing the browser.
+    - *Changed:* the action now stops as soon as the container has exited, and prints its state and log on every failure. It does not retry, so that a crash of a new server version stays visible. The start ran green on runners (below); the output on a failure is tested only against a stub `docker`.
+    - *Closed* by two green runs started by hand on this branch (52855918724 and 52963332688), as the developer decided on 31 Dec 2026. Why the container exited that one time stays unknown.
+    - *Before that decision:* look at the next scheduled run (Monday, 4 Jan 2027). If it is green, tick this; if it fails, the step's output now shows the container's state, exit code and log: find the cause from there. The run uses `main`, so this change must be merged before it.
+  - [x] *"Add entry" loses the focus* (found in step 32d; accessibility). After Enter on "Review", and again after "Confirm and save", the pressed button is gone and the focus is on the body. The next Tab goes on in the form, but nothing takes a screen reader to "Check before saving". Possible fix: focus the heading. The two next-Tab assertions of the keyboard test in `Behaviour/` change with it.
+  - [x] *The text after a lost answer* (found in step 32d). "Add entry" says "The server cannot be reached. Start it, then check again.", not that the entry may be saved already. Trying again is safe (one entry, tested). Decide whether the text should say so.
+  - [x] *A page that hangs also hangs the end-to-end run* (found in step 32d; harness). A mutation that sent the page into an endless loop failed its test, but the clean-up then waited on the page without a limit (`Harness/BrowserSession.cs`, the check of `#blazor-error-ui`): 11 minutes, until the renderer was stopped by hand. In CI only the job's time limit would end it. Possible fix: a time limit on that check and on closing the browser.
 - **Done when:** every item ticked with its evidence; the suite green on the final commit, after the last fix; the rehearsal reported by the developer, or skipped by the developer in writing; no open finding of the first kind.
 - **Depends on:** all, 32b to 32d included. **Agent:** orchestrator; `test-writer` (part 2); `backend-implementer` (the switch in part 3); the developer (parts 3 and 4).
 
@@ -96,15 +97,15 @@ It starts the old and the new build on a copy of your data and compares what bot
 6. Look at the new build with real rates: stop it, run `Remove-Item Env:FxRates__BaseAddress, Env:FxRates__Timeout` in the same window (the database name stays set), start it again, and look at the Overview and every report. Only look; enter nothing. From here on the old build may no longer read the copy (step 31b).
 7. Clean up: stop the app and close its window. Drop the copy, checking the name twice: `mongosh "mongodb://localhost:27017/<copy>?replicaSet=rs0" --eval "db.dropDatabase()"`. Then `git worktree remove ..\FinTrack-old --force` (it holds the copied settings file), and delete the two `rehearsal-*.json` files or keep them with your backups.
 
-## Handover (31 Dec 2026; the three rounds are committed; CI and the manual check are left)
+## Result (31 Dec 2026)
 
-**State:** decisions 1 to 12 are built, reviewed and committed (draft pull request #152).
+**Phase 2 is closed, as it is, by the developer's decision** (31 Dec 2026). The open items above are settled by decisions 2, 3 and 6, and the checklist of the index is ticked with its evidence.
 
-**Built:** decisions 1 to 6 above; files in the commit `c60c7dc`. CLAUDE.md keeps the words "Plan index: `docs/plans/stage-2-plan.md`", because `step-context.mjs` reads the default stage from them.
+**Manual check (part 4).** The developer began it and found no fault in the visible content and functions. The parts were not reported one by one, so a real phone, keyboard only, a screen reader and a CSV in Excel count as **not verified**. It raised questions about the main functionality: they get a stage of their own before phase 3 (index, "What comes next").
 
-**Decided by the developer (31 Dec 2026)**
-- They do the manual check (part 4) before the merge.
-- A green run of "Tests on the newest MongoDB" started by hand on this branch closes that item; no wait for 4 Jan 2027.
+**Upgrade rehearsal:** skipped by the developer (decision 4).
+
+**Docs (part 5):** README, GETTING-STARTED, ARCHITECTURE, DESIGN, DECISIONS and CLAUDE.md describe phase 2 as built, and GETTING-STARTED still says that the migration tool stays until phase 6. CONVENTIONS and LOCAL-SETUP were kept up by the earlier steps; this step did not read them again.
 
 **Evidence**
 - *Suite on a clean clone* of `c60c7dc`: total 18, passed 18, 7 min 18 s.
@@ -133,9 +134,6 @@ It starts the old and the new build on a copy of your data and compares what bot
 
 **CI on `c60c7dc`:** "Scheduled checks", run 52855918724, green: "End-to-end tests" total 18, passed 18 (the renderers of `BrowserSessionTests` ended in about 8 s); "Tests on the newest MongoDB" (9.0.9) total 5407, failed 0, skipped 21.
 
-**Left**
-1. "Scheduled checks" by hand on the branch: "End-to-end tests" must be green on the final commit. The mutation jobs are not needed.
-2. The developer's manual check (part 4), and Excel if they have it on another machine.
-3. The checklist of the index with evidence, the open items above ticked, the Result note in place of this block, the status `done`, and the pull request out of draft.
+**CI on `f066950`** (the commit of rounds two and three): run 52963328299 green, total 5421. "Scheduled checks", run 52963332688: "End-to-end tests" total 18, passed 18; "Tests on the newest MongoDB" total 5421, failed 0, skipped 21. Its mutation jobs passed too.
 
-**Known and left:** "Resume all" has no focus test. After a refused save the focus can still be on the body.
+**Known and left:** the tooltip at 1280 px and the month labels at 360 px (decision 12). "Resume all" has no focus test. After a refused save the focus can still be on the body.
