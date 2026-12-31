@@ -9,7 +9,7 @@ namespace FinTrack.E2E.Tests.Behaviour;
 /// name of its own and a test asserts only on what it made.
 /// </summary>
 /// <param name="api">The client on <c>/api/v1/</c>.</param>
-/// <param name="today">The day of the run in the owner's time zone.</param>
+/// <param name="today">The day the test started, in the owner's time zone.</param>
 internal sealed class Seed(HttpClient api, DateOnly today)
 {
     /// <summary>

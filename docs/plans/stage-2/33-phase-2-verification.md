@@ -48,6 +48,20 @@ Index and rules for every step: [../stage-2-plan.md](../stage-2-plan.md). Decisi
 4. **Upgrade rehearsal: skipped by the developer** (30 Dec 2026, their answer to the orchestrator's question): `fintrack` holds no real data yet, so the comparison would prove almost nothing. The instructions and the switch stay for a later upgrade.
 5. **`-IgnoreAdded`** counts a whole route that only the second file has like any other added property, but also names it (`added route: GET ...`). Such a line can mean a new plan or month and not a new field, so look at it. The name holds no amounts.
 6. **A page that hangs:** each call of the browser's clean-up has a limit of 30 seconds, and a late call is reported with what did not answer (the page, for the check and the screenshot). A late close of the browser itself fails the fixture's clean-up. The limits cover the clean-up only: a test body that calls into a looping page can still wait, and there the CI job's time limit stays the last stop. When undoing an interception is late, that is a warning, so that it does not replace the test's own failure.
+7. **The four findings of the checks are all fixed here** (31 Dec 2026, the developer's answer to the orchestrator's question): the overlap on "Resume plans", the test that fails around midnight, the total of the allocation that differs from the Overview's by rounding, and the wording of a paused plan.
+8. **The allocation's total** converts the sum of each currency once, as the Overview does, over the buckets above zero. So the two totals are equal unless a bucket is below zero, which the Overview subtracts and the allocation leaves out. (Both leave out archived buckets.)
+   - Each bucket's own conversion stays "its amount at the rate, rounded". The column can therefore differ from the total by minor units. Rejected: giving one bucket the difference, because its figure would then not follow from its amount and rate, which is hard to audit.
+   - A share is computed from the unrounded conversions, so that the shares add up to 1 apart from their own rounding to six places, also for a currency whose minor unit converts to less than one of the reporting currency.
+   - It replaces the rounding rule in item 5 of step 23; the rest of that item holds. No field changes; the total moves by minor units, and a share by its last digits, or by more where the amounts are only a few minor units. The donut is drawn from the shares, because tiny amounts can have a share and convert to 0,00.
+   - Older than this and left: the Overview asks for the rate of every foreign currency with an active bucket, the allocation only for those that hold something. A missing rate of an empty currency leaves only the Overview without a total.
+9. **A paused plan's own months** get a label on "Plans" and on the plan's page: "Plan months: from October 2026, no end". The status beside the amount can then not be read as a part of it. The journal's sentence stays as it is.
+10. **The behaviour tests take "today" when a test starts,** in Europe/Warsaw, not when the fixture started, for what the app or the Api dates itself. The scenario keeps its refusal of a run that crosses midnight, because its figures belong to one day. A behaviour test that itself runs over midnight can still fail.
+11. **The buttons on the cards of "Plans"** ran into each other at 360 px (found in the browser check, older than this step). They now wrap, as on "Buckets"; the cards of "Loans" with up to three buttons do too.
+12. **The chart tooltips cut off at 360 px** (found in the second browser check, probably from step 24) are fixed here too (31 Dec 2026, the developer's answer to the orchestrator's question).
+    - Cause: MudBlazor keeps the tooltip of a line or bar inside its chart, but centres a donut's on the slice, in one line of SVG text. Only the donut had the fault.
+    - Below 1280 px the donut now has a tooltip of its own, HTML in a `foreignObject`, which wraps and stays inside the chart, without JavaScript. From 1280 px on MudBlazor's stays. Known and left: at 1280 px a name of one "W" and 59 "w" with an amount of 480 000 000,00 PLN still lost 8 px; a wider name loses more.
+    - Found with it and fixed: a bucket name of one 60-character word widened the page, in the donut's legend and in the heading of a report's card. Other screens were not searched for this.
+    - Seen and left: at 360 px the month labels of the line and bar charts overlap by up to 8 px when the amounts are in the millions or billions. With a net worth near 100 000 they do not (the smallest gap is 1 px).
 
 ## Upgrade rehearsal: instructions for the developer
 
@@ -82,9 +96,9 @@ It starts the old and the new build on a copy of your data and compares what bot
 6. Look at the new build with real rates: stop it, run `Remove-Item Env:FxRates__BaseAddress, Env:FxRates__Timeout` in the same window (the database name stays set), start it again, and look at the Overview and every report. Only look; enter nothing. From here on the old build may no longer read the copy (step 31b).
 7. Clean up: stop the app and close its window. Drop the copy, checking the name twice: `mongosh "mongodb://localhost:27017/<copy>?replicaSet=rs0" --eval "db.dropDatabase()"`. Then `git worktree remove ..\FinTrack-old --force` (it holds the copied settings file), and delete the two `rehearsal-*.json` files or keep them with your backups.
 
-## Handover (31 Dec 2026, 00:40; phase 4 done except what is listed under "Left")
+## Handover (31 Dec 2026; the three rounds are committed; CI and the manual check are left)
 
-**State:** branch `stage-2/33-phase-2-verification`, pushed, with a draft pull request. `verify.ps1` passed and `code-reviewer` approved content `01458679404c` (full build and tests on `f872c067071e`: total 5407, failed 0, skipped 21; Sonar 0 findings; only documents changed after it). The review had two MINOR findings, both wording in this file, fixed. No agent runs.
+**State:** decisions 1 to 12 are built, reviewed and committed (draft pull request #152).
 
 **Built:** decisions 1 to 6 above; files in the commit `c60c7dc`. CLAUDE.md keeps the words "Plan index: `docs/plans/stage-2-plan.md`", because `step-context.mjs` reads the default stage from them.
 
@@ -102,16 +116,26 @@ It starts the old and the new build on a copy of your data and compares what bot
   - Layout: form and summary of the five pages, the proposal, and the alert with its second line, at 360 and 1280 px, light and dark. No sideways scroll and no focus ring; one overlap, finding 1.
   - Row 11: the file has a BOM, `;`, decimal commas and the page's figures. **Excel is not installed here, so opening it in Excel is not checked,** nor Polish letters inside a CSV.
 
-**Findings to triage with the developer** (none stops the phase)
-1. *Overlap on "Resume plans" at 360 px* (cosmetic, from step 11). When the checkbox label wraps, the caption "Paused from ..." runs into its second line. `wwwroot/css/app.css`, `.fintrack-bulk-reason`, margin `-8px`. "Pause plans" uses the same class; not seen there. Recommended: fix.
-2. *A test that fails around midnight* (`BehaviourTests.Yen.cs:50`): it compares the entry's date with `App.Rates.Today`, taken when the fixture started. Failed once, in a run that crossed midnight. Recommended: fix; look for other uses of `Rates.Today` with the same fault.
-3. *Question: one grosz apart.* The Overview's total converts each currency's sum once (22 871,07 PLN); the allocation converts each bucket and adds up (22 871,08 PLN). ARCHITECTURE does not mention it. Recommended: accept, and say so in ARCHITECTURE 10.
-4. *Question: wording on Plans.* A paused plan reads "Paused from October 2026, no end" (status, then the plan's start) above "Paused from December 2026, until changed". The first reads like a pause from October. Recommended: separate the status from the period.
+**Findings of the first round:** all four fixed (decisions 7 to 10).
+
+**Second round, before its last changes** (content `fef60d2e926f`): `code-reviewer` approved with four MINOR findings, all fixed since. Browser check on `fintrack_e2e_2step33_20261231103006` (dropped; live rates):
+- "Resume plans" and "Pause plans", 360 and 1280 px, light and dark: no caption runs into its label. At 360 px the gap is 4 px, and without the fix a 4 px overlap. One-line rows at 1280 px are unchanged.
+- "Plans" and two paused plans' pages: "Plan months: from October 2026, no end"; the journal's text is unchanged.
+- Overview and Allocation both 2 450,28 PLN, while the buckets' conversions add up to 2 450,27.
+- Not reached: a bucket below zero, a missing rate, the allocation's CSV.
+- On its last content (`d1ac43471263`): `code-reviewer` approved with two MINOR findings on wording in the docs, both fixed.
+- *Browser check* on `fintrack_e2e_2step33_20261231115427` (dropped; live rates). "Plans" and "Loans" cards at 360 px, light and dark: the buttons wrap, none overlaps or leaves its card. The donut's arcs match the Api's shares within 0.0005; four buckets that convert to 0,00 each show as 25%. The CSV has the Api's figures; Overview and Allocation both 26 280,31 PLN. Fault: 4 of 6 tooltips cut off at 360 px (decision 12).
+- *Hand mutations* with `mutate.mjs`: 4 of 4 caught (each bucket converted before the sum; shares from the rounded conversions; the filter "above zero" dropped; the donut drawn from amounts). The second is caught by one example test only.
+
+**Third round** (content `757a7445d63f`: `verify.ps1` passed, total 5421, failed 0, skipped 21, Sonar 0 findings; `code-reviewer` approved, nothing open)
+- The tooltip fix (decision 12) is built. `frontend-implementer` measured it in the browser on databases since dropped: every donut slice at 360, 600, 960, 1100 and 1279 px, with ordinary and very large amounts, inside the window and no sideways scroll; at 1280 px the one case of decision 12. Real touch taps opened 4 of 5 slices at 360 px; the fifth, 0,0%, is too thin. Line and bar tooltips at 360 px were sampled: after the change 3 of 12 points on each of two line charts and 6 of 24 bars, both ends included, all inside. Before it, the same bars and only the last point of each line were measured; their markup is unchanged. Not checked: a real phone.
+- *Hand mutations* of `DonutTooltipPlacement` with `mutate.mjs`: 4 of 4 caught (no half chart width; no clamp; the two spaces swapped; the current culture for the numbers).
+
+**CI on `c60c7dc`:** "Scheduled checks", run 52855918724, green: "End-to-end tests" total 18, passed 18 (the renderers of `BrowserSessionTests` ended in about 8 s); "Tests on the newest MongoDB" (9.0.9) total 5407, failed 0, skipped 21.
 
 **Left**
-1. CI: the run 52855918724 of "Scheduled checks" on this branch was still queued for a runner (GitHub incident "Run start delays for Actions runners", 30 Dec 2026, 20:05 UTC). Needed from it: "End-to-end tests" and "Tests on the newest MongoDB". `BrowserSessionTests` expects every renderer to end within 10 seconds: watch it on the runner's Chrome. The mutation jobs are not needed.
-2. The developer's manual check, and Excel if they have it on another machine.
-3. The triage above. A fix changes `src/` or `tests/`: `verify.ps1`, the review and the suite again.
-4. The checklist of the index with evidence, the open items above ticked, the Result note in place of this block, the dates in ARCHITECTURE 8 if needed, the status `done`, and the pull request out of draft.
+1. "Scheduled checks" by hand on the branch: "End-to-end tests" must be green on the final commit. The mutation jobs are not needed.
+2. The developer's manual check (part 4), and Excel if they have it on another machine.
+3. The checklist of the index with evidence, the open items above ticked, the Result note in place of this block, the status `done`, and the pull request out of draft.
 
 **Known and left:** "Resume all" has no focus test. After a refused save the focus can still be on the body.

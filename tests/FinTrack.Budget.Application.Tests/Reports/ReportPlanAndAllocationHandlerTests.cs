@@ -1,3 +1,4 @@
+using CsCheck;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Budget.Contracts.V1.Plans;
@@ -22,6 +23,14 @@ public class ReportPlanAndAllocationHandlerTests
     private static readonly YearMonth M = new(2026, 12);
     private static readonly YearMonth M1 = new(2026, 11);
     private static readonly YearMonth M2 = new(2026, 10);
+
+    private static readonly Currency[] AllocationCurrencies = [Currency.Pln, Currency.Eur, Currency.Usd, Currency.Jpy];
+
+    // Buckets above zero as (currency, minor units), and a rate to PLN per foreign currency in ten-thousandths. Small amounts and small
+    // rates are common, so that totals that round to zero or differ from the sum of the conversions occur.
+    private static readonly Gen<((int Currency, long Units)[] Buckets, long[] Rates)> Allocations = Gen.Select(
+        Gen.Select(Gen.Int[0, 3], Gen.OneOf(Gen.Long[1, 5], Gen.Long[1, 5_000_000])).Array[1, 8],
+        Gen.OneOf(Gen.Long[1, 500], Gen.Long[1, 100_000]).Array[3]);
 
     private static Money Pln(decimal amount) => Money.From(amount, Currency.Pln);
 
@@ -243,7 +252,7 @@ public class ReportPlanAndAllocationHandlerTests
     }
 
     [Fact]
-    public async Task TheRateDate_IsTheOldestUsed_AndEachBucketIsConvertedByItself()
+    public async Task TheRateDate_IsTheOldestUsed_EachBucketIsConvertedByItself_AndEachCurrencysSumOnce()
     {
         var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
         budget.Opening(budget.Bucket("First", Currency.Eur), 0.10m, Day(2026, 12, 2));
@@ -255,10 +264,95 @@ public class ReportPlanAndAllocationHandlerTests
 
         var report = Value(await budget.AllocationAsync(rates));
 
-        // 0.425 rounds to 0.42 in each bucket (together 0.84, while 0.20 EUR at once would be 0.85).
-        report.Total.ShouldBe(new ConvertedTotalDto(Pln(4.84m), Day(2026, 12, 4), null));
+        // 0.425 rounds to 0.42 in each bucket (together 0.84); the total converts 0.20 EUR at once, to 0.85.
+        report.Total.ShouldBe(new ConvertedTotalDto(Pln(4.85m), Day(2026, 12, 4), null));
+        report.Buckets.Where(bucket => bucket.Conversion is not null).Select(bucket => bucket.Conversion!.Amount).ShouldBe([Pln(0.42m), Pln(0.42m), Pln(4m)]);
         rates.Requests.Count.ShouldBe(2);
     }
+
+    [Fact]
+    public async Task TheTotal_ConvertsEachCurrencysSumOnce_AsTheOverviewDoes()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        budget.Opening(budget.Bucket("Main", Currency.Pln), 100m, Day(2026, 12, 1));
+        budget.Opening(budget.Bucket("First", Currency.Eur), 10m, Day(2026, 12, 2));
+        budget.Opening(budget.Bucket("Second", Currency.Eur), 10m, Day(2026, 12, 2));
+        var rates = new FakeFxRateProvider().With(Currency.Eur, Currency.Pln, 4.2534m, Day(2026, 12, 7));
+
+        var report = Value(await budget.AllocationAsync(rates));
+        var overview = Value(await budget.OverviewAsync(rates));
+
+        // By bucket 100 + 42.53 + 42.53 = 185.06; 20 EUR at once are 85.068, so 185.07.
+        report.Buckets.Where(bucket => bucket.Conversion is not null).Select(bucket => bucket.Conversion!.Amount).ShouldBe([Pln(42.53m), Pln(42.53m)]);
+        report.Total.Amount.ShouldBe(Pln(185.07m));
+        report.Total.Amount.ShouldBe(overview.ReportingTotal.Amount);
+    }
+
+    [Fact]
+    public async Task SharesAreOfTheUnroundedValues_SoATinyMinorUnitDoesNotAddUpToMoreThanOne()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        for (var number = 1; number <= 7; number++)
+        {
+            budget.Opening(budget.Bucket($"Yen {number}", Currency.Jpy), 1m, Day(2026, 12, 2));
+        }
+
+        var rates = new FakeFxRateProvider().With(Currency.Jpy, Currency.Pln, 0.026m, Day(2026, 12, 7));
+
+        var report = Value(await budget.AllocationAsync(rates));
+
+        // Each converts to 0.03, together 0.21, while 7 JPY at once are 0.18.
+        report.Total.Amount.ShouldBe(Pln(0.18m));
+        report.Buckets.Count.ShouldBe(7);
+        report.Buckets.ShouldAllBe(bucket => bucket.Conversion!.Amount == Pln(0.03m) && bucket.Share == 0.142857m);
+    }
+
+    [Fact]
+    public async Task ATotalThatRoundsToZero_GivesNoShares()
+    {
+        var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+        budget.Opening(budget.Bucket("Yen", Currency.Jpy), 1m, Day(2026, 12, 2));
+        var rates = new FakeFxRateProvider().With(Currency.Jpy, Currency.Pln, 0.004m, Day(2026, 12, 7));
+
+        var report = Value(await budget.AllocationAsync(rates));
+
+        report.Total.Amount.ShouldBe(Pln(0m));
+        report.Buckets.ShouldHaveSingleItem().Share.ShouldBeNull();
+    }
+
+    [Fact]
+    public void TheTotalIsTheOverviews_AndTheSharesAddUpToOne() =>
+        Allocations.Sample((buckets, units) =>
+        {
+            var budget = new ReportBudget(Now).WithSettings(Currency.Pln);
+            var rates = new FakeFxRateProvider();
+            for (var index = 1; index < AllocationCurrencies.Length; index++)
+            {
+                rates.With(AllocationCurrencies[index], Currency.Pln, units[index - 1] / 10_000m, Day(2026, 12, 7));
+            }
+
+            foreach (var (number, (index, minorUnits)) in buckets.Index())
+            {
+                var currency = AllocationCurrencies[index];
+                var amount = currency.DecimalPlaces == 0 ? minorUnits : minorUnits / 100m;
+                budget.Opening(budget.Bucket($"Bucket {number}", currency), amount, Day(2026, 12, 2));
+            }
+
+            var report = Value(budget.AllocationAsync(rates).GetAwaiter().GetResult());
+            var overview = Value(budget.OverviewAsync(rates).GetAwaiter().GetResult());
+
+            report.Total.Amount.ShouldBe(overview.ReportingTotal.Amount);
+            report.Buckets.Count.ShouldBe(buckets.Length);
+            if (report.Total.Amount!.Amount == 0m)
+            {
+                report.Buckets.ShouldAllBe(bucket => bucket.Share == null);
+                return;
+            }
+
+            var shares = report.Buckets.Select(bucket => bucket.Share!.Value).ToList();
+            shares.ShouldAllBe(share => share >= 0m && share <= 1m);
+            Math.Abs(shares.Sum() - 1m).ShouldBeLessThanOrEqualTo(0.0000005m * shares.Count);
+        });
 
     [Fact]
     public async Task ASeries_IsListedForAFigureInOnlySomeMonthsOfTheRange_WhenNoPlanCoversTheRange()

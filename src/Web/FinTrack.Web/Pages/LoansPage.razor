@@ -133,7 +133,7 @@ else
                             <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-note mt-1">@note</MudText>
                         }
                     </MudCardContent>
-                    <MudCardActions>
+                    <MudCardActions Class="flex-wrap">
                         @if (row.IsOpen)
                         {
                             <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Payments" Href="@RepayHref(row)"

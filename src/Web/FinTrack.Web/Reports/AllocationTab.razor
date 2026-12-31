@@ -3,7 +3,7 @@
 @inject ReportsClient Reports
 @inject IStringLocalizer<SharedResource> L
 
-@* Allocation between buckets today (plan 2 step 24): a donut of the amounts above zero in the reporting currency, or the table of every
+@* Allocation between buckets today (plan 2 step 24): a donut of the shares of the amounts above zero, or the table of every
    bucket. Every figure is the Api's (GetAllocationShares); AllocationView names, colours and groups the slices. *@
 
 <div class="fintrack-report-bar mb-4">
@@ -74,7 +74,7 @@ else
     }
     else
     {
-        var series = new List<ChartSeries<double>> { new() { Name = L["Reports.Allocation.Title", currency], Data = slices.Select(slice => (double?)slice.Amount.Amount).ToArray() } };
+        var series = new List<ChartSeries<double>> { new() { Name = L["Reports.Allocation.Title", currency], Data = view.DrawnValues(L).ToArray() } };
         var options = new DonutChartOptions { ChartPalette = [.. slices.Select(slice => slice.Colour)] };
         IReadOnlyList<IReadOnlyList<string>> titles = [view.Tooltips(L, Culture)];
 

@@ -562,6 +562,12 @@ h1:focus {
     margin: -8px 0 8px 40px;
 }
 
+/* The caption moves up 8 px into the room the tick box leaves under a one-line label. A wrapped label is taller than the tick box and
+   leaves none, so the label brings its own 8 px; one line with them is still no taller than the box. */
+.fintrack-bulk-line .mud-checkbox .mud-typography {
+    padding-block: 8px;
+}
+
 .fintrack-refused {
     display: inline-flex;
     align-items: center;
@@ -605,4 +611,62 @@ h1:focus {
     height: 12px;
     margin-inline-end: 8px;
     border-radius: 50%;
+}
+
+/* A donut's tooltip (ChartPointTooltip): a wrapping one inside the chart, and MudBlazor's own one-line one from 1280 px (lg) on, where a
+   long bucket name has room beside the donut. */
+.fintrack-donut-tip-narrow {
+    display: none;
+    pointer-events: none;
+}
+
+@media (max-width: 1279.98px) {
+    .fintrack-donut-tip-wide {
+        display: none;
+    }
+
+    .fintrack-donut-tip-narrow {
+        display: inline;
+    }
+}
+
+/* The box is taller than any text, which sits at its bottom, just above the point. */
+.fintrack-donut-tip {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+}
+
+.fintrack-donut-tip__text {
+    min-width: 0;
+    padding: 4px 8px;
+    border: 1px solid var(--mud-palette-white);
+    border-radius: 4px;
+    background: var(--mud-palette-gray-darker);
+    color: var(--mud-palette-white);
+    font-size: 12px;
+    line-height: 16px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.fintrack-donut-tip__edge {
+    fill: var(--mud-palette-gray-darker);
+    stroke: var(--mud-palette-white);
+    stroke-width: 2px;
+}
+
+.fintrack-donut-tip__pointer {
+    fill: var(--mud-palette-gray-darker);
+}
+
+/* A bucket name of one long word wraps in a chart's legend and does not widen the page. */
+.mud-chart-legend-item {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+/* The same for the heading of a report's card, which holds a bucket's name; its amounts are left whole. */
+.fintrack-period-card h3 {
+    overflow-wrap: anywhere;
 }

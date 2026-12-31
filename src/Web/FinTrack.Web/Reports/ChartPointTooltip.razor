@@ -1,7 +1,30 @@
 @* The tooltip of a chart point (plan 2 step 24, C8): the default one shows the raw double. MudBlazor has already moved a template to the
-   point, so the position is zero. Its text is white, so the background is one dark neutral and not the series' colour (yellow is too light). Labels is null for a donut (see ChartText.TooltipOf). *@
+   point, so the position is zero. Its text is white, so the background is one dark neutral and not the series' colour (yellow is too light). Labels is null for a donut (see ChartText.TooltipOf).
+   A donut has a second tooltip for screens narrower than 1280 px, which wraps and stays inside the chart (see DonutTooltipPlacement); app.css shows one of the two. *@
 
-<MudBlazor.Charts.ChartTooltip Title="@ChartText.TooltipOf(Titles, Labels, Path.Index, Path.LabelXValue)" Color="var(--mud-palette-gray-darker)" X="0" Y="0" />
+@if (Labels is null)
+{
+    var placement = DonutTooltipPlacement.At(Path.LabelX);
+
+    <g class="fintrack-donut-tip-wide">
+        @Wide
+    </g>
+    <g class="fintrack-donut-tip-narrow">
+        <foreignObject x="@placement.X" y="-208" width="300" height="200">
+            <div class="fintrack-donut-tip">
+                <span style="flex-grow:@placement.SpaceBefore"></span>
+                <div class="fintrack-donut-tip__text">@Title</div>
+                <span style="flex-grow:@placement.SpaceAfter"></span>
+            </div>
+        </foreignObject>
+        <polygon class="fintrack-donut-tip__edge" points="-8,-8 8,-8 0,-2" />
+        <polygon class="fintrack-donut-tip__pointer" points="-10,-10 10,-10 0,-2" />
+    </g>
+}
+else
+{
+    @Wide
+}
 
 @code {
     /// <summary>The hovered path, from the chart's <c>TooltipTemplate</c>.</summary>
@@ -15,4 +38,11 @@
     /// <summary>The X labels of a line or bar chart; <c>null</c> for a donut.</summary>
     [Parameter]
     public IReadOnlyList<string>? Labels { get; set; }
+
+    private string Title => ChartText.TooltipOf(Titles, Labels, Path.Index, Path.LabelXValue);
+
+    private RenderFragment Wide => __builder =>
+    {
+        <MudBlazor.Charts.ChartTooltip Title="@Title" Color="var(--mud-palette-gray-darker)" X="0" Y="0" />
+    };
 }

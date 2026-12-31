@@ -90,6 +90,13 @@ public sealed class AllocationView
         return slices;
     }
 
+    /// <summary>
+    /// What the donut draws, one value per slice: its share, not its amount. A share is computed before any rounding, so holdings
+    /// that convert to 0.00 still have their part of the circle. <c>double</c> for drawing only.
+    /// </summary>
+    public IReadOnlyList<double?> DrawnValues(IStringLocalizer<SharedResource> localizer) =>
+        [.. Slices(localizer).Select(slice => (double?)slice.Share)];
+
     /// <summary>The tooltip of each slice: name, exact amount and share.</summary>
     public IReadOnlyList<string> Tooltips(IStringLocalizer<SharedResource> localizer, CultureInfo culture) =>
         [.. Slices(localizer).Select(slice => localizer["Reports.Allocation.Tooltip", slice.Name, MoneyFormatter.Format(slice.Amount, culture), Percent(slice.Share, culture)].Value)];
