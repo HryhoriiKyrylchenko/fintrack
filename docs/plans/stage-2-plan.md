@@ -262,11 +262,9 @@ Clean clone, build, test, then the scenario through the UI, the offline check an
 
 Decided by the developer on 31 Dec 2026: before phase 3 there is a stage of its own. It settles the developer's questions about the main functionality, and improves the workflow.
 
-1. **Discuss.** The developer brings the questions, and they are taken one by one. Each outcome is written into the list below: the question, what was decided, and what changes. No code.
+1. **Discuss.** The developer brings the questions, and they are taken one by one. Each outcome is written into [the list of points](before-phase-3.md): the question, what was decided, and what changes. No code.
 2. **Plan.** When the list is complete, `planner` writes the stage's plan from it, `plan-reviewer` checks it, and the developer approves it.
 3. **Build** step by step, as in phase 2.
 4. Only then phase 3 (Investments: crypto) is planned.
 
-Points for that stage:
-- *From the developer:* none recorded yet.
-- *Left open by step 33,* to be taken up or dropped there: the parts of the manual check that were not reported (a real phone, keyboard only, a screen reader, a CSV in Excel), and what its Result note lists as "known and left".
+The points are in a file of their own, [before-phase-3.md](before-phase-3.md), so that a session can read and extend them without this plan.
