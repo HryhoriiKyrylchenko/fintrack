@@ -26,7 +26,7 @@
 <PageTitle>@L["Allocation.PageTitle"]</PageTitle>
 
 <div class="fintrack-narrow">
-    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@StageTitle</MudText>
+    <PageHeading Text="@StageTitle" FocusRequest="headingFocus" />
     @if (stage == AllocateStage.Form)
     {
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Allocation.Description"]</MudText>
@@ -465,6 +465,7 @@
     private bool showRemainderError;
     private bool figuresChanged;
     private bool busy;
+    private int headingFocus;
 
     /// <summary>Where the payment comes from, from <c>?source=</c> (the Repay form's link): <c>outside</c> or a bucket's key; ignored unless offered.</summary>
     [SupplyParameterFromQuery(Name = "source")]
@@ -664,7 +665,7 @@
         draft = model!.ToDraft(mode);
         if (draft is null)
         {
-            stage = AllocateStage.Form;
+            ShowStage(AllocateStage.Form);
             return;
         }
 
@@ -676,7 +677,7 @@
             if (!result.IsSuccess)
             {
                 formError = ErrorInfo.From(result);
-                stage = AllocateStage.Form;
+                ShowStage(AllocateStage.Form);
                 if (AllocationRefusal.ReadsPlansAndLoansAgain(formError.Code))
                 {
                     await ReloadPlansAndLoansAsync();
@@ -691,24 +692,36 @@
                 // The answer names something that was not loaded: read everything again; the figures changed, so ask again.
                 await ReloadAllAsync();
                 figuresChanged = true;
-                stage = AllocateStage.Form;
+                ShowStage(AllocateStage.Form);
                 return;
             }
 
             if (preview is null)
             {
                 formError = new ErrorInfo(ApiClient.UnexpectedResponse, new Dictionary<string, string>());
-                stage = AllocateStage.Form;
+                ShowStage(AllocateStage.Form);
                 return;
             }
 
             ShowProposal();
             order = AllocationAskOrder.For(preview);
-            stage = AllocateStage.Preview;
+            ShowStage(AllocateStage.Preview, newProposal: true);
         }
         finally
         {
             busy = false;
+        }
+    }
+
+    // The only way the stage changes, always on the owner's action: the heading takes the focus when another stage or a new proposal is
+    // shown, since the pressed button may be gone then, and not when a refusal or the stale notice leaves the owner where they are
+    // (plan 2 step 33).
+    private void ShowStage(AllocateStage next, bool newProposal = false)
+    {
+        if (next != stage || newProposal)
+        {
+            stage = next;
+            headingFocus++;
         }
     }
 
@@ -769,6 +782,7 @@
             preview = answer.Preview;
             order = null;
             ShowProposal();
+            ShowStage(AllocateStage.Preview, newProposal: true);
         }
         finally
         {
@@ -788,7 +802,7 @@
         await ReloadPlansAndLoansAsync();
         ResetConfirmation();
         formError = refusal;
-        stage = AllocateStage.Form;
+        ShowStage(AllocateStage.Form);
     }
 
     // Before the summary the exact request is previewed once more: what is shown is what the Api would take.
@@ -854,7 +868,7 @@
             raise = null;
             submitError = null;
             summary = AllocationSummary.From(final, check, null);
-            stage = AllocateStage.Summary;
+            ShowStage(AllocateStage.Summary);
         }
         finally
         {
@@ -918,7 +932,7 @@
             model!.StartAnother();
             ResetConfirmation();
             draft = null;
-            stage = AllocateStage.Form;
+            ShowStage(AllocateStage.Form);
             showErrors = false;
         }
         finally
@@ -952,7 +966,7 @@
     private void BackToForm()
     {
         ResetConfirmation();
-        stage = AllocateStage.Form;
+        ShowStage(AllocateStage.Form);
     }
 
     // Going back declines a raise: nothing is sent and nothing is written.
@@ -964,7 +978,7 @@
         raise = null;
         raiseOffer = null;
         submitError = null;
-        stage = AllocateStage.Preview;
+        ShowStage(AllocateStage.Preview);
     }
 
     private void ResetConfirmation()

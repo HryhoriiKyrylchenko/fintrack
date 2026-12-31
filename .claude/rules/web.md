@@ -19,5 +19,6 @@ Binding with `CLAUDE.md` for everything in `src/Web/FinTrack.Web`. Visual rules 
 - Bucket colours come only from `CategoryColours`, asked by bucket ID (creation order of the active user buckets, C11).
 - A component that loads ignores an answer that is not its latest load's, and raises no callback after it is disposed (plan 2 step 24).
 - A form checks the server's rules before sending, with the server's error codes where they exist (`input.*` codes otherwise), and generates one client ID per form so a double submit writes once.
+- A page that swaps its content in place (a form for its summary and back) uses `Shared/PageHeading` and raises its `FocusRequest` with the swap: the pressed button is gone, and without it the focus falls to the body (plan 2 step 33).
 - A component parameter of type `string` takes an attribute without `@` as literal text, so an expression there needs `@` (found in step 16).
 - Colours only from the theme tokens (`Theme/FinTrackTheme.cs`; `var(--mud-palette-...)` in CSS), never hard-coded in components (`docs/DESIGN.md`).

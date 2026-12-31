@@ -46,7 +46,7 @@ public sealed partial class BehaviourTests
         var reports = new ReportsPage(Page);
 
         // Another month of the monthly report.
-        var month = ScenarioMonth.Of(App.Rates.Today).Plus(-1);
+        var month = ScenarioMonth.Of(Today).Plus(-1);
         await reports.OpenAsync("Reports");
         await reports.PickMonthAsync("Month", month);
         await ExpectReloadAndDirectLinkKeepAsync(
@@ -88,7 +88,7 @@ public sealed partial class BehaviourTests
         var bucket = await Seed.BucketAsync("German");
         await Seed.OpeningBalanceAsync(bucket, 1234.56m);
         // A month whose German name is another than the English one.
-        var month = ScenarioMonth.Of(App.Rates.Today);
+        var month = ScenarioMonth.Of(Today);
         while (month.First.Month is 4 or 8 or 9 or 11)
         {
             month = month.Plus(-1);
@@ -111,7 +111,7 @@ public sealed partial class BehaviourTests
             var journal = new JournalPage(Page);
             await Expect(journal.Entries).ToHaveCountAsync(1, new() { Timeout = Screen.FirstLoad });
             (await journal.ReadAsync()).ShouldHaveSingleItem()
-                .ShouldBe($"{ScenarioMonths.Text(App.Rates.Today)} | Opening balance | +1.234,56 PLN");
+                .ShouldBe($"{ScenarioMonths.Text(Today)} | Opening balance | +1.234,56 PLN");
 
             await Page.GotoAsync($"reports?month={month.First:yyyy-MM}");
             var reports = new ReportsPage(Page);
@@ -125,7 +125,7 @@ public sealed partial class BehaviourTests
             await Page.GotoAsync($"journal?bucketId={bucket.Id}");
             await Expect(journal.Entries).ToHaveCountAsync(1, new() { Timeout = Screen.FirstLoad });
             (await journal.ReadAsync()).ShouldHaveSingleItem()
-                .ShouldBe($"{App.Rates.Today.ToString("M/d/yyyy", CultureInfo.InvariantCulture)} | Opening balance | +PLN 1,234.56");
+                .ShouldBe($"{Today.ToString("M/d/yyyy", CultureInfo.InvariantCulture)} | Opening balance | +PLN 1,234.56");
         }
         finally
         {
@@ -137,7 +137,7 @@ public sealed partial class BehaviourTests
     [Fact(Explicit = true)]
     public async Task LoadMore_GivesEachEntryOnce_WithAndWithoutTheEntriesThatMoveNoMoney()
     {
-        var today = App.Rates.Today;
+        var today = Today;
         var bucket = await Seed.BucketAsync("Paged");
         var deposits = new List<string>();
         var definitions = new List<string>();

@@ -42,17 +42,16 @@ public sealed partial class BehaviourTests
 
         await Page.TabToAsync(form.Button("Review"));
         await Page.Keyboard.PressAsync("Enter");
-        await Expect(form.Heading("Check before saving")).ToBeVisibleAsync();
-        // The pressed button is gone, and the app moves the focus nowhere: it is on the body (not asserted, a finding of step 32d).
-        // The next Tab does go on in the form, so that is what is held here.
+        // The pressed button is gone, so the heading takes the focus; the next Tab goes on in the form.
+        await Expect(form.Heading("Check before saving")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(form.Button("Back")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(form.Button("Confirm and save")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Enter");
         await Expect(Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Deposit saved." })).ToBeVisibleAsync();
-        // The same after a save: the form starts again and the focus is on the body, from where Tab goes to the form's first field.
-        await Expect(form.Heading("Add entry")).ToBeVisibleAsync();
+        // The same after a save: the form starts again under its heading, from where Tab goes to the form's first field.
+        await Expect(form.Heading("Add entry")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(form.Select("What happened")).ToBeFocusedAsync();
 

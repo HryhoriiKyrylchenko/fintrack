@@ -129,6 +129,21 @@ public class AllocationViewTests
     public void TheTooltip_HasTheNameTheExactAmountAndTheShareInPercent() =>
         View(Share("Car", 1234.56m, 0.123456m)).Tooltips(L, English).ShouldBe(["Car | PLN\u00a01,234.56 | 12.3%"]);
 
+    // A share comes from the unrounded value: 1 JPY can be 0.00 PLN by itself and still half of a total of 0.01.
+    [Fact]
+    public void TheDonut_IsDrawnFromTheShares_SoHoldingsThatConvertToZeroStillShow()
+    {
+        var conversion = new ConversionDto(Pln(0m), 0.004m, KnownOn);
+        var view = new AllocationView(new AllocationSharesDto(
+            KnownOn,
+            Currency.Pln,
+            Converted(0.01m, KnownOn),
+            [Share("Car", 1m, 0.5m, conversion, Currency.Jpy), Share("Trip", 1m, 0.5m, conversion, Currency.Jpy)]));
+
+        view.DrawnValues(L).ShouldBe([0.5, 0.5]);
+        view.Slices(L).Select(slice => slice.Amount).ShouldBe([Pln(0m), Pln(0m)]);
+    }
+
     [Theory]
     [InlineData("pl-PL", "Trip;2026-11-29;4,00;EUR;20,00;PLN;2026-11-27;0,200000;\r\n")]
     [InlineData("en-US", "Trip,2026-11-29,4.00,EUR,20.00,PLN,2026-11-27,0.200000,\r\n")]

@@ -114,14 +114,17 @@ public sealed class PlanRow(PlanDto plan, BucketDto? bucket)
         return localizer["Plans.Bulk.PlanLine", MoneyFormatter.Format(Plan.Amount, culture), MonthText.Format(Plan.ValidFrom, culture)];
     }
 
-    /// <summary>The months the plan accrues in, as defined: "November 2026 to March 2027", or "from November 2026, no end".</summary>
+    /// <summary>
+    /// The months the plan accrues in, as defined: "Plan months: November 2026 to March 2027", or "Plan months: from November 2026,
+    /// no end". Labelled, because it stands under the status: "Paused" above bare months reads as a pause from the first of them.
+    /// </summary>
     public string MonthsText(IStringLocalizer<SharedResource> localizer, CultureInfo culture)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(culture);
         return Plan.ValidTo is { } to
-            ? localizer["Plans.Months", MonthText.Format(Plan.ValidFrom, culture), MonthText.Format(to, culture)]
-            : localizer["Plans.Months.NoEnd", MonthText.Format(Plan.ValidFrom, culture)];
+            ? localizer["Plans.PlanMonths", MonthText.Format(Plan.ValidFrom, culture), MonthText.Format(to, culture)]
+            : localizer["Plans.PlanMonths.NoEnd", MonthText.Format(Plan.ValidFrom, culture)];
     }
 
     /// <summary>The last month the plan accrues in after shift pauses; "No end", or "Not known yet" while a shift pause has no last month.</summary>

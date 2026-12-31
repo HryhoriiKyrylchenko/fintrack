@@ -9,7 +9,7 @@ namespace FinTrack.E2E.Tests.Behaviour;
 /// name of its own and a test asserts only on what it made.
 /// </summary>
 /// <param name="api">The client on <c>/api/v1/</c>.</param>
-/// <param name="today">The day of the run in the owner's time zone.</param>
+/// <param name="today">The day the test started, in the owner's time zone.</param>
 internal sealed class Seed(HttpClient api, DateOnly today)
 {
     /// <summary>
@@ -64,6 +64,13 @@ internal sealed class Seed(HttpClient api, DateOnly today)
         validFrom = today.ToString("yyyy-MM", CultureInfo.InvariantCulture),
         occurredOn = Day(today),
     });
+
+    /// <summary>Creates a PLN bank account.</summary>
+    public Task AccountAsync(string name) =>
+        PostAsync("accounts", new { id = Guid.CreateVersion7(), name, currency = "PLN", kind = "Bank" });
+
+    /// <summary>Sets the bucket's priority for the allocation preview, or takes it away with <c>null</c>.</summary>
+    public Task PriorityAsync(SeededBucket bucket, int? priority) => PostAsync($"buckets/{bucket.Id}/priority", new { priority });
 
     /// <summary>The bucket's journal entries, newest first.</summary>
     public async Task<IReadOnlyList<SeededEntry>> JournalAsync(SeededBucket bucket)

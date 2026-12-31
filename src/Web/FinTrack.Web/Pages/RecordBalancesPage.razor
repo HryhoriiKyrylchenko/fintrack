@@ -13,7 +13,7 @@
 <PageTitle>@L["Balances.PageTitle"]</PageTitle>
 
 <div class="fintrack-narrow">
-    <MudText Typo="Typo.h5" HtmlTag="h1" GutterBottom="true">@(reviewing ? L["Balances.SummaryTitle"] : L["Balances.Title"])</MudText>
+    <PageHeading Text="@(reviewing ? L["Balances.SummaryTitle"] : L["Balances.Title"])" FocusRequest="headingFocus" />
     @if (!reviewing)
     {
         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">@L["Balances.Description"]</MudText>
@@ -136,6 +136,7 @@
     private bool reviewing;
     private bool showErrors;
     private bool busy;
+    private int headingFocus;
 
     /// <summary>The day to start on, from <c>?date=yyyy-MM-dd</c> (the reconciliation's "Record balances"); today when absent, unreadable or later than today.</summary>
     [SupplyParameterFromQuery(Name = "date")]
@@ -180,12 +181,14 @@
         {
             submitError = null;
             reviewing = true;
+            headingFocus++;
         }
     }
 
     private void Back()
     {
         reviewing = false;
+        headingFocus++;
         submitError = null;
     }
 
@@ -222,6 +225,7 @@
         // The latest balances changed: a new form (new IDs) on the same day.
         draft = null;
         reviewing = false;
+        headingFocus++;
         await LoadAsync(day);
     }
 }

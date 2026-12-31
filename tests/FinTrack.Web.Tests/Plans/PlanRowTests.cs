@@ -58,11 +58,16 @@ public class PlanRowTests
         Row(Plan(unallocated), unallocated).BucketName(L).ShouldBe("Unallocated (EUR)");
     }
 
-    [Fact]
-    public void TheMonths_ReadFromTo_OrFromWithNoEnd()
+    // The months stand under the status, so without their label "Paused" would read as a pause from the plan's first month.
+    [Theory]
+    [InlineData(PlanStatus.Active)]
+    [InlineData(PlanStatus.Paused)]
+    [InlineData(PlanStatus.LimitReached)]
+    [InlineData(PlanStatus.Ended)]
+    public void ThePlansOwnMonths_AreNamedAsSuch_FromTo_OrFromWithNoEnd(PlanStatus status)
     {
-        Row(Plan(validFrom: M(2026, 11), validTo: M(2027, 3))).MonthsText(L, English).ShouldBe("November 2026 to March 2027");
-        Row(Plan(validFrom: M(2026, 11))).MonthsText(L, English).ShouldBe("from November 2026, no end");
+        Row(Plan(validFrom: M(2026, 11), validTo: M(2027, 3), status: status)).MonthsText(L, English).ShouldBe("Plan months: November 2026 to March 2027");
+        Row(Plan(validFrom: M(2026, 11), status: status)).MonthsText(L, English).ShouldBe("Plan months: from November 2026, no end");
     }
 
     [Fact]

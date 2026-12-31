@@ -141,7 +141,7 @@ public sealed class AppFixture : IAsyncLifetime
         });
         // The installed browser: Edge on Windows, Chrome on the CI runner. Nothing is downloaded.
         var browser = await playwright.Chromium.LaunchAsync(new() { Channel = OperatingSystem.IsWindows() ? "msedge" : "chrome" });
-        cleanup.Add(() => browser.CloseAsync());
+        cleanup.Add(() => BrowserSession.WithinAsync(browser.CloseAsync(), BrowserSession.CloseLimit, "Closing the browser"));
 
         running = new Running(rates, web.Address, api, database, browser, output, WriteSession);
     }

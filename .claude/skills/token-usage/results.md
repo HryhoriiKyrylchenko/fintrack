@@ -375,3 +375,20 @@ The UI check of MudBlazor 9.17.0 (PR #146) was made in the same session.
 | **total** | | 259 | | | 39.0M | 301.6k |
 
 Lesson: 2.5 times the other C step of the suite, 32b (39.0M against 15.3M). The main session went on in one session up to a context of 248.5k and took 41 % (16.0M; step 32b: 7.9M over two sessions with a handover), and the second scenario slice was the largest agent (10.2M, peak 323.9k).
+
+### Step 32d (tests, M), sessions `cadb2b95` and `84859ce6`
+
+The tests in the first session, then a handover; review, fixes and mutations in the second.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main (first session) | Opus | 22 | 120.5k | 180.2k | 2.7M | 25.0k |
+| test-writer (tests 1 to 6) | Sonnet | 33 | - | 180.6k | 4.5M | 39.6k |
+| test-writer (tests 7 to 11) | Sonnet | 42 | - | 205.4k | 6.1M | 47.6k |
+| main (second session) | Opus | 43 | 65.4k | 117.9k | 3.9M | 20.2k |
+| test-writer (review findings) | Sonnet | 14 | - | 81.0k | 0.7M | 10.5k |
+| code-reviewer (review) | Opus | 12 | - | 237.3k | 1.5M | 20.0k |
+| test-writer (hand mutations) | Sonnet | 33 | - | 85.2k | 1.9M | 20.5k |
+| **total** | | 199 | | | 21.5M | 183.5k |
+
+Lesson: about half of the suite's scenario step, 32c (21.5M against 39.0M). The handover kept the main session at 6.6M over two sessions (32c: 16.0M in one); the two slices that wrote the tests were half of the total (10.6M).

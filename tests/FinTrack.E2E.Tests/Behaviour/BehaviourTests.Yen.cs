@@ -47,7 +47,7 @@ public sealed partial class BehaviourTests
         await journal.OpenJournalAsync();
         await journal.ChooseAsync("Bucket", bucket.Name);
         await Expect(journal.Entries).ToHaveCountAsync(1);
-        (await journal.ReadAsync()).ShouldHaveSingleItem().ShouldBe($"{ScenarioMonths.Text(App.Rates.Today)} | Deposit | +12 345 JPY");
+        (await journal.ReadAsync()).ShouldHaveSingleItem().ShouldBe($"{ScenarioMonths.Text(Today)} | Deposit | +12 345 JPY");
 
         var overview = new OverviewPage(Page);
         await overview.OpenOverviewAsync();

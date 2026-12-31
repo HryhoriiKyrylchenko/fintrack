@@ -1,6 +1,6 @@
 # Getting started
 
-How to start using FinTrack next to your spreadsheet (as built so far in phase 2: the Budget core, accounts and reconciliation, and the reports with their charts). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
+How to start using FinTrack next to your spreadsheet (as built up to the end of phase 2: the budget, accounts and reconciliation, and the reports with their charts). Setting up the machine is in [LOCAL-SETUP.md](LOCAL-SETUP.md).
 
 > **A database you used with stage 2a needs a one-time migration before this build.** Accounts and their balances are kept apart from the budget, and a database that still holds balances recorded with stage 2a cannot be read: every budget screen shows an error and saves nothing. Move it once with the checklist in [Move a stage 2a database](#move-a-stage-2a-database-once) before you start the app. Do not create accounts before that: an account created with this build stops the migration for that database until it is removed or the backup is restored. A new, empty database needs nothing.
 
@@ -262,4 +262,4 @@ The tool's output names owners and counts only, never amounts, names or account 
 
 ## Not there yet
 
-Everything above is built (phases 1a and 1b, stage 2a of phase 2, and the charts and goals with a date of stage 2b). Not yet: priorities and a payment split for you by them (stage 2b); interest on loans and loans between currencies (later); crypto and stock portfolios (from phase 3). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.
+Everything above is built (phases 1 and 2). Not yet: crypto and stock portfolios (phases 3 and 4); account transactions, spending categories and imports from banks and exchanges (phase 5); a login, and use from another device (phase 6); interest on loans and loans between currencies (later). See [ARCHITECTURE.md](ARCHITECTURE.md), section 8. Keep your spreadsheet running alongside and compare the two for a while.

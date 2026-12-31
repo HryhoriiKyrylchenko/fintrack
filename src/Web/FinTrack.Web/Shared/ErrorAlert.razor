@@ -5,12 +5,20 @@
 <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="@Class" role="alert"
           ShowCloseIcon="@OnDismiss.HasDelegate" CloseIconClicked="DismissAsync">
     @SharedResource.ErrorText(L, Error, CultureInfo.CurrentCulture)
+    @if (Hint is not null)
+    {
+        <MudText Typo="Typo.body2" HtmlTag="p" Class="mt-1">@Hint</MudText>
+    }
 </MudAlert>
 
 @code {
     /// <summary>The error to explain.</summary>
     [Parameter, EditorRequired]
     public ErrorInfo Error { get; set; } = default!;
+
+    /// <summary>One more line under the error, announced with it, or <c>null</c>.</summary>
+    [Parameter]
+    public string? Hint { get; set; }
 
     /// <summary>Called when the owner closes the alert; without it the alert has no close button.</summary>
     [Parameter]

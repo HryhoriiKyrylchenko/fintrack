@@ -1,4 +1,5 @@
 using FinTrack.E2E.Tests.Pages;
+using FinTrack.E2E.Tests.Scenario;
 using Microsoft.Playwright;
 using static Microsoft.Playwright.Assertions;
 
@@ -10,7 +11,13 @@ namespace FinTrack.E2E.Tests.Behaviour;
 /// </summary>
 public sealed partial class BehaviourTests(AppFixture app) : E2ETest(app)
 {
-    private Seed Seed => new(App.Api, App.Rates.Today);
+    /// <summary>
+    /// The day this test started, in Europe/Warsaw: what the app or the Api dates itself is compared with it. Not the day of the rate
+    /// stub (<c>App.Rates.Today</c>), which is from the start of the run and lies a day back after midnight.
+    /// </summary>
+    private DateOnly Today { get; set; }
+
+    private Seed Seed => new(App.Api, Today);
 
     /// <summary>
     /// Saves the owner's settings before every test: preparing data needs them, and whichever test runs first finds none.
@@ -18,6 +25,8 @@ public sealed partial class BehaviourTests(AppFixture app) : E2ETest(app)
     public override async ValueTask InitializeAsync()
     {
         await base.InitializeAsync();
+        // After the start of the app, which the first test of the class waits for.
+        Today = ScenarioMonths.DayInWarsaw(DateTimeOffset.UtcNow);
         await Seed.SettingsAsync();
     }
 

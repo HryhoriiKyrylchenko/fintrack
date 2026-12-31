@@ -1,11 +1,13 @@
 using FinTrack.Budget.Application.Allocations;
 using FinTrack.Budget.Application.Buckets;
 using FinTrack.Budget.Application.Journal;
+using FinTrack.Budget.Application.Overview;
 using FinTrack.Budget.Application.Plans;
 using FinTrack.Budget.Application.Reports;
 using FinTrack.Budget.Application.Settings;
 using FinTrack.Budget.Application.Tests.Histories;
 using FinTrack.Budget.Contracts.V1.Buckets;
+using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Budget.Contracts.V1.Reports;
 using FinTrack.Shared.Kernel.Monetary;
@@ -227,6 +229,13 @@ internal sealed class ReportBudget
         Clock.Advance(TimeSpan.FromSeconds(1));
         return new GetAllocationSharesHandler(Loader(), rates ?? new FakeFxRateProvider(), Clock)
             .Handle(new GetAllocationShares(), TestContext.Current.CancellationToken).AsTask();
+    }
+
+    public Task<Result<BudgetOverviewDto>> OverviewAsync(FakeFxRateProvider? rates = null)
+    {
+        Clock.Advance(TimeSpan.FromSeconds(1));
+        return new GetBudgetOverviewHandler(Loader(), rates ?? new FakeFxRateProvider(), Clock)
+            .Handle(new GetBudgetOverview(), TestContext.Current.CancellationToken).AsTask();
     }
 
     private BudgetStateLoader Loader() => new(Budget, Budget);
