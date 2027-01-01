@@ -4,9 +4,14 @@
     Runs the Sonar C# rules over the solution and lists the findings.
 
 .DESCRIPTION
-    Builds FinTrack.sln with the Sonar analyzer added, into its own folder outside the repository, so
+    Builds FinTrack.sln in Debug with the Sonar analyzer added, into its own folder outside the repository, so
     the normal bin and obj folders do not change. By default only findings in files that differ from
-    the base branch (committed, uncommitted or untracked) are listed; -All lists every file.
+    the base branch (committed, uncommitted or untracked) are listed; -All lists every file. When no C# or
+    Razor file differs, it builds nothing (-All always builds).
+
+    That build does not treat warnings as errors (sonar.targets), so the check reads the other results too: an
+    error, or a warning of the compiler or of another analyzer, in any file, also one the change did not touch,
+    stops it. It reads the findings files, not the build log, because an unchanged project is not compiled again.
 
     The analyzer comes from the local NuGet cache. It is a developer tool and not a dependency: its
     licence is not permissive, so never add it to a project (sonar.targets).
@@ -15,7 +20,8 @@
     Rules that do not suit this code are left out ($ignoredRules below, each with its reason); -Rule
     shows them anyway.
 
-    Exit code: 0 no findings, 1 findings, 2 the check could not run.
+    Exit code: 0 no findings, 1 Sonar findings, 2 the check could not run, or the build has a compiler or analyzer
+    error or warning. The lines of those are listed as "file:line: code message".
 
 .EXAMPLE
     pwsh scripts/dev/sonar-check.ps1
@@ -59,6 +65,31 @@ $output = Join-Path ([IO.Path]::GetTempPath()) "fintrack-sonar/$analyzerVersion"
 function Stop-Check([string] $Message) {
     [Console]::Error.WriteLine("sonar-check: $Message")
     exit 2
+}
+
+# No more lines than verify.ps1 shows, with the count of the others and the message after them.
+function Write-Problems([string[]] $Lines) {
+    $Lines | Select-Object -First 15 | ForEach-Object { Write-Host $_ }
+    if ($Lines.Count -gt 15) { Write-Host "... and $($Lines.Count - 15) more." }
+}
+
+function Get-RelativeName([string] $Path) {
+    return [IO.Path]::GetRelativePath($repoRoot, $Path).Replace('\', '/')
+}
+
+# "path(line,column): error CODE: message [project]" of the build as "file:line: CODE message".
+function Format-BuildError([string] $Text) {
+    if ($Text -notmatch '^\s*(?<path>.+?)\((?<line>\d+)(,\d+)*\): error (?<code>\w+): (?<message>.*?)(\s\[[^\[\]]*proj\])?\s*$') { return $Text.Trim() }
+    $found = $Matches
+    $file = [IO.Path]::IsPathRooted($found.path) ? (Get-RelativeName $found.path) : $found.path
+    return "${file}:$($found.line): $($found.code) $($found.message)"
+}
+
+# Where a result of a findings file is; some have no place in a file.
+function Get-Place([hashtable] $Result) {
+    if (-not $Result.ContainsKey('locations') -or $Result.locations.Count -eq 0) { return '(project)', 0 }
+    $location = $Result.locations[0].physicalLocation
+    return (Get-RelativeName ([Uri]::new($location.artifactLocation.uri).LocalPath)), $location.region.startLine
 }
 
 function Get-AnalyzerPath {
@@ -126,12 +157,15 @@ try {
         "-p:CustomAfterMicrosoftCommonTargets=$(Join-Path $PSScriptRoot 'sonar.targets')" `
         "-p:SonarAnalyzerDll=$analyzer" *> $log
     if ($LASTEXITCODE -ne 0) {
-        Get-Content $log | Select-String ': error ' | Select-Object -First 10 | Out-Host
+        # As plain lines: MatchInfo objects are wrapped at the console's width. MSBuild prints each error twice.
+        Write-Problems @(Get-Content $log | Where-Object { $_ -match ': error ' } | ForEach-Object { Format-BuildError $_ } | Select-Object -Unique)
         Stop-Check "the build failed; log: $log"
     }
 
     # One findings file per project, or some project was not checked.
     $findings = @{}
+    # Errors and warnings that are not Sonar's.
+    $problems = @{}
     # Untracked projects too: the check runs before a commit.
     $projects = @(git -c core.quotePath=false ls-files --cached --others --exclude-standard '*.csproj' | Where-Object { Test-Path $_ })
     if ($LASTEXITCODE -ne 0 -or $projects.Count -eq 0) { Stop-Check 'no projects found.' }
@@ -151,17 +185,20 @@ try {
         foreach ($result in $run.results) {
             # A rule crashed or the analyzer did not load: no findings would then mean nothing.
             if ($result.ruleId -in 'AD0001', 'CS8032', 'CS8034', 'CS9057') { Stop-Check "${name}: $($result.message.text)" }
-            if ($result.ruleId -notmatch '^S\d+$' -or $result.ContainsKey('suppressions')) { continue }
+            if ($result.ContainsKey('suppressions')) { continue }
+            if ($result.ruleId -notmatch '^S\d+$') {
+                # SARIF leaves the level out when it is "warning". Notes are hints of the editor.
+                if (($result.ContainsKey('level') ? $result.level : 'warning') -in 'warning', 'error') {
+                    $file, $line = Get-Place $result
+                    $text = $result.message.text -replace '\s*[\r\n]+\s*', ' '
+                    # A file linked into several projects is reported once.
+                    $problems["$file|$line|$($result.ruleId)|$text"] = [pscustomobject]@{ File = $file; Line = $line; Rule = $result.ruleId; Message = $text }
+                }
+                continue
+            }
             if ($Rule.Count -gt 0 -and $result.ruleId -notin $Rule) { continue }
 
-            $file = '(project)'
-            $line = 0
-            if ($result.ContainsKey('locations') -and $result.locations.Count -gt 0) {
-                $location = $result.locations[0].physicalLocation
-                $path = [Uri]::new($location.artifactLocation.uri).LocalPath
-                $file = [IO.Path]::GetRelativePath($repoRoot, $path).Replace('\', '/')
-                $line = $location.region.startLine
-            }
+            $file, $line = Get-Place $result
             $ignored = $ignoredRules[$result.ruleId]
             if ($Rule.Count -eq 0 -and $ignored -and $file.StartsWith($ignored.Path)) { continue }
             if (-not $All -and -not $changed.Contains($file)) { continue }
@@ -173,6 +210,11 @@ try {
                 File = $file; Line = $line; Rule = $result.ruleId; Message = $result.message.text
             }
         }
+    }
+
+    if ($problems.Count -gt 0) {
+        Write-Problems @($problems.Values | Sort-Object File, Line, Rule | ForEach-Object { "$($_.File):$($_.Line): $($_.Rule) $($_.Message)" })
+        Stop-Check "$($problems.Count) compiler or analyzer errors or warnings (not Sonar rules); findings files under $output"
     }
 
     $sorted = @($findings.Values | Sort-Object File, Line, Rule)
