@@ -57,3 +57,4 @@ Decisions: [E22](decisions.md#e22), [E24](decisions.md#e24).
   - Also fixed: the price check compared only the sum of a model's prices; it now compares each one.
 - **Verified:** `verify.ps1` passed: 689 of 689 hook checks (650 before the step), hygiene clean, guidance 0 findings. The reviewer compared the prices with the public list. Before the two fixes, four cost rules were broken one at a time in a copy outside the repository, and the self-test caught each.
 - **Not verified:** the builds and the .NET tests did not run locally, because no code differs from `main`; CI runs them. No end-to-end run, for the same reason. The cost of a long session with subagents, logged by the hook when it ends: the first one is the session of this step.
+- *Merged as PR #158 (`2e93571`); CI green on the pull request and on `main` (5421 tests, 21 explicit skipped).*
