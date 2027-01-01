@@ -82,6 +82,12 @@ const guard = [
     ["pwsh scripts/backup-local.ps1 -Restore C:/b/2026-12-20_1200 -TargetDatabase fintrack_e2e_2_step02_restored", repoRoot, 0],
     ["mongosh \"mongodb://localhost:27017/fintrack_e2e_2_step02_restored?replicaSet=rs0\" --quiet --eval \"db.dropDatabase()\"", repoRoot, 0],
     ["mongosh \"mongodb://localhost:27017/fintrack_e2e_2_step02_restored_2026-12-06_2130?replicaSet=rs0\" --quiet --eval \"db.dropDatabase()\"", repoRoot, 0],
+    // The weekly restore test runs, and the tools it drives stay blocked on the real database
+    ["pwsh scripts/dev/test-backup.ps1", repoRoot, 0],
+    ["pwsh scripts/dev/test-backup.ps1 -ChangeRestored Index", repoRoot, 0],
+    ["pwsh scripts/dev/test-backup.ps1; mongodump --db fintrack --out C:/dump", repoRoot, 2],
+    ["pwsh scripts/dev/test-backup.ps1; mongorestore --nsInclude 'fintrack.*' C:/dump", repoRoot, 2],
+    ["pwsh scripts/dev/test-backup.ps1; mongosh mongodb://localhost:27017/fintrack --eval 'db.dropDatabase()'", repoRoot, 2],
     // git and gh are left out of the database checks, the rest of the command is not
     ["git status; mongosh mongodb://localhost:27017/fintrack --eval 'db.dropDatabase()'", repoRoot, 2],
     ["git status && mongodump --db fintrack --out C:/dump", repoRoot, 2],

@@ -40,6 +40,8 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
   - vulnerable packages;
   - the suite on the newest MongoDB;
   - the explicit tests (live Frankfurter, and replay timing in the run summary);
+  - a restore of a backup (`scripts/dev/test-backup.ps1`): a filled throwaway database is backed up with `backup-local.ps1`, restored beside it and compared byte for byte, with the indexes. The MongoDB Database Tools and mongosh are installed from MongoDB's servers at fixed versions with checksums, which are updated by hand (Dependabot does not see them);
+  - the random histories and properties of `FinTrack.Budget.Domain.Tests`, `FinTrack.Budget.Application.Tests`, `FinTrack.Budget.Infrastructure.IntegrationTests`, `FinTrack.Accounts.Domain.Tests` and `FinTrack.Accounts.Application.Tests` with `CsCheck_Time` of 180 seconds for each, which replaces a test's own `iter`; a failure prints the seed in the job log. The properties of the Shared and Web test projects are not part of it;
   - Stryker per project (reports as artifacts);
   - when a job failed on `main`, the last job opens the issue "Scheduled checks are failing", or adds a comment to it while it is open (`scripts/dev/weekly-issue.mjs`, no AI). Nothing closes the issue by itself: close it when the cause is fixed. A new job goes into the `needs` of that last job.
 - **Code scanning** (`.github/workflows/codeql.yml`, advanced setup; GitHub's default setup is off because it cannot scan hidden folders): CodeQL on every pull request, on push to `main` and weekly, for Actions, C# and JavaScript. The JavaScript scan lists its folders in `.github/codeql/javascript.yml`, `.claude/` included; a new folder with JavaScript outside them must be added there.
@@ -53,6 +55,9 @@ pwsh scripts/backup-local.ps1 -Destination <folder> [-Database fintrack] [-Keep 
                                 # or FINTRACK_BACKUP_DIR); repeats while a ledger head changes; keeps the newest N of its own folders
 pwsh scripts/backup-local.ps1 -Restore <backup folder> [-TargetDatabase <name>]
                                 # default: into a new <db>_restored_<time>; an existing target only after typing its name, Api stopped
+pwsh scripts/dev/test-backup.ps1 [-ChangeRestored Document|Index]
+                                # the weekly restore test: fills a fintrack_e2e_backup_* database through the Api's integration tests,
+                                # backs it up, restores it beside it, compares, drops both. -ChangeRestored alters the copy, so it must fail
 dotnet run                      # from src/Api/FinTrack.Api: builds and starts the Functions host on :7071 (Core Tools' recommended way for .NET isolated); needs local.settings.json (copy local.settings.example.json) and Azurite
 dotnet run                      # from src/Web/FinTrack.Web; http://localhost:5180 (the Api allows this origin)
 pwsh scripts/dev/sonar-check.ps1 [-All] [-Summary] [-Rule S3358,S6966] [-Base main] [-Download]

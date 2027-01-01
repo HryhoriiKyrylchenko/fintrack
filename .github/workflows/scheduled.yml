@@ -198,12 +198,105 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
+  # A backup is only as good as its restore (scripts/dev/test-backup.ps1): a database filled by the Api's integration
+  # tests is backed up with scripts/backup-local.ps1, restored beside it and compared byte for byte, indexes too.
+  # The MongoDB tools are not on the runner: fixed versions from MongoDB's own download servers, each checked against
+  # the SHA-256 that its download list publishes (downloads.mongodb.org/tools/db/full.json and
+  # downloads.mongodb.com/compass/mongosh.json). Change a version and its checksum together. The runner image is
+  # named, because the Database Tools are built for one Ubuntu release.
+  restore-test:
+    name: Backup and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install the MongoDB Database Tools and mongosh
+        env:
+          TOOLS: mongodb-database-tools-ubuntu2404-x86_64-100.20.1
+          TOOLS_SHA256: 20f43dcaa37f5a4841ac5a91da685a488a5ebbd81113c018e25a6b544cc350ea
+          MONGOSH: mongosh-2.14.4-linux-x64
+          MONGOSH_SHA256: 1af802ab2bc0230487001d1920fd7ef36bce7088812958e24e84d2b42e36c81d
+        run: |
+          cd "$RUNNER_TEMP"
+          install() {
+            curl --fail --silent --show-error --location --proto '=https' --retry 3 --output "$2.tgz" "$1/$2.tgz"
+            echo "$3  $2.tgz" | sha256sum --check --strict
+            tar -xzf "$2.tgz"
+            echo "$RUNNER_TEMP/$2/bin" >> "$GITHUB_PATH"
+          }
+          install https://fastdl.mongodb.org/tools/db "$TOOLS" "$TOOLS_SHA256"
+          install https://downloads.mongodb.com/compass "$MONGOSH" "$MONGOSH_SHA256"
+
+      - name: Back up, restore and compare
+        run: pwsh scripts/dev/test-backup.ps1
+
+  # The random histories and properties of Budget and Accounts, each for minutes instead of a fixed number of cases:
+  # CsCheck_Time (seconds, for every Sample call) wins over a test's own `iter:`. Each project runs whole, so a new
+  # property in one of them is included without being named here; its other tests run once, and explicit tests stay
+  # skipped. A new Budget or Accounts test project with a property joins the matrix. A failure prints the seed to
+  # repeat it with (CsCheck_Seed). Test classes run side by side on the runner's cores, the tests of one
+  # class one after the other. Measured on 1 Jan 2027, whole jobs: 49 minutes for the Budget domain, 22 for its
+  # application, 10 for the Accounts domain, 4 for the Accounts application and 4 for the Budget journal pages.
+  random-histories:
+    name: Random histories (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Budget.Domain
+            tests: tests/FinTrack.Budget.Domain.Tests
+            minutes: 90
+          - name: Budget.Application
+            tests: tests/FinTrack.Budget.Application.Tests
+            minutes: 60
+          - name: Budget.Infrastructure
+            tests: tests/FinTrack.Budget.Infrastructure.IntegrationTests
+            minutes: 25
+          - name: Accounts.Domain
+            tests: tests/FinTrack.Accounts.Domain.Tests
+            minutes: 30
+          - name: Accounts.Application
+            tests: tests/FinTrack.Accounts.Application.Tests
+            minutes: 20
+    env:
+      CsCheck_Time: 180
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Only the Infrastructure project needs it; starting it everywhere keeps the matrix simple.
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build
+        run: dotnet build ${{ matrix.tests }} --configuration Release
+
+      - name: Test
+        run: dotnet test --project ${{ matrix.tests }} --configuration Release --no-build --output Detailed
+
   # One GitHub issue for what failed above (scripts/dev/weekly-issue.mjs); nothing closes it by itself. Name every
   # other job in needs. A run on a branch reports nothing, and neither does a run cancelled as a whole; a job that
   # ran out of time shows as cancelled itself and does count.
   report:
     name: Report failed checks
-    needs: [vulnerable-packages, newest-mongodb, explicit-tests, mutation]
+    needs: [vulnerable-packages, newest-mongodb, explicit-tests, mutation, restore-test, random-histories]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

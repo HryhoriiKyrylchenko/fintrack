@@ -56,3 +56,5 @@ Decisions: [E25](decisions.md#e25).
 - **Times before the step:** *Build and test* 268 s on the pull request of step 4 (`6a6da72`), of it 90 s the self-test; the end-to-end job 337 s (run by hand on `f066950`).
 - **Not verified:** that row 12 still fails on a wrong amount or month was read in the code, not tried with a mutation. That Dependabot accepts `cooldown` shows only after the merge. The run of *Repository checks* on `main` with `HEAD^1` shows only after the merge; the self-test covers that case.
 - **Open, for the developer, right after the merge:** add *Repository checks* to the required checks, and switch on the requirement that actions are pinned to a full commit SHA. Until the first is done, a broken hook blocks no merge.
+- *Merged as PR #159 (`526ba3e`); CI green on the pull request and on `main` (5421 tests, 21 explicit skipped; end to end 18 of 18).*
+- **Both GitHub settings are on** (the developer, 1 Jan 2027; read back with the API at the start of step 6): *Repository checks* is a required check, and actions must be pinned to a full commit SHA.

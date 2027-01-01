@@ -11,6 +11,10 @@ namespace FinTrack.Api.IntegrationTests;
 /// The Api's own composition (<see cref="ApiComposition.AddFinTrackApi"/>) against a real MongoDB,
 /// with a database of its own that is dropped at the end. The server comes from
 /// <c>FINTRACK_TEST_MONGO</c> (default: the local single-node replica set).
+/// <para>
+/// Only for <c>scripts/dev/test-backup.ps1</c>: when <c>FINTRACK_BACKUP_SEED_DATABASE</c> names a
+/// <c>fintrack_e2e_backup_*</c> database, the tests write into it and it is kept; the script drops it.
+/// </para>
 /// </summary>
 public sealed class ApiFixture : IAsyncDisposable
 {
@@ -19,12 +23,23 @@ public sealed class ApiFixture : IAsyncDisposable
 
     private const string DefaultConnectionString = "mongodb://localhost:27017/?replicaSet=rs0";
 
+    private const string BackupSeedPrefix = "fintrack_e2e_backup_";
+
+    private readonly bool keepDatabase;
+
     public ApiFixture()
     {
         ConnectionString = Environment.GetEnvironmentVariable("FINTRACK_TEST_MONGO") is { Length: > 0 } configured
             ? configured
             : DefaultConnectionString;
-        DatabaseName = $"fintrack_api_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}"[..44];
+        var seed = Environment.GetEnvironmentVariable("FINTRACK_BACKUP_SEED_DATABASE");
+        keepDatabase = !string.IsNullOrEmpty(seed);
+        if (keepDatabase && !seed!.StartsWith(BackupSeedPrefix, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"FINTRACK_BACKUP_SEED_DATABASE must start with {BackupSeedPrefix}.");
+        }
+
+        DatabaseName = keepDatabase ? seed! : $"fintrack_api_{DateTime.UtcNow:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}"[..44];
         Services = BuildServices(ConnectionString, DatabaseName);
     }
 
@@ -55,7 +70,11 @@ public sealed class ApiFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await Services.GetRequiredService<IMongoClient>().DropDatabaseAsync(DatabaseName);
+        if (!keepDatabase)
+        {
+            await Services.GetRequiredService<IMongoClient>().DropDatabaseAsync(DatabaseName);
+        }
+
         await Services.DisposeAsync();
     }
 }
