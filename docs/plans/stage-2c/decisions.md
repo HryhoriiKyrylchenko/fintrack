@@ -410,7 +410,7 @@ A **limit raise** in a deposit or an allocation stays in the limit's currency.
 
 - `run-plan-step`: small work is not split into slices to save tokens; the Handover block is replaced after every slice and phase and works in the middle of a phase; hand over before a break of more than an hour; 150k tokens is a guide.
 - The orchestrator only searches before the first delegation. Afterwards it reads what touches money rules, stored formats or an agent's doubt.
-- **A smaller start:** unused skills go into `skillOverrides` (`"off"`) of the project's committed `.claude/settings.json`. Connectors cannot be set there: turning one off with `/mcp` writes `disabledMcpServers` for this project into the developer's own `~/.claude.json`, so that is the developer's action. Measure the first context before and after; the list is agreed with the developer in the step.
+- **A smaller start:** unused skills go into `skillOverrides` (`"off"`) of the project's committed `.claude/settings.json`. Connectors cannot be set there: turning one off with `/mcp` writes `disabledMcpServers` for this project into the developer's own `~/.claude.json`, so that is the developer's action. (Found in step 2: `disableClaudeAiConnectors` in a settings file turns off all claude.ai connectors at once; the choice stays the developer's.) Measure the first context before and after; the list is agreed with the developer in the step.
 
 <a id="e23"></a>
 ## E23. The agents

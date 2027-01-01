@@ -24,10 +24,24 @@ export function guidanceCheck(repo, check) {
         ".claude/skills/go/SKILL.md": ["---", "name: go", "description: \"Goes: now # not a comment\"", "argument-hint: \"[step]\"", "disable-model-invocation: true", "---"],
         ".claude/rules/plain.md": ["# No frontmatter", "", "---", "", "A line between rules."],
         ".claude/rules/scoped.md": ["---", "paths:", "  - \"src/**\"", "---"],
-        "docs/plans/stage-9-plan.md": ["# Plan", "", "| # | Step | Agent | Status |", "|---|---|---|---|", "| 1 | [Old](stage-9/01-old.md) | `gone` | done |",
+        ".claude/agents/tester.md": ["---", "name: tester", "description: Tests, not in `NoSuchType`", "---"],
+        ".claude/rules/names.md": [
+            "Paths: `src/App/Plans/PausePlan.cs`, `Plans/PausePlan.cs`, `PausePlan.cs`, `Plans/`, `App/Plans/PausePlan`, `./docs/x.md#here`.",
+            "Patterns: `src/<Context>/Plans/<Command>.cs`, `src/**/*.cs`, `docs/plans/stage-<phase>/NN-*.md`, `src/App/...`.",
+            "No file of the repository: `/api/v1/...`, `/api/buckets/`, `v1/...`, `application/problem+json`, `mongodb://localhost/x.json`, `input.*`.",
+            "Ignored or not written yet: `.claude/state/run.json`, `NN-short-name.md`, `stage-<phase>/NN-short-name`.",
+            "Names: `PausePlan`, `Plan.Pause(today)`, `Box<PausePlan>`, `<Context>Mapping`, `*Mapping`, `Plan.<Kind>`, `Read` and `NuGetAudit`.",
+            "Not names: `NU1903`, `T`, `camelCase`, `Verb-Noun`, `git show HEAD:Nothing`, `[No.Such.Type]::Member`.",
+            "",
+            "```",
+            "`NoSuchType` `no/such/File.cs`",
+            "```",
+        ],
+        "src/App/Plans/PausePlan.cs": ["class PausePlan { void Pause(Box<int> box) { } Plan Plan; BudgetMapping map; }"],
+        "docs/plans/stage-9-plan.md": ["# Plan", "", "| # | Step | Agent | Status |", "|---|---|---|---|", "| 1 | [Old](stage-9/01-old.md) | `gone`, then `test-writer` | done |",
             "| | **A part** | | |", "| 2 | [New](stage-9/02-new.md) | `one` on `opus`; the run on `fintrack` by the developer (`scripts/x.ps1`, `Invoke-It`) | todo |",
             "", "A table without a status:", "", "| Agent | Model |", "|---|---|", "| `gone` | Opus |"],
-        "docs/plans/stage-9/01-old.md": ["# Old", "", "**Agent:** `gone`."],
+        "docs/plans/stage-9/01-old.md": ["# Old", "", "**Agent:** `gone`, then `test-writer`."],
         "docs/plans/stage-9/02-new.md": ["# New", "", "- **Depends on:** `nothing-here`. **Agent:** `one`, then", "  `two`. **Note:** `gone` is not asked.", "- `gone` in the next item.", "",
             "```", "**Agent:** `gone`", "```"],
         "docs/My File.md": ["# Title `List<T>` & _more_ [link](x.md) ##", "", "## snake_case", "", "Twice", "-----", "", "## Twice", "", "## Zl 1.5 -- x", "", "<a id=\"c1\"></a>", "", "## Nested <<b>i> tag"],
@@ -43,7 +57,7 @@ export function guidanceCheck(repo, check) {
     };
     for (const [path, lines] of Object.entries(clean)) write(path, ...lines);
     const good = scan();
-    check("guidance: a clean repository, with the near misses", good.status === 0 && good.stdout === "guidance-check: 0 findings; 5 agents, skills and rules, 1 pending plan rows, 19 links.\n", `exit ${good.status}. ${good.stdout}${good.stderr}`);
+    check("guidance: a clean repository, with the near misses", good.status === 0 && good.stdout === "guidance-check: 0 findings; 7 agents, skills and rules, 1 pending plan rows, 19 links, 21 names in backticks.\n", `exit ${good.status}. ${good.stdout}${good.stderr}`);
 
     // An ignored file is not read, and it is no link target.
     write(".gitignore", ".claude/state/", ".claude/metrics/", "private.md");
@@ -73,7 +87,21 @@ export function guidanceCheck(repo, check) {
             [".claude/rules/scoped.md:2: unknown field \"globs\"; Claude Code ignores it", ".claude/rules/scoped.md:3: \"paths\" must be a list with at least one pattern"]],
         ["paths as one string", ".claude/rules/scoped.md", ["---", "paths: src", "---"], [".claude/rules/scoped.md:2: \"paths\" must be a list with at least one pattern"]],
         ["a removed agent in a pending row and its step file", "docs/plans/stage-9-plan.md", ["| # | Step | Agent | Status |", "|---|---|---|---|", "| 1 | [Old](stage-9/01-old.md) | `gone` | blocked |"],
-            ["docs/plans/stage-9-plan.md:3: the agent \"gone\" is not in .claude/agents", "docs/plans/stage-9/01-old.md:3: the agent \"gone\" is not in .claude/agents"]],
+            ["docs/plans/stage-9-plan.md:3: the agent \"gone\" is not in .claude/agents", "docs/plans/stage-9/01-old.md:3: the agent \"gone\" is not in .claude/agents",
+                "docs/plans/stage-9/01-old.md:3: the agent \"test-writer\" is not in .claude/agents"]],
+        ["the old name of an agent in a pending step", "docs/plans/stage-9-plan.md", ["| # | Step | Agent | Status |", "|---|---|---|---|", "| 1 | [Old](stage-9/01-old.md) | `test-writer` | done |", "| 2 | [New](stage-9/02-new.md) | `test-writer` | todo |"],
+            ["docs/plans/stage-9-plan.md:4: the agent \"test-writer\" is not in .claude/agents"]],
+        ["a path that does not exist, and one in the wrong case", ".claude/agents/two.md", ["---", "name: two", "description: d", "---", "", "See `Plans/ResumePlan.cs`,", "`src/app/Plans/PausePlan.cs`, `docs/none/`, `nowhere/` and `pwsh scripts/none.ps1`."],
+            [".claude/agents/two.md:6: the path \"Plans/ResumePlan.cs\" is not among the files and folders git lists (case counts)",
+                ".claude/agents/two.md:7: the path \"src/app/Plans/PausePlan.cs\" is not among the files and folders git lists (case counts)",
+                ".claude/agents/two.md:7: the path \"docs/none/\" is not among the files and folders git lists (case counts)",
+                ".claude/agents/two.md:7: the path \"nowhere/\" is not among the files and folders git lists (case counts)",
+                ".claude/agents/two.md:7: the path \"scripts/none.ps1\" is not among the files and folders git lists (case counts)"]],
+        ["a type that does not exist, plain, in a call, as a type argument and in a pattern", ".claude/rules/plain.md", ["`ResumePlan`, `Plan.Resume(today)`,", "`Box<GoneType>` and `<Context>Store`."],
+            [".claude/rules/plain.md:1: \"ResumePlan\" is not a name in any .cs, .razor or .csproj file",
+                ".claude/rules/plain.md:1: \"Resume\" is not a name in any .cs, .razor or .csproj file",
+                ".claude/rules/plain.md:2: \"GoneType\" is not a name in any .cs, .razor or .csproj file",
+                ".claude/rules/plain.md:2: \"*Store\" is not a name in any .cs, .razor or .csproj file"]],
         ["a wrapped Agent field", "docs/plans/stage-9/02-new.md", ["# New", "", "**Agent:** `one`, and", "then `gone`."], ["docs/plans/stage-9/02-new.md:4: the agent \"gone\" is not in .claude/agents"]],
         ["a step file without an Agent field", "docs/plans/stage-9/02-new.md", ["# New", "", "**Agent files:** `gone`."], ["docs/plans/stage-9-plan.md:7: the step file docs/plans/stage-9/02-new.md has no \"**Agent:**\" field"]],
         ["a missing step file", "docs/plans/stage-9-plan.md", ["| # | Step | Agent | Status |", "|---|---|---|---|", "| 3 | [None](stage-9/03-none.md) | `one` | in progress |"],

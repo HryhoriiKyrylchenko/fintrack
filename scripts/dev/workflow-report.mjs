@@ -18,7 +18,11 @@ const metrics = join(resolve(dirname(fileURLToPath(import.meta.url)), "..", ".."
 const branch = process.argv[2];
 if (!branch) stop("usage: node scripts/dev/workflow-report.mjs <branch>");
 
-const all = readLog("events.jsonl");
+// The agent `test-writer` is `tester` since plan 2c step 2: older lines of both logs are the same agent. A name may
+// carry a description, "test-writer (slice 1)".
+const agentName = name => typeof name === "string" ? name.replace(/^test-writer(?= |$)/, "tester") : name;
+
+const all = readLog("events.jsonl").map(e => ({ ...e, agent: agentName(e.agent) }));
 const events = all.filter(entry => entry.branch === branch);
 if (events.length === 0) stop(`No events on ${branch}. The log has: ${[...new Set(all.map(entry => entry.branch))].filter(Boolean).join(", ") || "nothing"}.`);
 
@@ -81,7 +85,7 @@ function tokens() {
     if (covered < events.length) console.log(`${events.length - covered} of ${events.length} events belong to no logged session: it has not ended yet, or was not measured.\n`);
     if (sessions.length === 0) return;
     console.log("| Session | Agent | Model | Turns | Context at start | At 1st delegation | Peak | Cache reads | Output |\n|---|---|---|---|---|---|---|---|---|");
-    const rows = sessions.flatMap(s => s.agents.map(a => ({ session: s.session.slice(0, 8), ...a })));
+    const rows = sessions.flatMap(s => s.agents.map(a => ({ session: s.session.slice(0, 8), ...a, agent: agentName(a.agent) })));
     for (const row of rows) {
         console.log(`| \`${row.session}\` | ${row.agent} | ${row.model} | ${row.turns} | ${k(row.firstCtx)} | ${row.agentCtx === null ? "-" : k(row.agentCtx)} | ${k(row.peakCtx)} | ${m(row.cacheRead)} | ${k(row.output)} |`);
     }

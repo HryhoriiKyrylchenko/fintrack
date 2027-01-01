@@ -4,7 +4,7 @@ Status: todo. Branch: `stage-2c/19b-tests-name-accounts`. Plan: [stage 2c](../st
 
 Decisions: [E5](decisions.md#e5) (expand phase).
 
-- **Agent:** `test-writer`
+- **Agent:** `tester`
 - **Depends on:** 19
 - **Goal:** step 20 can require accounts without touching about 100 test files at the same time. No change in `src/`.
 

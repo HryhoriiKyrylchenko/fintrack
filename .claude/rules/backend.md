@@ -9,7 +9,7 @@ paths:
 
 # Back-end conventions
 
-Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, Accounts, kernel, storage, JSON, errors, functions, reports, tools). The steps of a new Budget or Accounts command or entry type, with every touch point, are in `.claude/agents/ledger.md` ("How a slice is built").
+Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, Accounts, kernel, storage, JSON, errors, functions, reports, tools). How a new Budget or Accounts command or entry type is built is in `.claude/agents/ledger.md` ("How a slice is built"); every place that a new entry type touches is in `.claude/rules/entry-types.md`.
 
 ## Commands, queries, functions
 
@@ -44,7 +44,7 @@ Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, A
 - Read Budget state only through `BudgetStateLoader` (ledger version first, then settings, buckets, journal; a page of the journal with `LoadJournalPageAsync`, which does not read the whole journal); balances only from `BudgetSnapshot.StateAsOf(today)` (`BudgetState.Replay(buckets, journal, today)`, the one state builder; today from the clock and the owner's settings).
 - Every entry command writes through `JournalWriter` (client IDs, consistent state, targets with `Unallocated` on demand, repeat first over the whole group, rules, invariant 1 by one replay with every new entry, one commit); single-bucket commands through its thin `BucketEntryWriter`. The writer's replay checks invariant 4 (`loan.repayment_exceeds_outstanding`) before invariant 1, both with the first day they break.
 - Reversals are resolved inside `BudgetState.Replay` (reversed entries and reversals are left out); `Apply` is for effective entries.
-- A new journal entry type needs a stable name in `BudgetMongoMapping.JournalEntryTypes` (guard test), a case in `BudgetState.Apply`, a raw-BSON test of its shape, and a case in `JournalEntryDependencies` (`entry.has_dependents`, B5), in `ReverseEntry`'s list of the buckets it touches (`bucket.archived`), and in the journal's mapping and bucket filter (`JournalContractMapping` with `ReferenceOf` and `DomainTypeOf`; `JournalPageQuery.TouchesBucket` in Infrastructure); an unknown type throws in each.
+- A new journal entry type: `.claude/rules/entry-types.md`, the one list of what it touches.
 
 ## Budget features as built (phase 2)
 

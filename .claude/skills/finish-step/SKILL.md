@@ -14,7 +14,7 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
 | Item | Owner |
 |---|---|
 | 1 Tests first; 3 builds; 4 touched projects and the longer model test; 6 for its own files | the implementer |
-| 2 Hand mutations; 5 End to end | `test-writer` |
+| 2 Hand mutations; 5 End to end | `tester` |
 | 3 Sonar, 4 the whole suite and 6 for the whole diff, all with `scripts/dev/verify.ps1`; 7 Result note; 8 Docs sync | the orchestrator |
 | None: it uses the results in its brief | `code-reviewer` |
 
@@ -54,7 +54,7 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
      - `docs/plans/stage-*-plan.md` and `docs/plans/stage-*/` are ASCII only: write "~", "-" and "to".
      - ARCHITECTURE, DESIGN, DECISIONS, test-audit, CLAUDE.md and the .resx hold deliberate ones.
    - New untracked files have no trailing blanks (`awk '/[ \t]$/'`), and no CR (`tr -cd '\r' < file | wc -c`).
-   - `node scripts/dev/guidance-check.mjs` is clean: the frontmatter of agents, skills and rules, the agents of pending plan steps, and the links of every `*.md`.
+   - `node scripts/dev/guidance-check.mjs` is clean: the frontmatter of agents, skills and rules, the agents of pending plan steps, the paths and type names in backticks in agents and rules, and the links of every `*.md`.
    - No financial data, secrets or `local.settings.json` in the change. Invented amounts only for anything about an owner.
 7. **Result note:** in the step file `docs/plans/stage-<phase>/NN-*.md`, add a "Result" with these parts:
    - **Built**
@@ -71,4 +71,5 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
    - `.claude/rules/*.md`
    - `docs/CONVENTIONS.md`
    - `docs/DESIGN.md`
+   - The last step of a stage also brings `.claude/agents/*.md` and `.claude/rules/entry-types.md` up to date with what the stage built. `guidance-check.mjs` finds a name that is gone, not a context, command or page that is missing.
 9. **Commit and push:** in a step started with `/run-plan-step`, the orchestrator does both once the gates pass, and the developer reviews the pull request. Any other change waits for the developer's review before the commit.

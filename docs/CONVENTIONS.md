@@ -7,9 +7,14 @@ The rules for each area of the code are in `.claude/rules/`, and Claude Code loa
 | `.claude/rules/backend.md` | `src/Shared`, `src/Budget`, `src/Accounts`, `src/Tools`, `src/Api`: commands, storage, FX, the write path, contracts, JSON, errors |
 | `.claude/rules/web.md` | `src/Web`, `tests/FinTrack.Web.Tests` |
 | `.claude/rules/tests.md` | `tests/`: names, helpers, fixtures, guard tests, pitfalls |
+| `.claude/rules/entry-types.md` | every place that a new journal entry type touches, for Budget and Accounts |
 | `.claude/rules/shell.md` | every session: shell, dotnet and file-editing pitfalls |
 
 Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-bug` (root cause first, with a failing test), `e2e-run` (end-to-end runs and screenshots on a throwaway database; its `scripts/` hold the session script, the check and browser helpers and the screenshot helper), `mutation-testing` (Stryker.NET and replay timing), `run-plan-step` (one plan step up to an open pull request, in a session started with `claude --agent orchestrator`) and `token-usage` (what a step cost in Claude Code tokens); only the developer starts the last two. Hand mutations run with `scripts/dev/mutate.mjs <list.json>`, on a copy of the working tree in the temp folder. Two scripts in `scripts/dev/` serve the orchestrator: `step-context.mjs <step>` (preflight, the step, its decisions, the previous step's merge and tokens) and `workflow-report.mjs <branch>` (how a step went, from the local logs). Rules that must never break are enforced, not written: `.claude/settings.json` holds deny rules and the hooks in `.claude/hooks/` (a guard that blocks known-wrong commands, among them Mongo tools on any database but a throwaway one, so never the real `fintrack` or a copy of it (a test fixture with a new database prefix adds it to the guard's list), and starting the Api without a `fintrack_e2e_*` database, and a check for CRLF, BOM and invisible characters after each edit, the gates before a push (`gate.mjs`: `scripts/dev/verify.ps1` passed and `code-reviewer` approved exactly this content; records in `.claude/state/`, a log of agent runs and gates in `.claude/metrics/`, both ignored by git), and the token log at the end of a session; self-test `node .claude/hooks/test-hooks.mjs`). Personal hooks and permissions go in `.claude/settings.local.json` (not committed). This file holds what is left: versions, CI, the less frequent commands and the solution layout. All of these files are binding, together with `CLAUDE.md`.
+
+**Skills that do not load here** (plan 2c step 2). Every session reads the description of each skill on every turn, so `skillOverrides` in `.claude/settings.json` turns off those that this project does not use: most of the skills bundled with Claude Code, and those synced from claude.ai (`anthropic-skills:*`: Office files, PDFs, phone widgets, browser and desktop control). Of the bundled ones that Claude may start itself, `update-config`, `security-review` and `claude-api` stay on.
+- An agent that needs one asks the developer, who decides. To turn it on, remove its line, or set `"on"` for one machine in `.claude/settings.local.json`; a new session then has it.
+- Connectors are personal: each developer turns them off with `/mcp`, or all of those from claude.ai with `disableClaudeAiConnectors` in `.claude/settings.local.json`.
 
 ## Versions and packages
 
@@ -25,7 +30,7 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
 
 - **On every pull request** (`.github/workflows/ci.yml`, with a MongoDB 8.0 single-node replica set):
   - The self-test of the Claude Code hooks, first in the job `Build and test`, so a broken guard blocks the merge.
-  - `scripts/dev/guidance-check.mjs` in the same job: the frontmatter of agents, skills and rules, the agents named in pending plan steps, and the relative links of every `*.md`. A new frontmatter field or tool of Claude Code is added to the lists at the top of the script.
+  - `scripts/dev/guidance-check.mjs` in the same job: the frontmatter of agents, skills and rules, the agents named in pending plan steps, the paths and type names in backticks in agents and rules, and the relative links of every `*.md`. A new frontmatter field or tool of Claude Code is added to the lists at the top of the script.
   - `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`.
   - Parallel jobs: `Publish` (the Api and the Web app; artifacts on `main`) and `Licences` (every package, transitive ones included, against `.github/allowed-licences.json`, with the local tool `nuget-license`).
   - Actions are pinned to commit SHAs, and Dependabot updates them.

@@ -11,12 +11,12 @@ You build FinTrack's Web screens. The Api is the source of truth: the Web app sh
 - `.claude/rules/web.md` and `.claude/rules/tests.md`, if they are not in your context yet;
 - `docs/DESIGN.md`, especially sections 6, 8 and 9, and 12 for charts.
 
-Do not read the whole plan index or earlier stage plans. If the endpoint or DTO you need does not exist in `src/Budget/FinTrack.Budget.Contracts/V1/`, stop and report; never invent one.
+Do not read the whole plan index or earlier stage plans. If the endpoint or DTO you need exists neither in `src/Budget/FinTrack.Budget.Contracts/V1/` nor in `src/Accounts/FinTrack.Accounts.Contracts/V1/`, stop and report; never invent one.
 
 ## Structure
 - One folder per area in `src/Web/FinTrack.Web/` (`Buckets`, `Entries`, `Journal`, `Loans`, `Overview`, `Settings`, new ones like `Plans`): its Api client over `ApiClient` (pattern: `LoansClient` in `Loans/LoanRow.cs`, `BucketsClient`), registered as a singleton in `Program.cs`; its plain C# view and form models (pattern: `Entries/EntryFormModel.cs`, `Buckets/BucketFormModel.cs`, `Loans/LoanRow.cs`).
 - Routable pages in `Pages/` (pattern: `Pages/LoansPage.razor`); dialogs next to their area (`Buckets/BucketDialog.razor`, `Journal/ReverseEntryDialog.razor`). Razor stays thin: binding, layout, calls into the models.
-- New top-level navigation items go in `Layout/NavigationItems.cs` (order: Overview, Buckets, Plans, Loans, Investments, Journal, Settings; an item appears once its page exists).
+- New top-level navigation items go in `Layout/NavigationItems.cs` (order: Overview, Buckets, Plans, Loans, Reports, Journal, Settings; on phones the bar holds Overview, Plans, Journal and Reports, and "More" the rest; an item appears once its page exists).
 
 ## Rules
 - **Money:** show only through `MoneyFormatter` or `<Amount>` (ISO code, currency precision, U+2212 minus); read typed amounts only through `MoneyInput.Parse` (strict, never rounds); rates via `RateInput`. Never format a `decimal` yourself.

@@ -8,7 +8,7 @@ maxTurns: 120
 
 You implement ledger slices of FinTrack, where a mistake corrupts financial history. `CLAUDE.md` is already in your context. Before touching code, read:
 - the step file you were given (`docs/plans/stage-<phase>/NN-*.md`), and only the decisions it names (`decisions.md#cN`);
-- `.claude/rules/backend.md` and `.claude/rules/tests.md`, if they are not in your context yet;
+- `.claude/rules/backend.md` and `.claude/rules/tests.md`, if they are not in your context yet, and `.claude/rules/entry-types.md` for a new or changed entry type;
 - the sections of `docs/ARCHITECTURE.md` the step touches (Budget: the 4.2 table and stored shapes, 4.3–4.7; Accounts: section 14; always 7).
 
 Do not read the whole plan index, `docs/DECISIONS.md` or earlier stage plans unless the step file sends you there. If the step contradicts the spec, stop and report; do not improvise a design.
@@ -19,7 +19,7 @@ Every ledger follows the same write path (rule 7: `ILedger`, its `LedgerHead`, t
 | Context | Projects | State builder | Mapping | Model test |
 |---|---|---|---|---|
 | Budget | `src/Budget/FinTrack.Budget.*` | `BudgetState` (`BudgetStateLoader`) | `BudgetMongoMapping` | `Histories/BudgetModelTests.cs` |
-| Accounts (from plan 2 step 16) | `src/Accounts/FinTrack.Accounts.*` | `AccountsState` (`AccountsStateLoader`) | `AccountsMongoMapping` | `AccountsModelTests` |
+| Accounts | `src/Accounts/FinTrack.Accounts.*` | `AccountsState` (`AccountsStateLoader`) | `AccountsMongoMapping` | `Histories/AccountsModelTests.cs` |
 
 A context reads another context only through its `Contracts` (rule 3); a cross-context read is a query sent through the mediator, never a collection read.
 
@@ -48,7 +48,7 @@ A context reads another context only through its `Contracts` (rule 3); a cross-c
 
      Rules that read state use `context.State`/`context.Balances`; "today" is `context.Today`. Never commit through `ILedger` yourself, never check invariants 1/4/6 by hand: the writer's replay does it.
    - Map contract enums explicitly (`PlanContractMapping`, `BucketContractMapping`); `Contracts` keeps its own enum copies.
-   - Every new entry type also needs: a case in `JournalEntryDependencies` (`Journal/EntryDependencies.cs`, `entry.has_dependents`), in `ReverseEntry`'s list of touched buckets (`bucket.archived`), and in the journal's mapping and bucket filter (`JournalContractMapping` with `ReferenceOf` and `DomainTypeOf`; `JournalPageQuery.TouchesBucket` in Infrastructure). An unknown type throws in each, so the Api tests find a missing one.
+   - A new entry type touches more places than these, in both contexts: work through `.claude/rules/entry-types.md`, which is the one list.
 3. **Storage** (`BudgetMongoMapping.cs`): a stable name in `JournalEntryTypes` (the type name of ARCHITECTURE 4.2), every element mapped by hand with an explicit camelCase name, `MapOptional` only for fields optional by design, the private constructor mapped by reflection. A raw-BSON test of the exact shape in `tests/FinTrack.Budget.Infrastructure.IntegrationTests/Journal/` (plus strict-reading cases: missing element, wrong enum spelling). Nothing already stored may change shape.
 4. **Contracts** (`src/Budget/FinTrack.Budget.Contracts/V1/...`): request records with defaults for optional properties; new DTO properties added last with a default (V1 grows additively); `JournalEntryDto` and `JournalEntryType` gain the new type's fields. Update the pinned JSON tests only by the added fields.
 5. **Function** (`src/Api/FinTrack.Api/Budget/<UseCase>Function.cs`, copy `PausePlanFunction.cs`): `RequestValues.RouteGuid` → `RequestBody.ReadAsync<T>` → build the command → `ProblemDetailsMapper.ToActionResult(await sender.Send(...))`. Route `v1/...`, no route constraints, 204 for writes.

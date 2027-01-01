@@ -4,7 +4,7 @@ Status: todo. Branch: `stage-2c/31-e2e-scenario`. Plan: [stage 2c](../stage-2c-p
 
 Decisions: [E27](decisions.md#e27); the rows are in [scenario.md](scenario.md).
 
-- **Agent:** `test-writer`
+- **Agent:** `tester`
 - **Depends on:** 30
 - **Goal:** the suite tells the story of the new model from an empty database, and each test is known to be able to fail.
 

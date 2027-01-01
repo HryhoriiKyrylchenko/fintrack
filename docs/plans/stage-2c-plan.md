@@ -119,13 +119,13 @@ Changed: `bucket.insufficient_funds` gains `accountId` (11) and, on a reversal, 
 
 ## Steps
 
-Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file in [stage-2c/](stage-2c/), named like its branch. An agent gets the step file and the decisions it names, never this whole plan. The agent `test-writer` is called `tester` from step 2 on, which also changes the rows below.
+Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file in [stage-2c/](stage-2c/), named like its branch. An agent gets the step file and the decisions it names, never this whole plan. The agent `tester` was called `test-writer` until step 2.
 
 | # | Step | Cx | Agent | Depends on | Status |
 |---|---|---|---|---|---|
 | | **Workflow and CI** | | | | |
 | 1 | [Record the decisions](stage-2c/01-record-decisions.md) | R | orchestrator | approval | done |
-| 2 | [Agents, shared checklist and the plan-step workflow](stage-2c/02-agents-and-workflow.md) | M | `backend-implementer`; guidance files by the orchestrator | 1 | todo |
+| 2 | [Agents, shared checklist and the plan-step workflow](stage-2c/02-agents-and-workflow.md) | M | `backend-implementer`; guidance files by the orchestrator | 1 | done |
 | 3 | [A faster `verify.ps1` and hook self-test](stage-2c/03-verify-speed.md) | M | `backend-implementer` | 2 | todo |
 | 4 | [Costs recorded by the hook](stage-2c/04-cost-record.md) | M | `backend-implementer` | 2 | todo |
 | 5 | [CI: repository checks and end-to-end tests on every pull request](stage-2c/05-ci-pull-request.md) | M | `backend-implementer`; GitHub settings by the developer | 3 | todo |
@@ -148,7 +148,7 @@ Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file 
 | 17b | [Web: Journal by account; reverse a whole allocation](stage-2c/17b-web-journal-reversal.md) | M | `frontend-implementer` | 17 | todo |
 | 18 | [Reconciliation per account, back end](stage-2c/18-reconciliation-accounts.md) | M | `backend-implementer` | 15 | todo |
 | 19 | [Web: Reconcile per account, Accounts tab, first setup](stage-2c/19-web-reconcile-accounts.md) | C | `frontend-implementer` | 17b, 18 | todo |
-| 19b | [Tests and seeds name accounts](stage-2c/19b-tests-name-accounts.md) | M | `test-writer` | 19 | todo |
+| 19b | [Tests and seeds name accounts](stage-2c/19b-tests-name-accounts.md) | M | `tester` | 19 | todo |
 | 20 | [Accounts are required; the old model goes; **the database is cleared**](stage-2c/20-accounts-required.md) | C | `ledger` on Opus, then `frontend-implementer` | 19b | todo |
 | | **Redesign 2: several currencies in a bucket** (**stop: the developer decides after step 20 whether it starts**) | | | | |
 | 21 | [State and overview per currency](stage-2c/21-currencies-state-overview.md) | C | `ledger` on Opus | 20 | todo |
@@ -164,9 +164,9 @@ Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file 
 | 29 | [Web: pay a plan or a loan in another currency; limits](stage-2c/29-web-plan-loan-payments.md) | C | `frontend-implementer` | 25, 27b | todo |
 | 30 | [Web: allocation across currencies](stage-2c/30-web-allocation-currencies.md) | C | `frontend-implementer` | 28, 29 | todo |
 | | **Closing** | | | | |
-| 31 | [End-to-end suite: the new scenario, and tests that can fail](stage-2c/31-e2e-scenario.md) | C | `test-writer` | 30 | todo |
-| 32 | [Mutation testing and replay timing](stage-2c/32-mutation-testing.md) | M | orchestrator (Stryker runs), `test-writer` | 31 | todo |
-| 33 | [Verification and docs sync](stage-2c/33-verification.md) | M | orchestrator; `test-writer` (exploratory session) | all | todo |
+| 31 | [End-to-end suite: the new scenario, and tests that can fail](stage-2c/31-e2e-scenario.md) | C | `tester` | 30 | todo |
+| 32 | [Mutation testing and replay timing](stage-2c/32-mutation-testing.md) | M | orchestrator (Stryker runs), `tester` | 31 | todo |
+| 33 | [Verification and docs sync](stage-2c/33-verification.md) | M | orchestrator; `tester` (exploratory session) | all | todo |
 
 ## Stage 2c is complete when...
 

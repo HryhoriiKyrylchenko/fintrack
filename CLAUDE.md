@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository. It loads in every session and subag
 
 | Where | What | Loaded |
 |---|---|---|
-| `.claude/rules/backend.md`, `web.md`, `tests.md` | conventions per area | automatically, when files under `src/` or `tests/` are read; read the file yourself if it is not in your context |
+| `.claude/rules/backend.md`, `web.md`, `tests.md`, `entry-types.md` | conventions per area; what a new journal entry type touches | automatically, when files under `src/` or `tests/` are read; read the file yourself if it is not in your context |
 | `.claude/rules/shell.md` | shell, dotnet and file-editing pitfalls | always |
 | `.claude/agents/orchestrator.md`, `.claude/skills/run-plan-step` | running a plan step up to an open pull request: agents, models, escalation, when to ask; the phases | main session `claude --agent orchestrator`, then `/run-plan-step <step>` (only the developer starts it) |
 | `.claude/skills/finish-step`, `fix-bug`, `e2e-run`, `mutation-testing` | "done means"; finding and fixing a bug; end-to-end runs and screenshots on a throwaway database; Stryker and replay timing | skill |
@@ -88,9 +88,9 @@ New domain behaviour needs tests for the invariants it touches. A new Budget com
 
 Use only the project agents in `.claude/agents/`; they replace every global agent, also those of the same name, so that the work is the same on any machine.
 
-- **Plan:** `planner`, then `plan-reviewer`, at most two revisions, then the developer approves.
+- **Plan:** `planner`, then `plan-reviewer`, at most two revisions, then the developer approves. `plan-reviewer` also checks every C step once, before its code.
 - **Build:** `ledger` when the work writes journal entries or changes replayed state; `backend-implementer` for all other back-end work; `frontend-implementer` for the Web app.
-- **Check:** `test-writer` (end-to-end runs, mutations, later tests) and `code-reviewer` (after every code change).
+- **Check:** `tester` (end-to-end runs, mutations, later tests) and `code-reviewer` (after every code change).
 - **Bugs:** the area's implementer, with the skill `fix-bug`; a fix that touches an invariant or the write path goes to `ledger`.
 
 The main session coordinates a plan step as `orchestrator` (never a subagent: it could not ask the developer). Which model a step uses, and the escalation, are in `.claude/agents/orchestrator.md`. How this workflow is being changed: `docs/plans/workflow-plan.md`.
