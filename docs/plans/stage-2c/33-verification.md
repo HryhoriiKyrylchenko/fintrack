@@ -15,7 +15,7 @@ Decisions: [E2](decisions.md#e2) (its end), [E25](decisions.md#e25), [E26](decis
 3. `docs/GETTING-STARTED.md` rewritten for the new model: setup, places, exchanges, why a plan can ask again when a rate falls and how a month is closed (E11), payments in another currency, reconciling an account, investment buckets until phase 3, fixing mistakes.
 4. ARCHITECTURE: no "planned in plan 2c" is left; the exception of E2 is closed. DESIGN, README, CONVENTIONS, `.claude/rules/` and **the agents** (what the redesign renamed). The list in `entry-types.md` fits the code.
 5. `CLAUDE.md`: "Current phase" says that stage 2c is complete and phase 3 is planned next.
-6. The stage's cost (`token-usage.mjs --stage 2c`), whether the reviews of C steps before code found anything, and whether *End-to-end tests* had false alarms. The developer decides whether it becomes required.
+6. The stage's cost (`token-usage.mjs --stage 2c`; the table replaces the one that step 20 wrote, unless the local log no longer holds the steps before it), whether the reviews of C steps before code found anything, and whether *End-to-end tests* had false alarms. The developer decides whether it becomes required.
 7. The run of "Tests on the newest MongoDB", if step 6 could not see it.
 
 ## Done when
