@@ -17,12 +17,14 @@ Decisions: [E1](decisions.md#e1) (the checkpoint), [E2](decisions.md#e2), [E3](d
 3. Remove: `SetBucketHomeAccounts` with route, codes, field and tests; `ReconciliationParts`, `groups`, `rest`, the old totals; `reconciliation.no_accounts`; `JournalEntryType.BalanceObserved` in Budget's contracts.
 4. The tests on the list of step 19b.
 5. Docs: ARCHITECTURE 4.2, 4.8 and 14 as built; `.claude/rules/backend.md`; GETTING-STARTED (accounts before entries, clear the database, old backups need an old build).
+6. The stage's cost so far: the table of `token-usage.mjs --stage 2c` goes into `.claude/skills/token-usage/results.md` under a heading for the stage. Until then the costs from step 4 on are only in the local log, which git ignores. Do it before `verify.ps1`, because the file is outside `docs/plans/`. Step 20 itself is not complete in the table: its last session is still open. Decided by the developer, 1 Jan 2027.
 
 ## Done when
 
 - `git grep -nE "homeAccount|HomeAccount|ReconciliationParts" -- src tests scripts .github` finds nothing.
 - An Api test: a deposit without `accountId` is 400 `validation.failed`.
 - `BudgetModelTests` with `CsCheck_Time=20`; the end-to-end suite is green.
+- `results.md` holds the stage's cost table, with the steps from 4 to 19b.
 
 ## After the merge (the developer)
 
