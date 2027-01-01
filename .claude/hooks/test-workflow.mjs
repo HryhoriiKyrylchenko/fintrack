@@ -28,7 +28,7 @@ export function stepContext(repo, check) {
     write(repo, "gh.mjs", "import { readFileSync } from \"node:fs\";\nconst [group, , ...rest] = process.argv.slice(2), value = name => rest[rest.indexOf(name) + 1];\nif (group === \"pr\" && !rest.includes(\"open\") && value(\"--head\") !== \"stage-9/02-b\") process.exit(1);\nif (group === \"run\" && rest.includes(\"--limit\") && ![process.env.TEST_MAIN, \"abcdef1234567890\"].includes(value(\"--commit\"))) process.exit(1);\nconst answer = JSON.parse(readFileSync(new URL(\"gh.json\", import.meta.url)))[process.argv.slice(2, 4).join(\" \") + (process.argv.includes(\"open\") ? \" open\" : \"\")];\nif (answer === undefined) process.exit(1);\nconsole.log(typeof answer === \"string\" ? answer : JSON.stringify(answer));\n");
     const green = {
         "pr list": [{ number: 7, state: "MERGED", mergeCommit: { oid: "abcdef1234567890" }, statusCheckRollup: [{ conclusion: "SUCCESS" }, { conclusion: "SKIPPED" }] }], "pr list open": [],
-        "run list": [{ databaseId: 1, status: "completed", conclusion: "success" }], "run view": "x\ttotal: 12\nx\tskipped: 3\n",
+        "run list": [{ databaseId: 1, status: "completed", conclusion: "success" }], "run view": "Build and test\tTest\ttotal: 12\nBuild and test\tTest\tskipped: 3\nEnd-to-end tests\tPublish and test\ttotal: 5\nEnd-to-end tests\tPublish and test\tskipped: 0\n",
     };
     const run = (name, args, expected, shown = [], hidden = [], answers = green) => {
         write(repo, "gh.json", JSON.stringify(answers));

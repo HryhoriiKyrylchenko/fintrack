@@ -26,3 +26,18 @@ Decisions: [E25](decisions.md#e25), [E27](decisions.md#e27).
 - `pwsh scripts/dev/test-backup.ps1` passes locally, and fails when one document or one index of the restored copy is changed by hand (both tried, quoted).
 - `gh workflow run scheduled.yml --ref <branch>` shows both new jobs green.
 - No `fintrack_e2e_backup_*` database is left.
+
+## Decided during the step
+
+- The database is filled by the Api's integration tests (`ApiFixture` with `FINTRACK_BACKUP_SEED_DATABASE`), not by the end-to-end seed: shorter, and the app's own code makes the collections and indexes. No test there leaves documents in the two outboxes, the two collections of handled events or the two `ref_` collections, so the script adds three invented documents to each. They have the BSON types of the app, not its shapes.
+- *Random histories* runs five whole test projects (Budget.Domain, Budget.Application, Budget.Infrastructure, Accounts.Domain, Accounts.Application) without a class filter: a new property is included by itself, and the other tests run once. Properties run side by side, so each gets 180 seconds of wall clock and a share of the cores.
+- The MongoDB tools on the runner are pinned by version and SHA-256 and updated by hand; Dependabot does not see them. The job names `ubuntu-24.04`, because the Database Tools are built per Ubuntu release. The mongosh archive also holds MongoDB's crypt library under its own licence; it is used on the runner only, never shipped and no dependency of the app.
+- `-ChangeRestored Document|Index` is part of the script: the way to show that the comparison can fail.
+- Added to the step: `step-context.mjs` counted the end-to-end job's tests in the merge note since step 5; it reads *Build and test* only.
+- Item 2: reading `backup-local.ps1` found nothing that stops it on Linux, so it is unchanged. The run of the workflow on the branch has to confirm it.
+- Item 5: the run of 4 Jan 2027 has not happened yet (the step ran on 1 Jan); step 33, item 7, has the note.
+
+## Handover
+
+- Done: phases 2 and 3, review round 1 (CHANGES REQUIRED, one MAJOR and two MINOR) and its fixes: the matrix has five projects, the docs name them, `test-backup.ps1` throws when a raw read gives no bytes or `_id` values fall together (both throws provoked). verify.ps1 passed on 22dc24594edd: 5421 tests, 0 failed, 21 skipped; 705 of 705 hook checks.
+- Next: phase 4, review round 2 (running). After APPROVE the hand mutations, the push, and "gh workflow run scheduled.yml --ref stage-2c/06-ci-weekly": both new jobs green, about 841 documents compared, measured times into the Result note.

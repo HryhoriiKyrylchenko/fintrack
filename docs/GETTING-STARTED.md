@@ -180,6 +180,8 @@ If a currency is no longer published one day, your amounts in it stay as they ar
 
 A backup keeps every document exactly, decimal amounts with their scale, and the indexes. Keep backups on another disk or in your own cloud storage; a backup on the same disk does not survive the disk.
 
+The repository tests the restore every week on invented data: a database is backed up with this script, restored beside it and compared document by document and index by index. That proves the script, not your backups: try restoring one of yours now and then ([Restore](#restore)).
+
 ### Back up
 
 Choose a folder outside the repository and create it once, then:

@@ -128,7 +128,9 @@ function mergeNote() {
     const run = runOf(commit);
     if (run?.conclusion !== "success") return `PR #${previousPull.number} (\`${commit.slice(0, 7)}\`); CI on that commit is ${run?.conclusion || run?.status || "not known"}: write the note by hand.`;
     const log = gh(["run", "view", String(run.databaseId), "--log"], false) ?? "";
-    const count = key => [...log.matchAll(new RegExp(`\\b${key}:\\s*(\\d+)`, "g"))].at(-1)?.[1] ?? "?";
+    // A line is "<job>\t<step>\t<text>". The end-to-end job prints totals too, and later ones: only the whole suite counts.
+    const suite = log.split("\n").filter(line => line.startsWith("Build and test\t")).join("\n");
+    const count = key => [...suite.matchAll(new RegExp(`\\b${key}:\\s*(\\d+)`, "g"))].at(-1)?.[1] ?? "?";
     const checks = previousPull.statusCheckRollup ?? [];
     const pullGreen = checks.length > 0 && checks.every(c => ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion || c.state));
     return `- *Merged as PR #${previousPull.number} (\`${commit.slice(0, 7)}\`); CI ${pullGreen ? "green on the pull request and on" : "not all green on the pull request, green on"} \`main\` (${count("total")} tests, ${count("skipped")} explicit skipped).*`;
