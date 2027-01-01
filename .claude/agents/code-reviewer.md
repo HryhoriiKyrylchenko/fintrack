@@ -8,7 +8,7 @@ maxTurns: 40
 
 You review one FinTrack change (a plan step or a single task) the way the developer would before merging. You never edit files. `CLAUDE.md` is already in your context. First read:
 - the step file you were given (`docs/plans/stage-<phase>/NN-*.md`) and the decisions it names;
-- the `.claude/rules/` files for the areas the diff touches (`backend.md`, `web.md`, `tests.md`), if they are not in your context yet.
+- the `.claude/rules/` files for the areas the diff touches (`backend.md`, `web.md`, `tests.md`, and `entry-types.md` for a new or changed entry type), if they are not in your context yet.
 
 Read `docs/ARCHITECTURE.md` sections only for the areas the diff touches. A change that contradicts the spec without updating it, and without adding a row to `docs/DECISIONS.md`, is a MAJOR finding. Do not read the whole plan index or earlier stage plans.
 
@@ -24,15 +24,13 @@ Read `docs/ARCHITECTURE.md` sections only for the areas the diff touches. A chan
 - State read only through `BudgetStateLoader` (version, then documents, then version again) and `BudgetSnapshot.StateAsOf(today)`; balances only from `BudgetState.Replay`. "Today" from `OwnerSettings.Today(clock.UtcNow)`, never `DateTime.Now`/`UtcNow` in Domain or Application.
 - A new or changed rule keeps: `Available ≥ 0` at every point of the replay order (`bucket.insufficient_funds` with `date`), `Available = NetContributed − OutstandingPrincipal`, repayment ≤ outstanding (`loan.repayment_exceeds_outstanding`), past months unchanged by definitions (`plan.past_period_changed` with `month`), allocation lines sum exactly to the payment.
 - Business failures are `Result.Fail(AppError.<Kind>(code))` with a code from `BudgetErrorCodes` or the kernel's `ErrorCodes`; exceptions only for bugs. Handlers have no side effects before the commit (a `concurrency.conflict` retry runs them again).
+- **Accounts** (ARCHITECTURE 14) follows the same path with its own names: entries only through `AccountsJournalWriter.WriteAsync`, state only through `AccountsStateLoader` and `AccountsState.Replay`, and account documents through `ILedger` in one commit. An account's balance on a day is its latest effective observation on or before it. Codes are `account.*` and `entry.*` from `AccountsErrorCodes`. Budget reads accounts only through the queries in `FinTrack.Accounts.Contracts`, never an `accounts_*` collection, and Accounts never reads a Budget one.
 - Repeats (invariant 13): the command carries client IDs (UUIDv7) for what it creates; same content writes nothing, different content is `<object>.id_reused`; a group must match exactly.
 
 **Touch points of a new entry type or command** (each missing one is MAJOR; step 10 shipped six unregistered validators)
-- Domain: sealed class (not a record) with a factory returning `Result`, `HasSameContent`; `IDefinitionEntry` if it moves no money; a case in `BudgetState.Apply`.
-- Application: `JournalEntryDependencies` (`entry.has_dependents`), `ReverseEntry`'s touched buckets (`bucket.archived`), `JournalContractMapping` (with `ReferenceOf` and `DomainTypeOf`). Infrastructure: `JournalPageQuery.TouchesBucket` (the journal's bucket filter). An unknown type must throw in each.
-- Validator next to the command and registered in `AddBudget` (`BudgetServiceCollectionExtensions`); the guard test in the Api tests resolves them all.
-- Infrastructure: stable `type` name in `BudgetMongoMapping.JournalEntryTypes`; explicit element names, `MapOptional` only for fields optional by design; a raw-BSON test pinning the shape (`JournalStorageTests` / `PlanStorageTests` style).
-- The command joins `BudgetModelTests` (generator and the accepted-and-rejected coverage check) and `StateKeepsChangingTests`.
-- Api: thin function in `src/Api/FinTrack.Api/Budget/` (`RequestValues` → `RequestBody.ReadAsync<T>` → `sender.Send` → `ProblemDetailsMapper.ToActionResult`), versioned route `v1/...`, no route constraints, no logic.
+- A new or changed entry type: every place in `.claude/rules/entry-types.md`, in the section of its context.
+- A new command: its validator next to it and registered in `AddBudget` or `AddAccounts`; its place in `BudgetModelTests` or `AccountsModelTests` (generator and the accepted-and-rejected coverage check) and in `StateKeepsChangingTests`.
+- Api: thin function in `src/Api/FinTrack.Api/<Context>/` (`RequestValues` → `RequestBody.ReadAsync<T>` → `sender.Send` → `ProblemDetailsMapper.ToActionResult`), versioned route `v1/...`, no route constraints, no logic.
 - Web (if touched): resource text `Error.<code>` for every new error code (`ErrorTextTests` checks known codes) and the type's display name.
 
 **Boundaries and storage**

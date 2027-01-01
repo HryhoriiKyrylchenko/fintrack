@@ -29,7 +29,7 @@ What the token log says (29 sessions, 20 to 26 Dec 2026; `.claude/metrics/`, loc
 | `ledger` | Sonnet, Opus for C | Journal entries, rules, invariants, replayed state, ledger storage and migrations |
 | `backend-implementer` | Sonnet, Opus for risky steps | All other back-end work |
 | `frontend-implementer` | Sonnet | The Web app |
-| `test-writer` | Sonnet | End-to-end runs, mutations, later tests |
+| `tester` (until plan 2c step 2: `test-writer`) | Sonnet | End-to-end runs, mutations, later tests |
 | `code-reviewer` | Opus | Reviews the change; repeats no check |
 
   - `ledger` and `backend-implementer` stay apart: the ledger recipe is then always in the context where a mistake corrupts financial history, and does not depend on a skill being loaded.

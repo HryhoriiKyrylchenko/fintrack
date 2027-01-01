@@ -14,7 +14,7 @@ export function stepContext(repo, check) {
     write(repo, "CLAUDE.md", "Plan index: `docs/plans/stage-9-plan.md` (approved).\n");
     const table = (...statuses) => `# Plan\n\n## Rules for every step\n\n- The rule.\n\n## Steps\n\n| # | Step | Cx | Agent | Depends on | Status |\n|---|---|---|---|---|---|\n${
         [["1", "01-a", "approval"], ["2", "02-b", "1"], ["2b", "02b-c", "1 to 2"], ["3", "03-d", "all"], ["4", "04-e", "1 to 3"]]
-            .map(([n, name, on], i) => `| ${n} | [Step ${name}](stage-9/${name}.md) | M | \`ledger\` on Opus, then \`test-writer\` | ${on} | ${statuses[i] ?? "todo"} |`).join("\n")}\n\n## Phase 9 is complete when\n`;
+            .map(([n, name, on], i) => `| ${n} | [Step ${name}](stage-9/${name}.md) | M | \`ledger\` on Opus, then \`tester\` | ${on} | ${statuses[i] ?? "todo"} |`).join("\n")}\n\n## Phase 9 is complete when\n`;
     write(repo, "docs/plans/stage-9-plan.md", table("done", "done", "todo", "todo"));
     for (const name of ["01-a", "02-b", "02b-c", "03-d", "04-e"]) {
         write(repo, `docs/plans/stage-9/${name}.md`, `# Step ${name}\n\nBranch: \`stage-9/${name}\`. Decisions: [C2](decisions.md#c2).\nAlso C1.\n`);
@@ -38,7 +38,7 @@ export function stepContext(repo, check) {
     };
 
     run("a step that may begin", ["2b"], 0,
-        ["Ready. Next: git switch -c stage-9/02b-c", "Agent: `ledger` on Opus, then `test-writer`", "Second text.", "Named without a link", "- The rule.", "Merged as PR #7 (`abcdef1`); CI green on the pull request and on `main`", "(12 tests, 3 explicit skipped)", "not measured"],
+        ["Ready. Next: git switch -c stage-9/02b-c", "Agent: `ledger` on Opus, then `tester`", "Second text.", "Named without a link", "- The rule.", "Merged as PR #7 (`abcdef1`); CI green on the pull request and on `main`", "(12 tests, 3 explicit skipped)", "not measured"],
         ["First text.", "Packages", "FAIL", "- ?"]);
     run("dependencies that are not done", ["3"], 1, ["not done yet: 2b"], ["Second text."]);
     run("a step that is done", ["2"], 1, ["the step's status is \"done\""]);
@@ -109,10 +109,12 @@ export function workflowReport(repo, check) {
         event(13, "agent-start", reviewer), event(15, "agent-stop", { ...reviewer, verdict: "CHANGES REQUIRED", note: "" }),
         event(16, "blocked", { ref: "HEAD", tree: "b".repeat(40), missing: ["not reviewed"] }),
         event(20, "agent-start", reviewer), event(21, "agent-stop", { ...reviewer, verdict: "APPROVE", note: "" }),
-        event(40, "agent-start", { agent: "test-writer", id: "t1" }),
+        // Logged under the old name and stopped under the new one: one run of one agent.
+        event(30, "agent-start", { agent: "test-writer", id: "t2" }), event(33, "agent-stop", { agent: "tester", id: "t2" }),
+        event(40, "agent-start", { agent: "tester", id: "t1" }),
         { ...event(22, "blocked", { missing: ["another branch"] }), branch: "other" },
     ]);
-    run("no session logged yet", 0, ["12 of 12 events belong to no logged session"], ["| Session |"]);
+    run("no session logged yet", 0, ["14 of 14 events belong to no logged session"], ["| Session |"]);
 
     const agent = (name, cacheRead, agentCtx = null) => ({ agent: name, model: "m", turns: 2, firstCtx: 20000, agentCtx, peakCtx: 90000, input: 1, cacheWrite: 1, cacheRead, output: 1000 });
     const session = (id, from, to, agents) => ({ session: id, from: at(from), to: at(to), agents });
@@ -120,14 +122,27 @@ export function workflowReport(repo, check) {
         session("aaaaaaaa-1", 0, 10, [agent("main", 999000000)]), // resumed: the next line replaces it
         session("aaaaaaaa-1", 0, 30, [agent("main", 3000000, 50000), agent("ledger (slice 1)", 1000000)]),
         session("bbbbbbbb-2", 50, 55, [agent("main", 7000000)]),
+        session("cccccccc-3", 30, 33, [agent("test-writer (old run)", 0), agent("test-writer", 0), agent("tester", 0)]),
     ]);
     run("a whole run", 0, [
-        "first to last event: 40 min", "| ledger `l1` | 1 | 5 min | - |", "| code-reviewer `r1` | 2 | 1 min | APPROVE |", "| test-writer `t1` | 1 | no end logged | - |",
+        "first to last event: 40 min", "| ledger `l1` | 1 | 5 min | - |", "| code-reviewer `r1` | 2 | 1 min | APPROVE |", "| tester `t1` | 1 | no end logged | - |", "| tester `t2` | 1 | 3 min | - |", "| tester (old run) |", "| `cccccccc` | tester |",
         "Review rounds: 2 (CHANGES REQUIRED, APPROVE)", "2 runs, 1 failed", "files changed during the run", "Blocked pushes: 1", "not reviewed",
-        "1 of 12 events belong to no logged session", "| 20.0k | 50.0k | 90.0k | 3.0M |", "| **total** | | | 4 | | | | 4.0M |", "75 % of the cache reads",
-    ], ["another branch", "bbbbbbbb", "999.0M", "helper", "orchestrator"]);
+        "1 of 14 events belong to no logged session", "| 20.0k | 50.0k | 90.0k | 3.0M |", "| **total** | | | 10 | | | | 4.0M |", "75 % of the cache reads",
+    ], ["another branch", "bbbbbbbb", "999.0M", "helper", "orchestrator", "test-writer"]);
     run("an unknown branch", 1, ["The log has: stage-9/01-x, other"], [], ["nope"]);
     run("no branch", 1, ["usage:"], [], []);
+
+    // The token counts of a transcript name its subagents by their metadata: here an invented one under each name.
+    const usage = join(resolve(scripts, "..", ".."), ".claude/skills/token-usage/scripts/token-usage.mjs");
+    const reply = JSON.stringify({ timestamp: at(0), message: { id: "m1", role: "assistant", model: "m", content: [], usage: { input_tokens: 1 } } });
+    write(repo, "transcripts/s.jsonl", `${reply}\n`);
+    for (const [file, meta] of [["a", { agentType: "test-writer", description: "slice 1" }], ["b", { agentType: "tester" }], ["c", { agentType: "test-writer" }]]) {
+        write(repo, `transcripts/s/subagents/${file}.jsonl`, `${reply}\n`);
+        write(repo, `transcripts/s/subagents/${file}.meta.json`, JSON.stringify(meta));
+    }
+    const counted = spawnSync(process.execPath, [usage, "--session", join(repo, "transcripts/s.jsonl"), "--json"], { cwd: repo, encoding: "utf8" });
+    const named = counted.status === 0 ? JSON.parse(counted.stdout).agents.map(a => a.agent).sort().join(", ") : "";
+    check("token-usage: the old and the new agent name are one agent", named === "main, tester, tester, tester (slice 1)", `exit ${counted.status}. ${named} ${counted.stderr}`);
 }
 
 function write(repo, path, content) {

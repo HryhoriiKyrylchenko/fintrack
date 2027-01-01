@@ -70,20 +70,20 @@ Rules for every step: <copy and adapt the "Rules for every step" section of stag
 ## Verification of the whole phase
 ```
 
-Step 1 of a stage records the approved decisions in ARCHITECTURE (with rows in `docs/DECISIONS.md`), `CLAUDE.md`, `.claude/rules/`, `docs/CONVENTIONS.md` and DESIGN, with no code. The last steps are mutation testing (skill `mutation-testing`, results in `docs/testing/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md`.
+Step 1 of a stage records the approved decisions in ARCHITECTURE (with rows in `docs/DECISIONS.md`), `CLAUDE.md`, `.claude/rules/`, `docs/CONVENTIONS.md` and DESIGN, with no code. The last steps are mutation testing (skill `mutation-testing`, results in `docs/testing/test-audit.md`) and a verification and docs-sync step that moves "Current phase" in `CLAUDE.md` and brings the agents up to date (skill `finish-step`, item 8).
 
 ## Assigning agents (the cheapest one that can do the step well)
 - Ledger write path or replayed state (Budget, Accounts, later every journal-backed context: new entry types, commands, rules, invariants, calculations), a ledger's skeleton, moves between ledgers and their migrations → `ledger`.
 - Every other back-end step: read-only queries, reports, DTOs and their functions, the shared kernel, `FinTrack.Shared.Infrastructure` (`ILedger`, serialization, outbox, FX), work across contexts through `Contracts` and the outbox, a new context's skeleton that is not a ledger, auth, stored-format changes that need an upcaster, scripts, CI, refactors and mechanical copies → `backend-implementer`.
 - The test between the two: does the work write journal entries or change replayed state? Then `ledger`. A step with both is split into slices, one agent each, and the step file says so.
 - Web → `frontend-implementer`.
-- Mutation-testing and test-audit steps, tests added after the fact → `test-writer` (the project's agent; it also does each step's verification run).
+- Mutation-testing and test-audit steps, tests added after the fact → `tester` (the project's agent; it also does each step's verification run).
 - Bugs and failing builds or tests → the agent that owns the area, with the skill `fix-bug`; a fix that touches an invariant or the write path → `ledger`.
 - Docs-only steps (R) → the orchestrator. Every step → `code-reviewer` afterwards.
 - Name project agents only (`.claude/agents/`): other machines do not have the same global ones.
-- If a step fits no agent (for example the first Investments slice before an investments specialist exists), say so in the plan and propose one. Planned: an Investments specialist with the phase 3 plan; nothing for cloud, auth or deployment before phase 6.
-- Models: `ledger`, `backend-implementer`, `frontend-implementer` and `test-writer` run on Sonnet; `code-reviewer`, `plan-reviewer` and you on Opus. The orchestrator passes Opus for a complex (C) `ledger` step, and for `backend-implementer` work on the kernel, `Shared.Infrastructure`, auth or an upcaster; write "on Opus" in the step's Agent field. Mark a ledger step C when a mistake in it would be hard for tests and review to catch (a new allocation or ordering calculation, a tie-break), not only when it is long.
-- **code-reviewer** (project) reviews every step; do not add review steps.
+- If a step fits no agent, say so in the plan and propose one. No separate Investments agent is planned: `ledger` is extended for its journals, and the phase 3 plan decides finally. Nothing for cloud, auth or deployment before phase 6.
+- Models: `ledger`, `backend-implementer`, `frontend-implementer` and `tester` run on Sonnet; `code-reviewer`, `plan-reviewer` and you on Opus. The orchestrator passes Opus for a complex (C) `ledger` step, and for `backend-implementer` work on the kernel, `Shared.Infrastructure`, auth or an upcaster; write "on Opus" in the step's Agent field. Mark a ledger step C when a mistake in it would be hard for tests and review to catch (a new allocation or ordering calculation, a tie-break), not only when it is long.
+- **code-reviewer** (project) reviews every step, and **plan-reviewer** checks every C step once before its code; do not add review steps.
 
 ## Step quality
 - Vertical slices: domain → handler → storage → function → UI, tests first; each step leaves `main` building and green and the app usable (stored data from earlier phases stays readable).

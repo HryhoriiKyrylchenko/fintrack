@@ -92,7 +92,9 @@ function report(file, sources, json, markdown) {
             let name = f;
             if (existsSync(meta)) {
                 const m = JSON.parse(readFileSync(meta, "utf8"));
-                name = `${m.agentType ?? "agent"}${m.description ? ` (${m.description})` : ""}`;
+                // The agent `test-writer` is `tester` since plan 2c step 2: both are the same agent.
+                const type = m.agentType === "test-writer" ? "tester" : m.agentType ?? "agent";
+                name = `${type}${m.description ? ` (${m.description})` : ""}`;
             }
             rows.push([name, analyse(join(subDir, f))]);
         }

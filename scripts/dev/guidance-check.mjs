@@ -6,6 +6,12 @@
 // 1. The frontmatter of agents, skills and rules. Claude Code ignores a field it does not know without a word.
 // 2. The agents of the plan steps that are not done: each name exists in .claude/agents. Finished steps are history.
 // 3. The relative links, images and #fragments of every *.md.
+// 4. The names in backticks in agents and rules, without the frontmatter and the code blocks:
+//    - a repository path exists among the files and folders git lists, or is ignored. A path is a word with a known
+//      extension, with a "/" at its end, or with a "/" and a first part that names a folder. It may start at any
+//      folder, and <x>, NN, *, ** and ... stand for anything.
+//    - a PascalCase name is a word of a .cs, .razor or .csproj file that git lists. Not looked at: commands,
+//      PowerShell's [type]::member, hyphenated words, tool names of Claude Code and the exceptions below.
 //
 // It looks at the files that git lists, so names are case-exact as on Linux, and it never reads an ignored file.
 //
@@ -38,9 +44,27 @@ const builtInAgents = ["Explore", "Plan", "general-purpose"];
 // Words that an Agent field of a plan may put in backticks and that are no agent: a database, a branch, a model.
 const notAgents = new Set(["fintrack", "main", ...modelAliases]);
 
+// Check 4. A word with one of these endings is a file.
+const fileName = /\.(?:md|mjs|js|json|ps1|cs|razor|csproj|resx|props|targets|css|html|yml|yaml|sln|slnx|editorconfig)$/;
+// A span that starts with one of these and goes on is a command, and one with "]::" is PowerShell: their words are
+// no C# names of this repository.
+const notCode = /^(?:claude|dotnet|gh|git|grep|mongosh|node|npm|pwsh|python3?|sed)\s|\]::/;
+// Words that look like a path and are none.
+const notPaths = new Set([
+    "stage-<phase>/NN-short-name", // the form of a branch name
+    "NN-short-name.md", // the form of a step file's name
+    "*.session.json", "<database>.session.json", // written by an end-to-end run, into the ignored TestResults
+]);
+// PascalCase words that are no C# names of this repository. Keep it short.
+const notNames = new Set([
+    "AzureFunctionsJobHost__id", // a setting of the Functions host, named as the one not to use
+    "NuGetAudit", // an MSBuild property of the SDK that no project sets
+    "TValidator", // a type parameter in a signature of a NuGet package
+]);
+
 const findings = [];
 let root, files, folders;
-let guidanceFiles = 0, pendingRows = 0, links = 0;
+let guidanceFiles = 0, pendingRows = 0, links = 0, names = 0;
 
 try {
     root = git("rev-parse", "--show-toplevel").trim();
@@ -55,6 +79,7 @@ try {
         else if (/^\.claude\/rules\/.+\.md$/.test(path)) checkRule(path);
     }
     for (const path of [...files].sort()) if (/^docs\/plans\/[^/]+-plan\.md$/.test(path)) checkPlan(path, agents);
+    checkNames([...files].sort().filter(path => isAgent(path) || /^\.claude\/rules\/.+\.md$/.test(path)));
     const documents = new Map();
     for (const path of [...files].sort()) if (path.endsWith(".md")) checkLinks(path, documents);
 } catch (error) {
@@ -63,7 +88,7 @@ try {
 }
 
 for (const finding of findings) console.log(finding);
-console.log(`guidance-check: ${findings.length} findings; ${guidanceFiles} agents, skills and rules, ${pendingRows} pending plan rows, ${links} links.`);
+console.log(`guidance-check: ${findings.length} findings; ${guidanceFiles} agents, skills and rules, ${pendingRows} pending plan rows, ${links} links, ${names} names in backticks.`);
 process.exit(findings.length ? 1 : 0);
 
 function git(...args) {
@@ -260,10 +285,92 @@ function agentNames(text) {
     return [...text.matchAll(/`([^`]+)`/g)].map(match => match[1]).filter(name => /^[a-z][a-z-]*$/.test(name) && !notAgents.has(name));
 }
 
+// ---- Names in backticks ----
+
+function checkNames(paths) {
+    const words = new Set();
+    for (const path of files) if (/\.(?:cs|razor|csproj)$/.test(path)) for (const [word] of read(path).matchAll(/\w+/g)) words.add(word);
+    const entries = [...files, ...folders].filter(Boolean);
+    const folderNames = [...new Set([...folders].filter(Boolean).map(folder => posix.basename(folder)))];
+    const missing = [];
+    for (const path of paths) {
+        const { visible, spans } = markdown(path);
+        for (const { index, text } of spans) {
+            const line = visible.slice(0, index).split("\n").length;
+            const rest = [];
+            for (const word of text.trim().split(/\s+/)) {
+                const target = word.replace(/[,;:]+$/, "").replace(/#.*$/, "").replace(/^(?:\.\.?\/)+/, "");
+                if (!isPath(target, folderNames)) {
+                    rest.push(word);
+                    continue;
+                }
+                names++;
+                if (!notPaths.has(target) && !exists(target, entries)) missing.push({ path, line, target });
+            }
+            if (!notCode.test(text.trim())) checkWords(path, line, rest.join(" "), words);
+        }
+    }
+    // An ignored file or folder (local settings, build output) is in no list and still right.
+    const skipped = ignored(missing.map(({ target }) => target));
+    for (const { path, line, target } of missing) {
+        if (!skipped.has(target)) report(path, line, `the path "${target}" is not among the files and folders git lists (case counts)`);
+    }
+}
+
+// A route or a slash command starts with "/", and a URL, a MIME type or code has characters that no path here has.
+function isPath(word, folderNames) {
+    if (!/^[\w.\-/<>*]+$/.test(word) || word.startsWith("/")) return false;
+    if (fileName.test(word) || word.endsWith("/")) return true;
+    if (!word.includes("/")) return false;
+    const first = new RegExp(`^${pattern(word.split("/")[0])}$`);
+    return folderNames.some(name => first.test(name));
+}
+
+// At any folder of the tree. A name without an extension may also be that of a C# file or a component.
+function exists(word, entries) {
+    const folder = word.endsWith("/");
+    const end = folder || fileName.test(word) ? "" : "(?:\\.cs|\\.razor)?";
+    const full = new RegExp(`(?:^|/)${pattern(word.replace(/\/$/, ""))}${end}$`);
+    return entries.some(entry => full.test(entry) && (!folder || folders.has(entry)));
+}
+
+// The placeholders of the guidance as a regular expression.
+function pattern(word) {
+    const wildcards = { "**": ".*", "...": ".*", "*": "[^/]*" };
+    return word.split(/(\*\*|\*|<[^<>]*>|(?<![A-Za-z])NN(?![A-Za-z])|\.\.\.)/)
+        .map((part, i) => i % 2 ? wildcards[part] ?? "[^/]+" : part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+        .join("");
+}
+
+function ignored(paths) {
+    if (paths.length === 0) return new Set();
+    try {
+        return new Set(execFileSync("git", ["check-ignore", "-z", "--stdin"], { cwd: root, encoding: "utf8", input: paths.join("\0"), stdio: ["pipe", "pipe", "pipe"] }).split("\0"));
+    } catch (error) {
+        if (error.status === 1) return new Set(); // none of them
+        throw error;
+    }
+}
+
+function checkWords(path, line, text, words) {
+    // <x> is a placeholder after "." or before the rest of a name (<Context>MongoMapping), and * next to a name.
+    // Anywhere else, what is between < and > is a name: a type argument or a component.
+    const marked = text.replace(/(?<=\.)<\w+>|<\w+>(?=\w)|\*/g, "\u0001");
+    for (const [word] of marked.matchAll(/(?<![\w\u0001-])[\w\u0001]+(?![\w\u0001-])/g)) {
+        const parts = word.split("\u0001");
+        const literal = parts.join("");
+        // PascalCase: a capital first, and a small letter somewhere; not NU1903, V1 or T.
+        if (!/^[A-Z]/.test(literal) || !/[a-z]/.test(literal) || notNames.has(literal) || knownTools.has(literal)) continue;
+        names++;
+        if (parts.length === 1 ? words.has(word) : [...words].some(found => new RegExp(`^${parts.join("\\w+")}$`).test(found))) continue;
+        report(path, line, `"${word.replaceAll("\u0001", "*")}" is not a name in any .cs, .razor or .csproj file`);
+    }
+}
+
 // ---- Markdown ----
 
 // Two copies of a document with the same lines and columns: "visible" without code blocks, comments and
-// frontmatter; "prose" also without inline code.
+// frontmatter; "prose" also without inline code. "spans" is that inline code, with its place.
 function markdown(path) {
     const lines = read(path).split("\n");
     if (lines[0] === "---") {
@@ -301,6 +408,7 @@ function markdown(path) {
     const erase = (from, to, ...copies) => {
         for (let i = from; i < to; i++) if (text[i] !== "\n") for (const copy of copies) copy[i] = " ";
     };
+    const spans = [];
     const token = /\\[\s\S]|`+|<!--/g;
     const paragraphEnd = /\n[ \t]*\n/g;
     for (let match; (match = token.exec(text));) {
@@ -320,10 +428,11 @@ function markdown(path) {
             const end = close.exec(text);
             if (!end || end.index >= limit) continue;
             erase(match.index, close.lastIndex, prose);
+            spans.push({ index: match.index, text: text.slice(token.lastIndex, end.index) });
             token.lastIndex = close.lastIndex;
         }
     }
-    return { visible: visible.join(""), prose: prose.join("") };
+    return { visible: visible.join(""), prose: prose.join(""), spans };
 }
 
 // The fragments that a document answers to: its headings by GitHub's rules, and its HTML ids and names.

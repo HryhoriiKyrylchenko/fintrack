@@ -15,16 +15,29 @@ Do not wait for the developer between these phases, unless that list says so. St
 
 `node scripts/dev/step-context.mjs <step>` prints the preflight, the step file, the decisions it links, the stage's rules, and the previous step's merge note and token block. If it fails, tell the developer what is missing and stop. Settle a check marked "?" by hand, or ask.
 
-- **On the step's own branch** the step has begun. Read the Handover block at the end of the step file and `git diff --stat main`, then go on at the phase it names. Without a Handover block, tell the developer what the branch holds and ask where to go on.
+- **On the step's own branch** the step has begun. Read the Handover block at the end of the step file and `git diff --stat main`, then go on where it says, which can be in the middle of a phase. If the tree holds more than the block says, the last session stopped early: trust the tree, and check the difference first. Without a Handover block, tell the developer what the branch holds and ask where to go on.
 - **On `main`,** switch to the branch it names. Then record the previous step, if the output says something is missing, as the first commit `docs: record step N's merge and token usage`:
   - the merge note, at the end of that step's Result note;
   - the token block, under "Later steps" in `.claude/skills/token-usage/results.md`: fill in the step and its kind, shorten the agent names, leave out a session that worked on something else and only names the branch, merge the sessions of one step into one block, and write one line on what was learned, compared with a step of similar kind. "No ended session" is no reason to stop: say so in the pull request.
+
+## Handover, in every phase
+
+The step file ends with a block "Handover" while the step runs. **Replace it, never add to it,** after every slice and every phase, so that a session that crashes or stops early leaves its decisions behind, not only a diff. A few lines:
+- what is done (files) and the last test total;
+- each decision taken;
+- what comes next: the phase, and the place in it if it is half done, such as "phase 2, slice 2 of 3" or "phase 4, fix round 1, findings 2 and 3 are open";
+- what the next session needs from the scratchpad, copied: it does not have that folder.
+
+The block is in `docs/plans/`, so it makes no gate stale.
+
+**When to stop and hand over:** before a break of more than an hour, in any phase; and at the next good place once your context is over 150k tokens. That number is a guide, not a limit: finish a fix round that is almost done. Tell the developer the size and: "Start a new session with `/run-plan-step N`; it goes on from the handover."
 
 ## 1. Premise check
 
 Check with Grep that the files, types and behaviour that the step names are still so. Then show the developer the step in a few lines: the slices, the agents, and your recommendation where there is a trade-off. Go on without waiting.
 
-- The step no longer fits the code: `planner`, mode drift, with what you found. If it changed a C step, `plan-reviewer` checks the step before code is written.
+- The step no longer fits the code: `planner`, mode drift, with what you found.
+- **A C step:** `plan-reviewer` checks the step file once, before any code is written, also after a drift. CHANGES REQUIRED: settle what the decisions already answer in the step file, send the rest to `planner` (mode drift), and have the changed step checked once more. M and R steps get no such check.
 - A decision is the developer's: ask now, not in the middle. Record the answer under "Decided with the developer before the step".
 
 ## 2. Implement
@@ -36,9 +49,9 @@ Brief the agent with only what it needs:
 - "Do not read the whole plan, `docs/DECISIONS.md` or earlier stage plans unless the step file sends you there."
 - "Report each doubt as a decision for the orchestrator; do not settle it yourself."
 
-**A C step runs in slices,** each a new agent call with a fresh context: first Domain and Application with their tests, then what touches storage, the Api or another context. Use the step file's own parts if it has them. After each slice, read its diff against the decided block and settle its doubts. The next brief adds what the last slice built (files, decisions, tests) and "build on the working tree; do not restructure the earlier slice unless a test forces it".
+**A C step runs in slices,** each a new agent call with a fresh context: first Domain and Application with their tests, then what touches storage, the Api or another context. Use the step file's own parts if it has them. After each slice, check what touches money rules or stored formats against the decided block, settle its doubts, and replace the Handover block. The next brief adds what the last slice built (files, decisions, tests) and "build on the working tree; do not restructure the earlier slice unless a test forces it". Do not split an M or R step, or a short C slice, to save tokens: short slices save nothing.
 
-Read the code yourself, fixes included: a fix can hide the gap that it should close.
+**What you read:** before the first delegation nothing but search results. Afterwards the code that touches money rules, stored formats or an agent's doubt, fixes of these included: a fix can hide the gap that it should close. `code-reviewer` reads the rest.
 
 Before phase 3, settle every doubt that a look at the code can answer, also one about the UI (a z-index, a breakpoint). Only a doubt that needs the running app goes to the end-to-end run, as a scenario row.
 
@@ -48,17 +61,17 @@ Before phase 3, settle every doubt that a look at the code can answer, also one 
 2. Run `pwsh scripts/dev/verify.ps1` in the background, and nothing else that builds. It must pass on the content that is reviewed. Do not pipe its output: a pipe hides the exit code. When it ends, read `node .claude/hooks/gate.mjs status`; only that shows that the pass was recorded.
 3. A failure goes to the agent that owns the code, with the log's path. Find the cause of a failure that nobody can explain; do not run it again until it passes.
 
-**Handover.** Then write a "Handover" block at the end of the step file: what was built (files), each decision taken, the test total, the phase that comes next and what is left. `verify.ps1` and `gate.mjs status` print the size of your context. Over 150k tokens, stop here and tell the developer the size and: "Start a new session with `/run-plan-step N`; it goes on from the handover." Otherwise go on. Copy what the next session needs from the scratchpad into the block: a new session does not have that folder.
+4. Replace the Handover block. Over 150k tokens (`verify.ps1` and `gate.mjs status` print the size of your context), hand over here.
 
 ## 4. Validate
 
 Run these two at the same time. Neither changes a file in the repository, and nobody edits until both have replied: a verdict counts only for the content that the reviewer began with.
 - **`code-reviewer`:** the step file, the branch, the output of `verify.ps1`, each decision taken during the step, and the agents' reports or result files behind each claim of a check ("applied by hand", "each", "all"), for its verdict. "Check the docs against the code, and each claim of a check against the reports: a claim that says more than they do is a finding. No builds and no test runs."
-- **`test-writer`, job 1, the end-to-end run only,** if the step asks for one: the scenario rows, the label for `e2e-session.ps1` (the step's number) and the edge cases. "Change no file in the repository. Use the helpers of the skill `e2e-run`; say what they lack." The run starts the app, which builds, so `verify.ps1` must have ended.
+- **`tester`, job 1, the end-to-end run only,** if the step asks for one: the scenario rows, the label for `e2e-session.ps1` (the step's number) and the edge cases. "Change no file in the repository. Use the helpers of the skill `e2e-run`; say what they lack." The run starts the app, which builds, so `verify.ps1` must have ended.
 
-Then:
+Replace the Handover block with the verdict and the open findings. Then:
 - **CHANGES REQUIRED, or a fault in the run:** a fix round (orchestrator.md, "Escalation"), then `verify.ps1` and the review again. Repeat the end-to-end run only for what the fix touches. MINOR findings are fixed in the same round, or listed in the Result note.
-- **APPROVE:** `test-writer` makes the 3 to 5 hand mutations (not after a Stryker round, `finish-step`, item 2), each with the test project that should catch it, in one run of `scripts/dev/mutate.mjs`. That works on a copy, so both gates hold. Take the outcomes from its result file. A mutation that survives needs a test, which makes both gates stale.
+- **APPROVE:** `tester` makes the 3 to 5 hand mutations (not after a Stryker round, `finish-step`, item 2), each with the test project that should catch it, in one run of `scripts/dev/mutate.mjs`. That works on a copy, so both gates hold. Take the outcomes from its result file. A mutation that survives needs a test, which makes both gates stale.
 - Open two to four screenshots yourself: the main result at 360 px dark and at 1280 px light, and what the run flags.
 
 ## 5. Close

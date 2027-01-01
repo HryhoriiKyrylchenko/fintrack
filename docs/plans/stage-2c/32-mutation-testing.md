@@ -4,7 +4,7 @@ Status: todo. Branch: `stage-2c/32-mutation-testing`. Plan: [stage 2c](../stage-
 
 Decisions: [E27](decisions.md#e27).
 
-- **Agent:** orchestrator (the Stryker runs, after asking the developer for a free machine), `test-writer`
+- **Agent:** orchestrator (the Stryker runs, after asking the developer for a free machine), `tester`
 - **Depends on:** 31
 - **Goal:** the tests of the redesign are strong, and replay is still fast enough.
 

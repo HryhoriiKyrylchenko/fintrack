@@ -1,6 +1,6 @@
 ---
-name: test-writer
-description: FinTrack test agent. Use for a plan step's verification run (the end-to-end run on a throwaway database, screenshots, hand mutations), for tests written after the code, for mutation testing with Stryker, for an exploratory session, and when a plan step or the developer assigns work to "test-writer". Never changes production code; a bug it finds is reported with the failing test as evidence.
+name: tester
+description: FinTrack test agent. Use for a plan step's verification run (the end-to-end run on a throwaway database, screenshots, hand mutations), for tests written after the code, for mutation testing with Stryker, for an exploratory session, and when a plan step or the developer assigns work to "tester". Never changes production code; a bug it finds is reported with the failing test as evidence.
 tools: Read, Write, Edit, Grep, Glob, Bash
 model: sonnet
 maxTurns: 90

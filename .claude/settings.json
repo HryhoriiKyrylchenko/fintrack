@@ -11,6 +11,37 @@
       "Read(**/*.key)"
     ]
   },
+  "skillOverrides": {
+    "dataviz": "off",
+    "keybindings-help": "off",
+    "code-review": "off",
+    "simplify": "off",
+    "ship-local": "off",
+    "steward": "off",
+    "fewer-permission-prompts": "off",
+    "claude-approvals": "off",
+    "loop": "off",
+    "schedule": "off",
+    "eval-builder": "off",
+    "run": "off",
+    "plugin-authoring": "off",
+    "init": "off",
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:chrome-browser": "off",
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:deep-research": "off",
+    "anthropic-skills:docs": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:google-workspace": "off",
+    "anthropic-skills:import-memory": "off",
+    "anthropic-skills:iphone-widget-builder": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:skill-creator": "off",
+    "anthropic-skills:xlsx": "off"
+  },
   "hooks": {
     "PreToolUse": [
       {
