@@ -1,6 +1,6 @@
 # Step 1. Record the decisions of stage 2c (R)
 
-Status: todo. Branch: `stage-2c/01-record-decisions`. Plan: [stage 2c](../stage-2c-plan.md).
+Status: done. Branch: `stage-2c/01-record-decisions`. Plan: [stage 2c](../stage-2c-plan.md).
 
 Decisions: all of [decisions.md](decisions.md); mainly [E2](decisions.md#e2), [E3](decisions.md#e3) and [E26](decisions.md#e26).
 
@@ -32,3 +32,19 @@ Decisions: all of [decisions.md](decisions.md); mainly [E2](decisions.md#e2), [E
 - `node scripts/dev/guidance-check.mjs` is clean.
 - `git diff --stat main` lists only `CLAUDE.md` and files in `docs/`.
 - Every row of the table "Contradictions found" in decisions.md has its place in ARCHITECTURE.
+
+## Result
+
+**Result (1 Jan 2027):** the decisions of stage 2c stand in the specification, beside the text that is still true. No code.
+
+- **Built:** `CLAUDE.md` (current phase, plan index, rule 6, the currency line); `docs/ARCHITECTURE.md` ("Planned in plan 2c" paragraphs in 2.2, 2.3, 2.6, 3, 4.1 to 4.9, 7, 13.1, 13.4, 14, 14.1, 14.2 and 14.4; changed in place: 5.5, 8, 13.2, 13.3); `docs/DECISIONS.md` (24 rows: E1 to E20 and E23 to E26); `docs/DESIGN.md` 8 and 9; `docs/plans/before-phase-3.md`; the merge note of stage 2 step 33.
+- **Settled during the step** (each checked by `code-reviewer`):
+  1. Roadmap text (5.5, 8, 13.2, 13.3) is changed in place, because it describes no code; everything else is added beside the text that is still true. A yearly summary, which E26 does not name, stays in 13.3 without a phase.
+  2. E8 has a decision row and a place in ARCHITECTURE 3, though the plan does not mark it "changes the spec": its rate of a day is what E11 builds on. E1, E23, E24 and E25 have rows because they change earlier rows. E21, E22, E27 and E28 have none; E12's row covers the open item of E27 about a missing rate.
+  3. Earlier rows of the log are not edited; each new row names what it replaces or refines.
+  4. ARCHITECTURE 14.4 says that an own-account transfer that moves a bucket's money is a `Move`. That is read from E5, not written there in these words. Section 8 (phase 5a) says the same.
+  5. ARCHITECTURE 2.7 ("CI") still says that the browser suite runs weekly: step 5 changes it.
+  6. Step 33 of stage 2 has no token block: this step asks for its merge note only.
+- **Found in review:** APPROVE in two rounds. The first had three MINOR findings in ARCHITECTURE, all fixed: section 8 still gave phase 5a every own-account transfer; invariant 11 was missing from the planned invariants of section 7; 2.6 and 14.2 said "has money there" where E6 says "a non-zero place". The second had none.
+- **Verified:** `verify.ps1` passed on content `ec1a160012b7`, hygiene and guidance only. Builds, tests and Sonar were left out because no code differs from `main`. `step-context.mjs 2` prints step 2 of stage 2c without `--stage`, and every row of "Contradictions found" has its place.
+- **Not verified:** builds and tests locally (CI runs them); no end-to-end run and no mutations, because there is no code.
