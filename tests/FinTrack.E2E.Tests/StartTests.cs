@@ -19,6 +19,16 @@ public sealed partial class StartTests(AppFixture app) : E2ETest(app)
         await Expect(Page.GetByLabel("Time zone")).ToHaveValueAsync("Europe/Warsaw");
         await Expect(Page.GetByLabel("Number and date format")).ToHaveValueAsync("Polish (Poland) · pl-PL");
         await Expect(screen.Select("Reporting currency")).ToHaveValueAsync("Polish złoty (PLN)");
+        // The proposed values are filled in, and each list still opens whole.
+        var settings = new SettingsPage(Page);
+        await settings.TimeZone.ClickAsync();
+        await settings.ExpectEveryOptionAsync("Africa/Abidjan", "Europe/Warsaw", "Pacific/Auckland");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(settings.Options).ToHaveCountAsync(0);
+        await settings.Locale.ClickAsync();
+        await settings.ExpectEveryOptionAsync("Amharic · am", "Polish (Poland) · pl-PL", "Vietnamese (Vietnam) · vi-VN");
+        await Page.Keyboard.PressAsync("Escape");
+        await Expect(settings.Options).ToHaveCountAsync(0);
         await screen.Button("Save and continue").ClickAsync();
 
         // Saving loads the app again.

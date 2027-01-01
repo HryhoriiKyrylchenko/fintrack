@@ -12,6 +12,37 @@ internal sealed class SettingsPage(IPage page) : Screen(page)
     /// <summary>"Number and date format"; its value ends with the locale's name. The name of a required field ends with an asterisk.</summary>
     public ILocator Locale => Page.GetByRole(AriaRole.Combobox, new() { NameRegex = new Regex(@"^Number and date format\*?$") });
 
+    /// <summary>"Time zone"; the name of a required field ends with an asterisk.</summary>
+    public ILocator TimeZone => Page.GetByRole(AriaRole.Combobox, new() { NameRegex = new Regex(@"^Time zone\*?$") });
+
+    /// <summary>The options of the list that is open.</summary>
+    public ILocator Options => Page.GetByRole(AriaRole.Option);
+
+    public ILocator Option(string name) => Page.GetByRole(AriaRole.Option, new() { Name = name, Exact = true });
+
+    /// <summary>
+    /// That the open list is the whole one, of some hundreds: more than a hundred options, these far apart ones among them. What the
+    /// browser knows is not what this runtime knows, so no exact count.
+    /// </summary>
+    public async Task ExpectEveryOptionAsync(params string[] among)
+    {
+        try
+        {
+            await Expect(Options.Nth(100)).ToBeAttachedAsync();
+        }
+        catch (PlaywrightException)
+        {
+            // The assertion below says what is listed.
+        }
+
+        var listed = await Options.AllInnerTextsAsync();
+        listed.Count.ShouldBeGreaterThan(100, $"Listed: [{string.Join(" | ", listed.Take(5))}]");
+        foreach (var name in among)
+        {
+            await Expect(Option(name)).ToHaveCountAsync(1);
+        }
+    }
+
     /// <summary>Chooses another locale and saves. The app then starts again, and this returns when it has.</summary>
     public async Task SaveLocaleAsync(string locale)
     {

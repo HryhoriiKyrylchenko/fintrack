@@ -15,12 +15,12 @@
     <MudAutocomplete T="string" Label="@L["Settings.TimeZone"]" HelperText="@L["Settings.TimeZone.Help"]"
                      @bind-Value="Model.TimeZone" SearchFunc="SearchTimeZones" MaxItems="null"
                      Required="true" RequiredError="@L["Settings.TimeZone.Required"]"
-                     ResetValueOnEmptyText="true" Variant="Variant.Outlined" Disabled="Busy" />
+                     ResetValueOnEmptyText="true" Strict="false" Variant="Variant.Outlined" Disabled="Busy" />
 
     <MudAutocomplete T="string" Label="@L["Settings.Locale"]" HelperText="@L["Settings.Locale.Help"]"
                      @bind-Value="Model.Locale" SearchFunc="SearchLocales" ToStringFunc="LocaleLabel" MaxItems="null"
                      Required="true" RequiredError="@L["Settings.Locale.Required"]"
-                     ResetValueOnEmptyText="true" Variant="Variant.Outlined" Disabled="Busy" />
+                     ResetValueOnEmptyText="true" Strict="false" Variant="Variant.Outlined" Disabled="Busy" />
 
     @if (ShowRemainderPolicy)
     {
