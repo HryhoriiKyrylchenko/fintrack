@@ -12,7 +12,7 @@ The real database `fintrack` and its restored copies (`fintrack_restored_*`) hol
 | Need | Use |
 |---|---|
 | Layout and screenshots of a Web step; scenario rows of a step; stored documents | `e2e-session.ps1` with `checks.mjs` (sections 1 to 4): the development build, no publish |
-| The regression check of phase 2's scenario and the known browser faults | the suite: `pwsh scripts/run-e2e.ps1` (rules: `.claude/rules/tests.md`). Weekly in CI, at the end of a stage, and on demand when a step changes a page that it covers |
+| The regression check of phase 2's scenario and the known browser faults | the suite: `pwsh scripts/run-e2e.ps1` (rules: `.claude/rules/tests.md`). In CI on every pull request, and on demand before the push when a step changes a page that it covers |
 | Looking for unknown faults that need delayed, lost or missing answers, or the published apps | an exploratory session (section 5) |
 
 Never run two of them at the same time: each builds.

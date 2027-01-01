@@ -46,7 +46,7 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
    - In a step that changes Budget, run the model test once with `CsCheck_Time=20`.
    - Give the counts before and after, taken from the runner's "total:" line.
 5. **End to end** if the step asks for it: the skill `e2e-run`. UI changes are checked at 360 and 1280 px, in light and dark.
-   - When the step changes a page that the end-to-end suite covers, you may also run the suite (`pwsh scripts/run-e2e.ps1`, with `-Filter <class>` for a part of it). It is not required: it runs weekly in CI and at the end of a stage. If a step changes a text, a role or a flow that the suite uses, change the suite in the same step.
+   - When the step changes a page that the end-to-end suite covers, you may also run the suite (`pwsh scripts/run-e2e.ps1`, with `-Filter <class>` for a part of it). It is not required: CI runs the whole suite on every pull request. If a step changes a text, a role or a flow that the suite uses, change the suite in the same step.
 6. **Hygiene:**
    - Edited files have LF endings (`git ls-files --eol`). The `edit-check` hook flags CR, a BOM and invisible characters after each Edit or Write; files written by scripts or shell commands still need this check.
    - `git diff --check main` is clean.

@@ -9,7 +9,7 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { e2eChecks, e2eRefusals, e2eSession } from "./test-e2e.mjs";
@@ -282,7 +282,8 @@ function edits(repo, check) {
 // The samples are put together here, so that this file does not look like it holds a secret itself.
 function hygiene(repo, check) {
     git(repo, "checkout", "-q", "--", ".");
-    const scan = () => spawnSync(process.execPath, [join(repo, "scripts/dev/hygiene.mjs")], { cwd: repo, encoding: "utf8" });
+    const start = git(repo, "rev-parse", "HEAD").trim();
+    const scan = (...args) => spawnSync(process.execPath, [join(repo, "scripts/dev/hygiene.mjs"), ...args], { cwd: repo, encoding: "utf8" });
     const clean = scan();
     check("hygiene: a clean change", clean.status === 0, clean.stdout + clean.stderr);
     const j = (...parts) => parts.join("");
@@ -325,6 +326,45 @@ function hygiene(repo, check) {
     commit(repo, "removed file");
     const history = scan();
     check("hygiene: what a later commit removed is still found", history.status === 1 && /commit \w+: src\/a\.cs:2: .*payment card/.test(history.stdout) && /commit \w+: local\.settings\.json: /.test(history.stdout), history.stdout);
+    git(repo, "reset", "-q", "--hard", start);
+    hygieneInCi(repo, check, scan, j);
+}
+
+// --ci: what CI runs. The runner's user and git settings are not the developer's, so those two checks are left out.
+function hygieneInCi(repo, check, scan, j) {
+    const expect = (name, { status, stdout, stderr }, expected, passed = () => true) =>
+        check(`hygiene: --ci, ${name}`, status === expected && passed(stdout, stderr), `exit ${status}, expected ${expected}. ${stdout.trim()} ${stderr.trim()}`);
+    const card = j("// 4111 1111 ", "1111 1111\n");
+    const skipped = stdout => /e-mail address and home folder are local only/.test(stdout);
+
+    expect("a clean change", scan("--ci"), 0, skipped);
+    write(repo, "src/x.cs", j("ghp", "_", "a1B2".repeat(9), "\n"));
+    expect("a secret in an added line", scan("--ci"), 1, stdout => stdout.includes("a GitHub token"));
+    rmSync(join(repo, "src/x.cs"));
+
+    const email = j("// Someone@", "Work.Test\n"), home = j("// /ho", "me/", userInfo().username, "/notes\n");
+    for (const [name, content, found] of [["e-mail address", email, "e-mail address"], ["home folder", home, "home folder"]]) {
+        write(repo, "src/x.cs", content);
+        expect(`the developer's ${name} is not checked`, scan("--ci"), 0, skipped);
+        const local = scan();
+        check(`hygiene: without --ci the developer's ${name} is found`, local.status === 1 && local.stdout.includes(found) && !local.stdout.includes("local only"), local.stdout + local.stderr);
+        rmSync(join(repo, "src/x.cs"));
+    }
+
+    expect("an unknown option is no base", scan("--c1"), 2, (stdout, stderr) => stderr.includes("unknown option --c1"));
+    expect("an option after the base is not ignored", scan("main", "--ci"), 2, (stdout, stderr) => stderr.includes("unknown option --ci"));
+
+    write(repo, "src/a.cs", `class A { }\n${card}`);
+    commit(repo, "added line");
+    write(repo, "src/a.cs", "class A { }\n");
+    commit(repo, "removed line");
+    expect("what a later commit removed", scan("--ci"), 1, stdout => /commit \w+: src\/a\.cs:2: .*payment card/.test(stdout));
+    expect("the given base is used", scan("--ci", "HEAD"), 0);
+
+    // As on main after a merge: the base is the first parent, so the merged branch's commits are checked.
+    git(repo, "switch", "-q", "main");
+    git(repo, "merge", "-q", "--no-ff", "-m", "merge", "stage-9/01-x");
+    expect("a merge against its first parent", scan("--ci", "HEAD^1"), 1, stdout => /commit \w+: src\/a\.cs:2: .*payment card/.test(stdout));
 }
 
 // A repository in which the real verify.ps1 runs. A stub dotnet, first on the PATH, and a stub Sonar check stand in

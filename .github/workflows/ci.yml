@@ -1,6 +1,13 @@
-# Build, test, publish and check licences on every pull request and on every push to main.
-# The jobs "Build and test" and "Licences" are the required status checks on main (ruleset).
-# Slower checks (mutation testing, explicit tests, the end-to-end suite, newest MongoDB) run weekly: scheduled.yml.
+# Repository checks, build, tests, publish, the end-to-end suite and licences on every pull request and on every
+# push to main.
+# Required status checks on main:
+#   this file:    "Build and test", "Publish", "Licences"
+#   codeql.yml:   "Analyze (actions)", "Analyze (csharp)", "Analyze (javascript-typescript)"
+#   code scanning result (GitHub, no job of ours): "CodeQL"
+# "Repository checks" (this file) is the eighth once the developer has added it (plan 2c step 5: right after that
+# step's merge). "End-to-end tests" is not required yet. The ruleset is set in GitHub, not here: it, not this
+# comment, says what blocks a merge.
+# Slower checks (mutation testing, explicit tests, newest MongoDB) run weekly: scheduled.yml.
 name: CI
 
 on:
@@ -25,6 +32,30 @@ env:
   FINTRACK_TEST_MONGO: mongodb://localhost:27017/?replicaSet=rs0
 
 jobs:
+  # What needs no build: the Claude Code hooks that keep commands away from the real database, and what must never
+  # be published. Needs only Node.js, git and PowerShell, which the runner image has.
+  repository-checks:
+    name: Repository checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # The whole history: the hygiene check reads every commit since its base.
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Self-test of the Claude Code hooks
+        run: node .claude/hooks/test-hooks.mjs
+
+      # Also after a failed self-test, so that one fault does not hide the other. On a pull request the checkout is
+      # GitHub's merge commit and the base is the merge base with origin/main; on main it is the previous commit,
+      # the first parent, so that every commit a merge brought in is checked.
+      - name: Check for secrets and files that must not be published
+        if: ${{ !cancelled() }}
+        run: node scripts/dev/hygiene.mjs --ci ${{ github.ref == 'refs/heads/main' && 'HEAD^1' || '' }}
+
   build-and-test:
     name: Build and test
     runs-on: ubuntu-latest
@@ -33,12 +64,6 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The Claude Code hooks that keep commands away from the real database. A step of this job, not a job
-      # of its own, so that it is part of a required check. Needs only Node.js, git and
-      # PowerShell, which the runner image has.
-      - name: Self-test of the Claude Code hooks
-        run: node .claude/hooks/test-hooks.mjs
 
       # Frontmatter of agents, skills and rules, the agents of pending plan steps, and the links of every *.md.
       - name: Check the guidance files
@@ -145,6 +170,46 @@ jobs:
           name: fintrack-web-${{ github.sha }}
           path: publish/web/wwwroot/
           retention-days: 14
+
+  # The published Api and Web app together, driven in the runner's Chrome on a throwaway database with invented
+  # rates (scripts/run-e2e.ps1, .claude/rules/tests.md). It finds what only shows in the published apps, such as a
+  # trimming fault. The traces, screenshots and logs of a failed run are kept: they hold invented data only.
+  end-to-end:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start MongoDB
+        uses: ./.github/actions/start-mongo
+
+      - name: Set up .NET (version from global.json)
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The runner image has Node.js and Chrome, but not these two. Core Tools downloads its program in an install
+      # script, which npm 12 runs only when it is allowed by name; `func --version` shows whether it ran.
+      - name: Install Azure Functions Core Tools and Azurite
+        run: |
+          npm install --global --allow-scripts=azure-functions-core-tools azure-functions-core-tools@4.16.1 azurite@3.38.0
+          func --version
+
+      # A limit of its own: a step that runs out of time fails the job, so the upload below still runs.
+      - name: Publish and test
+        timeout-minutes: 20
+        run: pwsh scripts/run-e2e.ps1
+
+      - name: Upload traces, screenshots and logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: end-to-end
+          path: TestResults/e2e/
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Every package, transitive ones included, must have a licence from .github/allowed-licences.json:
   # permissive licences only (CLAUDE.md, "Licences"). A package whose licence is given only as a URL

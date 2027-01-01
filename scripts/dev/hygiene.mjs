@@ -1,11 +1,14 @@
 // Checks the files that differ from main (committed, uncommitted and untracked) before a change is published:
 // line endings, invisible characters, trailing blanks, files that must never be committed, and added lines that
-// look like a secret, an account number or the developer's own data. Run by scripts/dev/verify.ps1.
+// look like a secret, an account number or the developer's own data. Run by scripts/dev/verify.ps1 and by CI.
 //
 //   node scripts/dev/hygiene.mjs [base]               base: a branch or commit, by default origin/main or main
+//   node scripts/dev/hygiene.mjs --ci [base]          the same without the checks for the developer's own data
 //   node scripts/dev/hygiene.mjs --commits <commit>   only the data checks, in each commit from the base to this one
 //
-// The first form also looks at the commits up to HEAD: what one commit adds and a later one removes is published
+// --ci leaves out the developer's e-mail address and home folder: on a runner, git and the user are not theirs.
+// These two checks are local only. A flag, not the environment: a CI variable must not switch them off unasked.
+// The first two forms also look at the commits up to HEAD: what one commit adds and a later one removes is published
 // with the branch all the same.
 //
 // Exit code: 0 clean, 1 findings, 2 the check could not run. A finding names the rule and never prints a value
@@ -33,13 +36,20 @@ const secrets = [
     ["a MongoDB Atlas address", /\bmongodb\+srv:\/\/[^\s"']*\.mongodb\.net\b/i],
 ];
 
-let findings = 0, inHistory = false;
+let findings = 0, inHistory = false, ci = false;
 const notes = [];
 const report = (where, what) => { findings++; console.log(`${where}: ${what}`); };
 
 try {
-    if (process.argv[2] === "--commits") checkCommits(process.argv[3] ?? "HEAD");
-    else check(process.argv[2]);
+    const args = process.argv.slice(2);
+    const mode = ["--ci", "--commits"].includes(args[0]) ? args.shift() : null;
+    // Never taken for a base: a mistyped option must not change what is checked.
+    const unknown = args.find(arg => arg.startsWith("-"));
+    if (unknown) throw new Error(`unknown option ${unknown}.`);
+    ci = mode === "--ci";
+    if (ci) notes.push("--ci: the checks for the developer's e-mail address and home folder are local only; skipped.");
+    if (mode === "--commits") checkCommits(args[0] ?? "HEAD");
+    else check(args[0]);
 } catch (error) {
     console.error(`hygiene: ${error.message}`);
     process.exit(2);
@@ -77,6 +87,7 @@ function isForbidden(file) {
 }
 
 function personalData() {
+    if (ci) return { email: null, home: null };
     const email = (optional(["config", "user.email"]) ?? "").trim();
     return {
         // The no-reply address of GitHub is public by design.
@@ -92,7 +103,7 @@ function dataIn(line, { email, home }) {
     if (hasIban(line)) found.push("looks like a real IBAN (its check digits are right)");
     if (hasCard(line)) found.push("looks like a payment card number (its check digit is right)");
     if (email && line.toLowerCase().includes(email)) found.push("the developer's e-mail address");
-    if (home.test(line)) found.push("a path in the developer's home folder");
+    if (home?.test(line)) found.push("a path in the developer's home folder");
     return found;
 }
 
