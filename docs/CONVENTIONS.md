@@ -34,7 +34,7 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
   - `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`.
   - Parallel jobs: `Publish` (the Api and the Web app; artifacts on `main`) and `Licences` (every package, transitive ones included, against `.github/allowed-licences.json`, with the local tool `nuget-license`).
   - Actions are pinned to commit SHAs, and Dependabot updates them.
-  - A step builds Debug and Release with 0 warnings before it is reported done.
+  - CI builds Release only. Before a push, `scripts/dev/verify.ps1` also builds Debug once: through the Sonar check, which fails on every compiler or analyzer warning, or by itself when the Sonar check has nothing to build.
 - **Weekly** (`.github/workflows/scheduled.yml`, Mondays and on demand; it never blocks a merge):
   - vulnerable packages;
   - the suite on the newest MongoDB;
@@ -57,7 +57,8 @@ dotnet run                      # from src/Api/FinTrack.Api: builds and starts t
 dotnet run                      # from src/Web/FinTrack.Web; http://localhost:5180 (the Api allows this origin)
 pwsh scripts/dev/sonar-check.ps1 [-All] [-Summary] [-Rule S3358,S6966] [-Base main] [-Download]
                                 # Sonar's C# rules on the files that differ from main (-All: every file); part of the skill finish-step.
-                                # Only the rules the analyzer enables by default run.
+                                # Only the rules the analyzer enables by default run. Exit code 2: it did not run, or the Debug build has
+                                # an error or a warning that is not a Sonar rule (in any file).
                                 # Builds into its own folder under the temp folder. The analyzer is a local tool taken from the NuGet cache
                                 # (-Download fetches it), never a package reference: its licence is not permissive
 pwsh scripts/run-e2e.ps1 [-Filter <class>] [-SkipPublish]

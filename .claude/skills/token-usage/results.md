@@ -405,3 +405,17 @@ The documents in the first session, then review and close in the second.
 | **total** | | 50 | | | 5.1M | 57.6k |
 
 Lesson: less than a fifth of the other docs step that recorded decisions, stage 2 step 15 (5.1M against 28.8M). The orchestrator wrote the documents itself in 16 turns, and the design discussion and the planner were not in these sessions.
+
+### Stage 2c step 2 (guidance files and scripts), sessions `b6ccd9df` and `97596ff8`
+
+The changes in the first session, then review and close in the second.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main (first session) | Opus | 20 | 140.7k | 217.6k | 2.9M | 29.4k |
+| backend-implementer (scripts and self-tests) | Sonnet | 19 | - | 132.4k | 1.8M | 36.2k |
+| main (second session) | Opus | 24 | 48.8k | 99.8k | 1.9M | 11.5k |
+| code-reviewer (review) | Opus | 11 | - | 190.2k | 1.2M | 15.4k |
+| **total** | | 74 | | | 7.8M | 92.5k |
+
+Lesson: half as much again as the docs step before it, stage 2c step 1 (7.8M against 5.1M); the difference is mostly the one implementer (1.8M). The orchestrator wrote the guidance files itself and reached 217.6k before the handover.

@@ -1,7 +1,8 @@
 // Self-test of gate.mjs, scripts/dev/hygiene.mjs and scripts/dev/verify.ps1 (needs pwsh), called by test-hooks.mjs;
 // the sections of test-workflow.mjs (the scripts of the orchestrator), test-e2e.mjs (the end-to-end session and its
-// checks), test-mutate.mjs (hand mutations), test-guidance.mjs (the check of the guidance files) and test-weekly.mjs
-// (the issue of the weekly run) run with them. Each section works in a throwaway
+// checks), test-mutate.mjs (hand mutations), test-guidance.mjs (the check of the guidance files), test-sonar.mjs
+// (scripts/dev/sonar-check.ps1) and test-weekly.mjs (the issue of the weekly run) run with them. Each section works
+// in a throwaway
 // git repository of its own in the temp folder, with copies of the hooks, so the sections run at the same time
 // and never touch this repository or its gates.
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
@@ -13,20 +14,27 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { e2eChecks, e2eRefusals, e2eSession } from "./test-e2e.mjs";
 import { guidanceCheck } from "./test-guidance.mjs";
-import { mutateCopy, mutateLeftovers, mutateOutcomes, mutateRefusals } from "./test-mutate.mjs";
+import { mutateCopy, mutateLeftovers, mutateOutcomes, mutateRecordedCall, mutateRefusals, mutateStarts } from "./test-mutate.mjs";
+import { sonarCheck } from "./test-sonar.mjs";
 import { weeklyIssue } from "./test-weekly.mjs";
 import { stepContext, workflowReport } from "./test-workflow.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// What the stub dotnet of verify.ps1 prints when the tests pass, and what a run that leaves nothing out calls.
+// What the stub dotnet of verify.ps1 prints when the tests pass, and what a run that leaves nothing out calls:
+// without a Debug build of its own, because a changed .cs file makes the Sonar check build.
 const passing = "'total: 3'; 'failed: 0'; 'skipped: 0'";
-const everything = "build,test,build,sonar";
+const everything = "build,test,sonar";
+const withDebugBuild = "build,test,build,sonar";
 
+// They start in this order, several at a time: the longest first, as measured under that load, so that no long one
+// starts late and sets the length of the whole self-test.
 const sections = {
+    shortRuns, mutateRecordedCall, debugBuild, shortRunRecords, e2eSession, selfTestTrigger, pushes, stepContext,
+    e2eRefusals,
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
-    pushes, reviews, edits, hygiene, verifyScript, shortRuns, shortRunRecords, contextSize, stepContext, workflowReport,
-    guidanceCheck, weeklyIssue, e2eRefusals, e2eSession, e2eChecks, mutateOutcomes, mutateRefusals, mutateCopy, mutateLeftovers,
+    mutateLeftovers, hygiene, e2eChecks, contextSize, sonarCheck, reviews, verifyScript, sonarExit, mutateOutcomes,
+    mutateCopy, mutateStarts, guidanceCheck, mutateRefusals, weeklyIssue, edits, workflowReport,
 };
 export const sectionNames = Object.keys(sections);
 
@@ -380,6 +388,105 @@ function verifyScript(repo, check) {
     check("verify.ps1: the earlier record stays", stored(repo, "verify")?.at === before, "it was written again");
 }
 
+// A sandbox whose main branch holds these files too, so that only what a case changes differs from it. Each case
+// makes its change, runs verify.ps1 and puts the repository back.
+function onMain(repo, check, files) {
+    const sandbox = verifySandbox(repo);
+    for (const [path, content] of Object.entries(files)) write(repo, path, content);
+    commit(repo, "the files of the cases");
+    git(repo, "branch", "-f", "main", "HEAD");
+    sandbox.dotnet(passing);
+    return (change, expected, name) => {
+        change();
+        expectRun(repo, check, sandbox, name, expected);
+        git(repo, "reset", "-q", "--hard");
+        git(repo, "clean", "-q", "-d", "-f");
+    };
+}
+
+// Which changes start the self-test of the hooks: what they run and read, and nothing else.
+function selfTestTrigger(repo, check) {
+    const after = onMain(repo, check, {
+        ".claude/hooks/x.mjs": "// a hook\n",
+        ".claude/settings.json": "{}\n",
+        ".claude/skills/x/SKILL.md": "---\nname: x\ndescription: Skill\n---\n",
+        ".claude/skills/x/scripts/run.mjs": "// a skill's script\n",
+        ".claude/rules/x.md": "A rule\n",
+        ".claude/agents/x.md": "---\nname: x\ndescription: Agent\n---\n",
+        "docs/note.md": "Spec\n",
+        "scripts/dev/x.mjs": "// a script\n",
+        "scripts/dev/other.ps1": "# a script that the self-test does not run\n",
+    });
+    const change = (...paths) => () => { for (const path of paths) changeFile(repo, path); };
+    const ran = { calls: "", shown: ["hooks          the stub self-test ran", "verify: PASSED"] };
+    const not = { calls: "", shown: ["verify: PASSED"], hidden: ["the stub self-test ran"] };
+
+    after(change(".claude/skills/x/SKILL.md", ".claude/rules/x.md", ".claude/agents/x.md", "docs/note.md"), not, "no self-test for Markdown, in .claude/ too");
+    after(change("scripts/dev/other.ps1"), not, "no self-test for a script that it does not cover");
+    after(change(".claude/hooks/x.mjs"), ran, "a changed hook starts the self-test");
+    after(change(".claude/settings.json"), ran, "a changed setting starts the self-test");
+    after(change(".claude/skills/x/scripts/run.mjs"), ran, "a changed script of a skill starts the self-test");
+    after(() => rmSync(join(repo, ".claude/hooks/x.mjs")), ran, "a deleted hook starts the self-test");
+    after(change("scripts/dev/x.mjs"), ran, "a changed .mjs in scripts/dev starts the self-test");
+    after(change("scripts/dev/verify.ps1"), ran, "a changed verify.ps1 starts the self-test");
+    after(change("scripts/dev/sonar-check.ps1"), ran, "a changed sonar-check.ps1 starts the self-test");
+}
+
+// verify.ps1 builds Debug itself exactly when the Sonar check builds nothing: no .cs or .razor file that still
+// exists differs from main.
+function debugBuild(repo, check) {
+    const after = onMain(repo, check, {
+        "src/P.csproj": "<Project />\n",
+        "Directory.Build.props": "<Project />\n",
+        "src/r.resx": "<root />\n",
+        "src/gone.cs": "class Gone;\n",
+        "src/v.razor": "<p />\n",
+    });
+    const change = (...paths) => () => { for (const path of paths) changeFile(repo, path); };
+    const built = { calls: withDebugBuild, shown: ["build Debug    0 warnings"] };
+    const left = { calls: everything, shown: ["verify: PASSED"], hidden: ["build Debug"] };
+
+    after(change("src/P.csproj"), built, "only a .csproj changed: the Debug build runs");
+    after(change("Directory.Build.props"), built, "only Directory.Build.props changed: the Debug build runs");
+    after(change("src/r.resx"), built, "only a .resx changed: the Debug build runs");
+    after(() => rmSync(join(repo, "src/gone.cs")), built, "only a .cs file deleted: the Debug build runs");
+    // Gone for git, as for the Sonar check's list of changed files, though the file is still on the disk.
+    after(() => {
+        git(repo, "rm", "-q", "--cached", "src/gone.cs");
+        appendFileSync(join(repo, ".git/info/exclude"), "src/gone.cs\n");
+    }, { ...built, args: ["-Full"] }, "a .cs file that git no longer lists, but the disk still has: the Debug build runs");
+    after(() => {}, { ...built, args: ["-Full"] }, "-Full with no code changed: the Debug build runs");
+    after(change("src/a.cs", "src/P.csproj"), left, "a changed .cs file: the Sonar check builds, not verify.ps1");
+    after(change("src/v.razor"), left, "a changed .razor file: the Sonar check builds, not verify.ps1");
+    after(() => write(repo, "src/new [1].cs", "class New;\n"), left, "an untracked .cs file: the Sonar check builds, not verify.ps1");
+}
+
+// A Sonar check that ends with 2, as after a compiler warning: the run fails, shows the lines and records no pass.
+function sonarExit(repo, check) {
+    const sandbox = verifySandbox(repo);
+    // A file in the stubs' ignored folder switches it, so that the code stays the same. As much as the real check
+    // prints at most: 15 lines, the number of the others and what it found.
+    write(repo, "scripts/dev/sonar-check.ps1", `param([string] $Base)
+$stubs = Join-Path $PSScriptRoot '../../.claude/metrics/stubs'
+Add-Content (Join-Path $stubs 'calls.txt') 'sonar'
+if (-not (Test-Path (Join-Path $stubs 'sonar-fails'))) { 'sonar-check: 0 findings in 1 changed files.'; exit 0 }
+1..15 | ForEach-Object { "src/a.cs:\${_}: CS0168 planted" }
+'... and 5 more.'
+'', '', '', '', ''
+[Console]::Error.WriteLine('sonar-check: 20 of the stub')
+exit 2
+`);
+    sandbox.dotnet(passing);
+    expectRun(repo, check, sandbox, "a full pass before", { calls: everything });
+    write(repo, ".claude/metrics/stubs/sonar-fails", "");
+    expectRun(repo, check, sandbox, "a Sonar check that ends with 2 fails the run and shows its lines", {
+        args: ["-Full"], status: 1, calls: everything,
+        shown: ["Sonar          FAILED: the check did not run, or found a compiler error or warning", "    src/a.cs:1: CS0168 planted", "    src/a.cs:15: CS0168 planted", "... and 5 more.", "sonar-check: 20 of the stub", "verify: FAILED"],
+        hidden: ["PASSED"],
+    });
+    check("verify.ps1: a Sonar check that ends with 2 records no full pass", codeRecords(repo) === "", codeRecords(repo));
+}
+
 // One check of a run of verify.ps1: its exit code, what it built and tested, its output and the gate of the content.
 function expectRun(repo, check, sandbox, name, { args = [], status = 0, calls, shown = [], hidden = [], recorded = status === 0 ? "pass" : "fail" }) {
     const result = sandbox.run({}, args);
@@ -522,6 +629,13 @@ function contextSize(repo, check) {
 }
 
 // ---- Helpers ----
+
+// One more line, as a comment of the file's kind: verify.ps1 still runs, and hygiene.mjs has nothing to report.
+function changeFile(repo, path) {
+    const line = /\.(mjs|cs)$/.test(path) ? "// changed" : /\.(csproj|props|resx|razor)$/.test(path) ? "<!-- changed -->" : "# changed";
+    if (path.endsWith(".json")) write(repo, path, "{ }\n");
+    else appendFileSync(join(repo, path), `${line}\n`);
+}
 
 function hook(repo, input) {
     return spawnSync(process.execPath, [join(repo, ".claude/hooks/gate.mjs")], { cwd: repo, input: JSON.stringify({ cwd: repo, ...input }), encoding: "utf8", timeout: 20000 });

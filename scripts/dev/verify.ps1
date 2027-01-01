@@ -5,10 +5,18 @@
 
 .DESCRIPTION
     In this order: hygiene of the changed files (hygiene.mjs), the check of the guidance files and of the links in
-    every document (guidance-check.mjs, always), the self-test of the Claude Code hooks when they, this script or a
-    script (.mjs) in scripts/dev changed, a parse check of changed PowerShell files, the Release build, the whole
-    test suite, the Debug build and the Sonar rules. The first four all run, so that one round fixes them together;
-    after a failure nothing is built, and the build steps stop at the first that fails.
+    every document (guidance-check.mjs, always), the self-test of the Claude Code hooks, a parse check of changed
+    PowerShell files, the Release build, the whole test suite and the Sonar rules. The first four all run, so that
+    one round fixes them together; after a failure nothing is built, and the build steps stop at the first that fails.
+
+    The self-test runs when a file that it covers changed or was deleted: a file under .claude/ other than
+    Markdown, a script (.mjs) in scripts/dev, this script or sonar-check.ps1. One file that it reads does not start
+    it: .github/workflows/scheduled.yml, read by one section; CI runs the self-test on every pull request.
+
+    The Sonar check builds the Debug configuration, and it fails on that build's errors and on its compiler and
+    analyzer warnings. It builds only when a C# or Razor file that still exists differs from main; when none does
+    (a project file, Directory.Build.props, a resource or a deleted file changed, or -Full with no code changed),
+    this script builds Debug itself, before the Sonar check.
 
     The builds, tests and Sonar are left out when only documentation, .claude, .github or scripts differ from
     main: no project reads those files. They are also left out when only documents (docs/, *.md in the root and in
@@ -98,7 +106,8 @@ function Test-Suite {
 function Test-Sonar([string] $Base) {
     $run = Invoke-Logged 'sonar' { pwsh -NoProfile -File scripts/dev/sonar-check.ps1 -Base $Base }
     if ($run.Code -notin 0, 1) {
-        Stop-Step 'Sonar' 'the check did not run' @($run.Lines | Select-Object -Last 5) $run.Log
+        # Both reasons for exit code 2 end with their lines; sonar-check.ps1 prints no more than fit here.
+        Stop-Step 'Sonar' 'the check did not run, or found a compiler error or warning' @($run.Lines | Where-Object { $_.Trim() } | Select-Object -Last 20) $run.Log
         return
     }
     $script:sonarLine = [string] ($run.Lines | Select-Object -Last 1)
@@ -139,7 +148,9 @@ try {
     if ($run.Code -ne 0) { Stop-Step 'guidance' "exit $($run.Code)" $run.Lines $run.Log }
     else { Write-Result 'guidance' ($run.Lines | Select-Object -Last 1) }
 
-    if ($Full -or @($changed -match '^(\.claude/|scripts/dev/([^/]+\.mjs|verify\.ps1)$)').Count -gt 0) {
+    # Only what the self-test runs and reads can change its result; a deleted file is in the list too. Left out on
+    # purpose: .github/workflows/scheduled.yml, which one section reads and CI checks on every pull request.
+    if ($Full -or @($changed -match '^(\.claude/(?!.*\.md$)|scripts/dev/([^/]+\.mjs|verify\.ps1|sonar-check\.ps1)$)').Count -gt 0) {
         $run = Invoke-Logged 'hooks' { node .claude/hooks/test-hooks.mjs }
         if ($run.Code -ne 0) { Stop-Step 'hooks' "exit $($run.Code)" $run.Lines $run.Log }
         else { Write-Result 'hooks' ($run.Lines | Select-Object -Last 1) }
@@ -170,7 +181,12 @@ try {
         # One after the other: two builds at once fail with CS2012.
         if (-not $failed) { Test-Build 'Release' }
         if (-not $failed) { Test-Suite }
-        if (-not $failed) { Test-Build 'Debug' }
+        # The Sonar check builds Debug only for a changed C# or Razor file. Asked of git as Get-ChangedFiles in
+        # sonar-check.ps1 does, not of the disk: a file that git no longer lists can still be there.
+        $present = @(git -c core.quotePath=false diff --name-only --diff-filter=d $mergeBase)
+        if ($LASTEXITCODE -ne 0) { throw 'git diff failed.' }
+        $sonarBuilds = @(($present + $untracked) -match '\.(cs|razor)$').Count -gt 0
+        if (-not $failed -and -not $sonarBuilds) { Test-Build 'Debug' }
         if (-not $failed) { Test-Sonar $mergeBase }
     }
 

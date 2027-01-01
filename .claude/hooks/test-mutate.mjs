@@ -1,4 +1,4 @@
-// Self-test of scripts/dev/mutate.mjs: four sections of test-gate.mjs, which gives each a throwaway repository.
+// Self-test of scripts/dev/mutate.mjs: six sections of test-gate.mjs, which gives each a throwaway repository.
 // A script stands in for dotnet. Like MSBuild, its build compiles a project again only when a source is newer than
 // the output, and its tests read that output, so a write that keeps an old write time shows up here.
 
@@ -51,7 +51,11 @@ if (text.includes("HANG")) {
     writeFileSync(process.env.STUB_CALLS.replace("calls.txt", "hung.txt"), process.pid + "\\n");
     await new Promise(done => setTimeout(done, 60000));
 }
-if (text.includes("SLOW")) await new Promise(done => setTimeout(done, 4000));
+if (text.includes("HOLD")) {
+    // Ends when the test says so, or after half a minute.
+    const release = process.env.STUB_CALLS.replace("calls.txt", "release.txt");
+    for (let waited = 0; !existsSync(release) && waited < 300; waited++) await new Promise(done => setTimeout(done, 100));
+}
 if (text.includes("CRASH")) { console.log("Unhandled exception"); process.exit(134); }
 if (text.includes("EXITONLY")) { console.log("  total: " + total + "\\n  failed: 0"); process.exit(3); }
 if (text.includes("FEWER")) total -= 1;
@@ -286,27 +290,34 @@ export function mutateCopy(repo, check) {
 }
 
 // Several runs that start at once after a killed one: one gets the copy, and only it looks after what was left.
+// The run that wins is held in its test until all the others have ended, so that every one of them meets its lock.
 const together = `
 import { spawn } from "node:child_process";
-const [tool, ...lists] = process.argv.slice(2);
+import { writeFileSync } from "node:fs";
+const [tool, release, ...lists] = process.argv.slice(2);
+let ended = 0;
 console.log(JSON.stringify(await Promise.all(lists.map(list => new Promise(done => {
     const child = spawn(process.execPath, [tool, list]);
     let output = "";
     child.stdout.on("data", data => { output += data; });
     child.stderr.on("data", data => { output += data; });
-    child.on("close", status => done({ status, output }));
+    child.on("close", status => {
+        if (++ended === lists.length - 1) writeFileSync(release, "");
+        done({ status, output });
+    });
 })))));
 `;
 
 function startsAtOnce(box, repo, check) {
     write(box.outside, "together.mjs", together);
     const lists = Array.from({ length: 5 }, (_, i) => join(box.outside, `together-${i}.json`));
-    // "SLOW" makes the run that wins last long enough for the others to meet its lock.
-    for (const list of lists) writeFileSync(list, JSON.stringify([mutation("m", "SLOW")]));
+    for (const list of lists) writeFileSync(list, JSON.stringify([mutation("m", "HOLD")]));
+    const release = join(box.outside, "release.txt");
     for (let round = 1; round <= 2; round++) {
         // What a killed run leaves behind.
         writeFileSync(join(box.home, `${box.folder()}.lock`), "999999");
-        const { stdout, stderr } = spawnSync(process.execPath, [join(box.outside, "together.mjs"), join(repo, "scripts/dev/mutate.mjs"), ...lists], { cwd: repo, encoding: "utf8", env: box.env, timeout: 90000 });
+        rmSync(release, { force: true });
+        const { stdout, stderr } = spawnSync(process.execPath, [join(box.outside, "together.mjs"), join(repo, "scripts/dev/mutate.mjs"), release, ...lists], { cwd: repo, encoding: "utf8", env: box.env, timeout: 90000 });
         const runs = stdout ? JSON.parse(stdout) : [];
         const winners = runs.filter(run => run.output.includes("1 survived"));
         const refused = runs.filter(run => run.status === 2 && run.output.includes("another run"));
@@ -327,12 +338,31 @@ function killedWhileTesting(box, check) {
     }
 }
 
-// A killed run can leave a test process running from the copy. A copy of node stands for such a test program.
-export function mutateLeftovers(repo, check) {
+// A copy that one run has built, for the sections about what a killed run leaves behind.
+function built(repo, section) {
     const box = sandbox(repo);
     const started = [];
     try {
-        let result = box.run([mutation("m", "BREAK_A")]);
+        box.run([mutation("m", "BREAK_A")]);
+        section(box, started);
+    } finally {
+        for (const pid of started) if (alive(pid)) process.kill(pid, "SIGKILL");
+        // Windows frees a program's file a moment after its process has ended.
+        box.remove();
+    }
+}
+
+export function mutateStarts(repo, check) {
+    built(repo, box => startsAtOnce(box, repo, check));
+}
+
+export function mutateRecordedCall(repo, check) {
+    built(repo, (box, started) => recordedCall(box, repo, check, started));
+}
+
+// A killed run can leave a test process running from the copy. A copy of node stands for such a test program.
+export function mutateLeftovers(repo, check) {
+    built(repo, (box, started) => {
         const program = process.platform === "win32" ? "test.exe" : "test";
         const inside = box.copy(`tests/A/bin/${program}`), beside = join(box.outside, "bin", program);
         const [leftover, outsider] = [inside, beside].map(path => {
@@ -345,18 +375,12 @@ export function mutateLeftovers(repo, check) {
         // What a killed run leaves behind.
         writeFileSync(join(box.home, `${box.folder()}.lock`), "999999");
         const running = started.every(alive);
-        result = box.run([mutation("m", "BREAK_A")], ["--clean"]);
+        const result = box.run([mutation("m", "BREAK_A")], ["--clean"]);
         const output = `exit ${result.status}, running before: ${running}. ${result.output}`;
         check("mutate.mjs: a leftover process of the copy is stopped and named", running && result.status === 0 && ended(started, leftover) && result.output.includes(`stopping process ${leftover},`), output);
         check("mutate.mjs: a process outside the copy keeps running", alive(outsider) && !result.output.includes(`process ${outsider},`), output);
-        startsAtOnce(box, repo, check);
         killedWhileTesting(box, check);
-        recordedCall(box, repo, check, started);
-    } finally {
-        for (const pid of started) if (alive(pid)) process.kill(pid, "SIGKILL");
-        // Windows frees the program's file a moment after its process has ended.
-        box.remove();
-    }
+    });
 }
 
 // Runs the tool, and lets the stub's compiler write once the tool says that it waits for it.

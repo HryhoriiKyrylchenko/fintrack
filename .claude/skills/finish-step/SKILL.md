@@ -35,11 +35,11 @@ In a plan step each check has one owner, so that nobody repeats it. A single tas
    - It runs the tests without a mutation first, then applies each mutation alone. Exit code 0 means that all were caught, 1 that one or more were not, 2 that it did not run.
    - Take the report from `<list>.result.json`: each mutation, its outcome and how many tests caught it. "Survived" is a missing test or an equivalent mutant: say which and why. "Not compiled", "timed out" and "no result" say nothing about the tests: change the mutation and run it again.
    - The first run takes about 5 minutes, because it builds the copy; later a mutation takes 10 to 35 seconds. It does not see explicit tests.
-3. **Build:** `dotnet build -c Debug` and `dotnet build -c Release`, both with 0 warnings. Warnings are errors. The usual cause is IDE1006: private fields are camelCase with no `_`.
+3. **Build:** `dotnet build -c Release` with 0 warnings. Warnings are errors. Debug needs no build of its own: the Sonar check builds it and fails on its warnings. Only when no `.cs` or `.razor` file differs from `main` (a `.csproj`, `Directory.Build.props` or `.resx` alone, or a deleted file) does Sonar build nothing; then run `dotnet build -c Debug` too, as `verify.ps1` does. The usual cause is IDE1006: private fields are camelCase with no `_`.
    - **Sonar:** then run `pwsh scripts/dev/sonar-check.ps1` (about 35 to 75 seconds; a first run about 3 minutes). It lists the Sonar findings in the files that differ from `main`; never run it during another build.
      - Fix a finding when the fix makes the code clearer or safer. Never change behaviour, a contract or a documented exception only to satisfy a rule.
      - Report the findings you leave, with the reason. A finding in code the change did not touch may stay.
-     - Exit code 2 means the check did not run: say so, never "no findings".
+     - Exit code 2 means that the check did not run, or that the Debug build has an error or a warning that is not a Sonar rule, in any file. Its lines are in the output: fix it. Sonar findings are not listed in that case: say so, never "no findings".
 4. **Tests:**
    - Run the touched projects: `dotnet test --project <path>`.
    - Then run everything as CI does: `dotnet test --solution FinTrack.sln -c Release --no-build`. Always run the whole suite: a contract change can break pinned tests in another project.

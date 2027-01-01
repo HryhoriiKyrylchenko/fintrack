@@ -6,7 +6,10 @@
     License) is not permissive, so it must not become a PackageReference.
   -->
   <PropertyGroup>
-    <!-- The findings are reported by the script; they must not stop the build before all projects are read. -->
+    <!--
+      The findings are reported by the script; they must not stop the build before all projects are read. The
+      script fails on the other warnings itself, from the findings files.
+    -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
