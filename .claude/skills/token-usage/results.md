@@ -419,3 +419,14 @@ The changes in the first session, then review and close in the second.
 | **total** | | 74 | | | 7.8M | 92.5k |
 
 Lesson: half as much again as the docs step before it, stage 2c step 1 (7.8M against 5.1M); the difference is mostly the one implementer (1.8M). The orchestrator wrote the guidance files itself and reached 217.6k before the handover.
+
+### Stage 2c step 3 (scripts and self-tests, M), session `42ad52ac`
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main | Opus | 38 | 78.8k | 134.5k | 3.8M | 24.3k |
+| backend-implementer (verify.ps1 and self-test) | Sonnet | 45 | - | 213.8k | 6.2M | 71.1k |
+| code-reviewer (review) | Opus | 13 | - | 168.3k | 1.2M | 20.8k |
+| **total** | | 96 | | | 11.2M | 116.2k |
+
+Lesson: 1.4 times the other scripts step, stage 2c step 2 (11.2M against 7.8M). The implementer wrote the scripts here and took 55 % of it (6.2M; step 2: 1.8M); the main session stayed in one session and took less than in step 2 (3.8M against 4.8M over two).
