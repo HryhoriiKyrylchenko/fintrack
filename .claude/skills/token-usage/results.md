@@ -3,9 +3,49 @@
 How much a plan step costs in Claude Code tokens, so a change to the guidance or the workflow can be measured. Measured with the skill `token-usage` (`SKILL.md` next to this file); its script reads the local transcripts only.
 
 How to read the figures:
-- Every turn re-reads the whole context from the prompt cache, so **cache reads** dominate the cost. They grow with the number of turns times the size of the context.
+- **Cache writes are the largest part of the cost:** 46 %, cache reads 29 %, output 25 % (measured 20 to 31 Dec 2026). What enters a context is written once at a high price, and again when the cache has expired after a break; every turn then reads the whole context at a low one.
+- The blocks below were recorded before costs were, and compare steps by their cache reads alone. Read their lessons with that in mind.
 - The orchestrator ("main", Opus) costs the most: its context only grows during a session. The lever is a smaller main context, not fewer subagent calls.
 - Compare steps of similar kind (Web with Web, back end with back end). Totals also depend on the amount of work.
+
+## Costs of earlier steps
+
+Worked out on 1 Jan 2027 with the script's prices of that day, while the transcripts of these sessions still existed: Claude Code deletes old ones, and the log lines of that time hold no cost. The shares are shares of the cost.
+
+Stage 2, from step 17 on; earlier steps were not logged:
+
+| Step | Sessions | Cost (USD) | Turns | Cache writes | Cache reads | Output | Uncached input |
+|---|---|---|---|---|---|---|---|
+| 17 | 2 | 18.68 | 366 | 31 % | 47 % | 23 % | 0 % |
+| 18 | 2 | 19.12 | 358 | 31 % | 39 % | 29 % | 0 % |
+| 19 | 1 | 6.62 | 201 | 34 % | 43 % | 23 % | 0 % |
+| 20 | 1 | 8.76 | 253 | 37 % | 37 % | 26 % | 0 % |
+| 21 | 2 | 10.64 | 134 | 51 % | 23 % | 26 % | 0 % |
+| 22 | 1 | 14.70 | 215 | 52 % | 24 % | 25 % | 0 % |
+| 23 | 1 | 10.22 | 122 | 51 % | 21 % | 28 % | 0 % |
+| 24 | 2 | 16.79 | 247 | 42 % | 29 % | 30 % | 0 % |
+| 25 | 2 | 12.68 | 166 | 52 % | 24 % | 25 % | 0 % |
+| 26 | 1 | 11.31 | 165 | 45 % | 27 % | 28 % | 0 % |
+| 27 | 1 | 11.44 | 145 | 47 % | 28 % | 26 % | 0 % |
+| 28 | 1 | 13.77 | 131 | 43 % | 26 % | 30 % | 0 % |
+| 29 | 2 | 13.44 | 147 | 50 % | 23 % | 27 % | 0 % |
+| 30 | 1 | 12.13 | 124 | 45 % | 23 % | 32 % | 0 % |
+| 31 | 1 | 5.80 | 100 | 43 % | 29 % | 28 % | 0 % |
+| 31b | 1 | 20.12 | 223 | 53 % | 23 % | 24 % | 0 % |
+| 32 | 1 | 12.91 | 364 | 32 % | 42 % | 26 % | 0 % |
+| 32b | 2 | 12.61 | 145 | 51 % | 24 % | 25 % | 0 % |
+| 32c | 1 | 21.11 | 259 | 55 % | 27 % | 18 % | 0 % |
+| 32d | 2 | 12.60 | 199 | 57 % | 24 % | 20 % | 0 % |
+| 33 | 4 | 27.51 | 502 | 50 % | 28 % | 23 % | 0 % |
+| **total** | 32 | 292.95 | 4566 | 46 % | 29 % | 25 % | 0 % |
+
+Stage 2c, steps 1 to 3 (without one session of step 2 that was never logged, 0.31 USD):
+
+| Step | Sessions | Cost (USD) | Turns | Cache writes | Cache reads | Output | Uncached input |
+|---|---|---|---|---|---|---|---|
+| 1 | 2 | 4.98 | 50 | 57 % | 20 % | 23 % | 0 % |
+| 2 | 12 | 7.46 | 84 | 61 % | 19 % | 20 % | 0 % |
+| 3 | 1 | 6.72 | 96 | 52 % | 24 % | 24 % | 0 % |
 
 ## Baseline (k = thousand tokens)
 
@@ -29,7 +69,7 @@ Findings (13 Dec 2026):
 
 ## Later steps
 
-Add a row block per measured step, with the session's first 8 characters, and one line on what changed.
+One block per step up to stage 2c step 3. From step 4 on the `SessionEnd` hook logs each session's cost, and a stage gets one table at its end (`SKILL.md`).
 
 ### Step 15 (R, docs), session `aeaa8398`
 

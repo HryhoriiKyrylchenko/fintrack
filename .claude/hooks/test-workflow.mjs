@@ -38,8 +38,8 @@ export function stepContext(repo, check) {
     };
 
     run("a step that may begin", ["2b"], 0,
-        ["Ready. Next: git switch -c stage-9/02b-c", "Agent: `ledger` on Opus, then `tester`", "Second text.", "Named without a link", "- The rule.", "Merged as PR #7 (`abcdef1`); CI green on the pull request and on `main`", "(12 tests, 3 explicit skipped)", "not measured"],
-        ["First text.", "Packages", "FAIL", "- ?"]);
+        ["Ready. Next: git switch -c stage-9/02b-c", "Agent: `ledger` on Opus, then `tester`", "Second text.", "Named without a link", "- The rule.", "Merged as PR #7 (`abcdef1`); CI green on the pull request and on `main`", "(12 tests, 3 explicit skipped)"],
+        ["First text.", "Packages", "FAIL", "- ?", "Token usage", "token-usage"]);
     run("dependencies that are not done", ["3"], 1, ["not done yet: 2b"], ["Second text."]);
     run("a step that is done", ["2"], 1, ["the step's status is \"done\""]);
     run("a range with steps that are not done", ["4"], 1, ["not done yet: 2b, 3"]);
@@ -82,10 +82,9 @@ export function stepContext(repo, check) {
     git(repo, "push", "-q", "origin", "main");
     run("a blocked step", ["2b"], 1, ["the step is blocked"]);
     write(repo, "docs/plans/stage-9-plan.md", table("done", "done", "todo", "todo"));
-    write(repo, ".claude/skills/token-usage/results.md", "### Step 2 (Web), session `x`\n");
     commit(repo, "recorded");
     git(repo, "push", "-q", "origin", "main");
-    run("a previous step that is recorded", ["2b"], 0, ["02-b.md has it", "results.md has it"]);
+    run("a previous step that is recorded", ["2b"], 0, ["02-b.md has it"], ["Token usage"]);
 }
 
 export function workflowReport(repo, check) {

@@ -3,7 +3,7 @@
 // .claude/metrics/sessions.jsonl (ignored by git). The skill `token-usage` reads that log.
 //
 // Claude Code gives a SessionEnd hook little time, so the hook only starts a detached worker and returns.
-// Reads local transcripts only; writes counts, never transcript text. No npm package.
+// Reads local transcripts only; writes counts and costs, never transcript text. No npm package.
 
 import { spawn, execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
@@ -28,13 +28,13 @@ if (process.argv[2] === "--worker") {
 
 function measure(transcript, reason) {
     try {
-        const line = execFileSync(process.execPath, [script, "--session", transcript, "--json"], { cwd: repoRoot, encoding: "utf8" }).trim();
+        const line = execFileSync(process.execPath, [script, "--session", transcript, "--json"], { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
         const record = JSON.parse(line);
         if (record.total.turns === 0) return;
         record.endReason = reason;
         mkdirSync(dirname(log), { recursive: true });
         appendFileSync(log, JSON.stringify(record) + "\n");
     } catch {
-        // A measurement must never disturb Claude Code; a missing line is noticed when the skill reads the log.
+        // A measurement must never disturb Claude Code. token-usage.mjs --stage names a stage's sessions without a line.
     }
 }
