@@ -129,7 +129,7 @@ Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file 
 | 3 | [A faster `verify.ps1` and hook self-test](stage-2c/03-verify-speed.md) | M | `backend-implementer` | 2 | done |
 | 4 | [Costs recorded by the hook](stage-2c/04-cost-record.md) | M | `backend-implementer` | 2 | done |
 | 5 | [CI: repository checks and end-to-end tests on every pull request](stage-2c/05-ci-pull-request.md) | M | `backend-implementer`; GitHub settings by the developer | 3 | done |
-| 6 | [Weekly: restore a backup, longer random histories](stage-2c/06-ci-weekly.md) | M | `backend-implementer` | 5 | todo |
+| 6 | [Weekly: restore a backup, longer random histories](stage-2c/06-ci-weekly.md) | M | `backend-implementer` | 5 | done |
 | | **Small fixes** | | | | |
 | 7 | [Time zone and number format offer every option](stage-2c/07-settings-fields.md) | R | `frontend-implementer` | 5 | todo |
 | 8 | [Forms return to where they were opened; messages close](stage-2c/08-form-return.md) | M | `frontend-implementer` | 7 | todo |

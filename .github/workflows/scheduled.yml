@@ -244,9 +244,9 @@ jobs:
   # CsCheck_Time (seconds, for every Sample call) wins over a test's own `iter:`. Each project runs whole, so a new
   # property in one of them is included without being named here; its other tests run once, and explicit tests stay
   # skipped. A new Budget or Accounts test project with a property joins the matrix. A failure prints the seed to
-  # repeat it with (CsCheck_Seed). The durations are estimates from the number of Sample calls, which run side by side
-  # on the runner's cores (one class after the other within a class): about 48 minutes for the Budget domain, 24 for its
-  # application, 9 for the Accounts domain, 3 for the Accounts application and 3 for the Budget journal pages.
+  # repeat it with (CsCheck_Seed). Test classes run side by side on the runner's cores, the tests of one
+  # class one after the other. Measured on 1 Jan 2027, whole jobs: 49 minutes for the Budget domain, 22 for its
+  # application, 10 for the Accounts domain, 4 for the Accounts application and 4 for the Budget journal pages.
   random-histories:
     name: Random histories (${{ matrix.name }})
     runs-on: ubuntu-latest
