@@ -80,7 +80,7 @@ jobs:
       - name: Test
         run: dotnet test --solution FinTrack.sln --configuration Release --no-build
 
-  # The explicit tests a normal run skips, except the end-to-end suite (next job): the live Frankfurter call and the replay timing
+  # The explicit tests a normal run skips, except the end-to-end suite (ci.yml): the live Frankfurter call and the replay timing
   # (skill mutation-testing, .claude/skills/mutation-testing/SKILL.md; .claude/rules/tests.md). The timing asserts no time; its tables go to
   # the run summary. Figures on a shared runner are only comparable with each other, not with
   # the ones recorded in docs/testing/test-audit.md.
@@ -124,46 +124,6 @@ jobs:
           if [ -f replay-speed.md ]; then
             cat replay-speed.md >> "$GITHUB_STEP_SUMMARY"
           fi
-
-  # The published Api and Web app together, driven in the runner's Chrome on a throwaway database with invented
-  # rates (scripts/run-e2e.ps1, .claude/rules/tests.md). It finds what only shows in the published apps, such as a
-  # trimming fault. The traces, screenshots and logs of a failed run are kept: they hold invented data only.
-  end-to-end:
-    name: End-to-end tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Start MongoDB
-        uses: ./.github/actions/start-mongo
-
-      - name: Set up .NET (version from global.json)
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      # The runner image has Node.js and Chrome, but not these two. Core Tools downloads its program in an install
-      # script, which npm 12 runs only when it is allowed by name; `func --version` shows whether it ran.
-      - name: Install Azure Functions Core Tools and Azurite
-        run: |
-          npm install --global --allow-scripts=azure-functions-core-tools azure-functions-core-tools@4.16.1 azurite@3.38.0
-          func --version
-
-      # A limit of its own: a step that runs out of time fails the job, so the upload below still runs.
-      - name: Publish and test
-        timeout-minutes: 20
-        run: pwsh scripts/run-e2e.ps1
-
-      - name: Upload traces, screenshots and logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: end-to-end
-          path: TestResults/e2e/
-          retention-days: 7
-          if-no-files-found: ignore
 
   # Stryker.NET on every project it can mutate (not the Web project: docs/testing/test-audit.md).
   # Scores are not a gate: they vary from run to run (time-outs count as kills), so the reports
@@ -243,7 +203,7 @@ jobs:
   # ran out of time shows as cancelled itself and does count.
   report:
     name: Report failed checks
-    needs: [vulnerable-packages, newest-mongodb, explicit-tests, end-to-end, mutation]
+    needs: [vulnerable-packages, newest-mongodb, explicit-tests, mutation]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

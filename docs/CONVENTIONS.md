@@ -21,18 +21,19 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
 - `Directory.Packages.props` is the only list of versions. Versions are central, each with its licence comment, and projects reference packages without a version.
 - The SDK is in `global.json` (roll forward within the feature band). The local tools (Stryker.NET, nuget-license) are in `dotnet-tools.json`.
 - The Microsoft packages stay on the .NET 10 line. Tests run on xunit.v3 with Microsoft.Testing.Platform.
-- Dependabot (`.github/dependabot.yml`) proposes patch and minor updates weekly.
+- Dependabot (`.github/dependabot.yml`) proposes patch and minor updates weekly, each version at the earliest 7 days after its release (`cooldown`); security updates do not wait.
   - Merge one only with CI green. Its `Licences` job checks every package, transitive ones included, against `.github/allowed-licences.json`.
   - For a MudBlazor update, merge only after the UI check.
 - A new package or a major version is a decision of its own, recorded in `docs/DECISIONS.md`.
 
 ## CI
 
-- **On every pull request** (`.github/workflows/ci.yml`, with a MongoDB 8.0 single-node replica set):
-  - The self-test of the Claude Code hooks, first in the job `Build and test`, so a broken guard blocks the merge.
-  - `scripts/dev/guidance-check.mjs` in the same job: the frontmatter of agents, skills and rules, the agents named in pending plan steps, the paths and type names in backticks in agents and rules, and the relative links of every `*.md`. A new frontmatter field or tool of Claude Code is added to the lists at the top of the script.
+- **On every pull request and every push to `main`** (`.github/workflows/ci.yml`, with a MongoDB 8.0 single-node replica set):
+  - `Repository checks`: the self-test of the Claude Code hooks, and `scripts/dev/hygiene.mjs --ci` over every commit of the pull request; on `main`, over what the last merge brought in. With `--ci` the checks for the developer's own address and home folder are skipped ("local only"): a runner does not know them.
+  - `scripts/dev/guidance-check.mjs` in the job `Build and test`: the frontmatter of agents, skills and rules, the agents named in pending plan steps, the paths and type names in backticks in agents and rules, and the relative links of every `*.md`. A new frontmatter field or tool of Claude Code is added to the lists at the top of the script.
   - `dotnet build FinTrack.sln --configuration Release`, then `dotnet test --solution FinTrack.sln --configuration Release --no-build`.
   - Parallel jobs: `Publish` (the Api and the Web app; artifacts on `main`) and `Licences` (every package, transitive ones included, against `.github/allowed-licences.json`, with the local tool `nuget-license`).
+  - `End-to-end tests`: the end-to-end suite on the published apps in Chrome, in parallel (traces, screenshots and the Api log as an artifact when it fails). Not a required check until a stage has passed without false alarms (plan 2c E25). A failure on `main` shows only as a red run; no issue is opened for it.
   - Actions are pinned to commit SHAs, and Dependabot updates them.
   - CI builds Release only. Before a push, `scripts/dev/verify.ps1` also builds Debug once: through the Sonar check, which fails on every compiler or analyzer warning, or by itself when the Sonar check has nothing to build.
 - **Weekly** (`.github/workflows/scheduled.yml`, Mondays and on demand; it never blocks a merge):
@@ -40,7 +41,6 @@ Procedures are skills in `.claude/skills/`: `finish-step` ("done means"), `fix-b
   - the suite on the newest MongoDB;
   - the explicit tests (live Frankfurter, and replay timing in the run summary);
   - Stryker per project (reports as artifacts);
-  - the end-to-end suite on the published apps in Chrome (traces, screenshots and the Api log as artifacts when it fails);
   - when a job failed on `main`, the last job opens the issue "Scheduled checks are failing", or adds a comment to it while it is open (`scripts/dev/weekly-issue.mjs`, no AI). Nothing closes the issue by itself: close it when the cause is fixed. A new job goes into the `needs` of that last job.
 - **Code scanning** (`.github/workflows/codeql.yml`, advanced setup; GitHub's default setup is off because it cannot scan hidden folders): CodeQL on every pull request, on push to `main` and weekly, for Actions, C# and JavaScript. The JavaScript scan lists its folders in `.github/codeql/javascript.yml`, `.claude/` included; a new folder with JavaScript outside them must be added there.
 - MongoDB start for both workflows: `.github/actions/start-mongo`. Security reports: `SECURITY.md` (private vulnerability reporting).

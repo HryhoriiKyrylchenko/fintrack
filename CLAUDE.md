@@ -100,7 +100,7 @@ The main session coordinates a plan step as `orchestrator` (never a subagent: it
 ```
 pwsh scripts/check-prereqs.ps1  # prerequisites and MongoDB replica-set state (docs/LOCAL-SETUP.md)
 pwsh scripts/run-local.ps1      # Azurite + Api (:7071) + Web (:5180); Ctrl+C stops all. E2E runs and screenshots: skill e2e-run
-pwsh scripts/run-e2e.ps1        # the end-to-end suite on the published apps, on a database of its own (weekly in CI)
+pwsh scripts/run-e2e.ps1        # the end-to-end suite on the published apps, on a database of its own (in CI on every pull request)
 pwsh scripts/dev/verify.ps1     # the whole check before a push: hygiene, guidance files and links, builds, all tests, Sonar
 dotnet build
 dotnet test                     # Microsoft.Testing.Platform runner (global.json)

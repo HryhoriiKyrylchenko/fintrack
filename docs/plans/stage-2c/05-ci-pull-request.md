@@ -1,6 +1,6 @@
 # Step 5. CI: repository checks and end-to-end tests on every pull request (M)
 
-Status: todo. Branch: `stage-2c/05-ci-pull-request`. Plan: [stage 2c](../stage-2c-plan.md).
+Status: done. Branch: `stage-2c/05-ci-pull-request`. Plan: [stage 2c](../stage-2c-plan.md).
 
 Decisions: [E25](decisions.md#e25).
 
@@ -29,3 +29,25 @@ Decisions: [E25](decisions.md#e25).
 - A pull request takes at most 8 minutes in total.
 - Every `uses:` of an outside action in `.github/` is a 40-character SHA (`git grep`).
 - The developer confirms both settings, or the Result note says that they are open.
+
+## Decided during the step
+
+- The CI form of `hygiene.mjs` is an explicit flag, `--ci`, not read from the environment: a `CI` variable on the developer's machine would switch the check for their own address off without a word.
+- On `main` the workflow compares with `HEAD^1`, the first parent: it covers every commit that a merge brought in. Everywhere else the default base of the script is the merge base with `origin/main`.
+- Accepted limits of the check on `main`, because the pull request's run has checked the same commits before:
+  - After "rebase and merge", `HEAD^1` covers only the last commit. Every merge so far was a merge commit.
+  - GitHub drops a run that still waits when a newer one queues on `main`, so quick merges can leave one unchecked there.
+- Unchanged: the check of each commit shows no patch for a merge commit. What only a conflict resolution adds is found by the comparison of the whole branch, unless a later commit removes it again.
+
+## Result
+
+- **Built:**
+  - `ci.yml` has the jobs *Repository checks* (hook self-test, then `hygiene.mjs --ci` over the full history) and *End-to-end tests*, moved unchanged from `scheduled.yml`. The self-test left *Build and test*.
+  - `hygiene.mjs --ci [base]` names the two checks that are local only and skips them. An unknown option is refused; before, it was taken for a base.
+  - `dependabot.yml`: a cooldown of 7 days in all three entries.
+  - Docs: ARCHITECTURE 2.7, CONVENTIONS, CLAUDE.md, `.claude/rules/tests.md`, skills `finish-step` and `e2e-run`.
+- **Found in review:** round 1 CHANGES REQUIRED, then APPROVE with none open. The comment in `ci.yml` named two required checks, from the orchestrator's brief, but the ruleset has seven; it names all seven now. The times of before the step were mixed from two runs.
+- **Verified:** `verify.ps1` passed: 700 of 700 hook checks (689 before), hygiene clean, guidance 0 findings. Five breaks of `hygiene.mjs`, one at a time in a copy outside the repository, were each caught by the full self-test. Every `uses:` of an outside action is a 40-character SHA.
+- **Times before the step:** *Build and test* 268 s on the pull request of step 4 (`6a6da72`), of it 90 s the self-test; the end-to-end job 337 s (run by hand on `f066950`).
+- **Not verified:** the builds and the .NET tests did not run locally, because no code differs from `main`; CI runs them. That Dependabot accepts `cooldown` shows only after the merge. The run of *Repository checks* on `main` with `HEAD^1` shows only after the merge; the self-test covers that case.
+- **Open, for the developer, right after the merge:** add *Repository checks* to the required checks, and switch on the requirement that actions are pinned to a full commit SHA. Until the first is done, a broken hook blocks no merge.
