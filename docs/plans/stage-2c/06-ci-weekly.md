@@ -57,3 +57,4 @@ Decisions: [E25](decisions.md#e25), [E27](decisions.md#e27).
 - **The gates:** `verify.ps1` with 5421 tests, 0 failed, 21 skipped; 705 of 705 hook checks.
 - **Item 5:** *Tests on the newest MongoDB* passed in the run by hand on 1 Jan 2027 (144 s). The scheduled run of 4 Jan is still to come (step 33, item 7).
 - **Not verified:** the scheduled start itself, and the issue that the last job opens when one of the new jobs fails (it skips on a branch). A failing property was tried locally, not on GitHub. No run of `mutate.mjs`, because no production code changed; the breaks listed above took its place. No end-to-end run: the step asks for none.
+- *Merged as PR #160 (`2fd13d2`); CI green on the pull request and on `main` (5421 tests, 21 explicit skipped).*
