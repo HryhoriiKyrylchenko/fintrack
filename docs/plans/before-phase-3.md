@@ -1,5 +1,7 @@
 # The stage before phase 3: points
 
+**Planned on 1 Jan 2027 as stage 2c:** [stage-2c-plan.md](stage-2c-plan.md), with its [decisions](stage-2c/decisions.md) E1 to E28. This file stays as the record of the discussion; where the two differ, the plan counts.
+
 What the developer and Claude settle before this stage is planned: each question, what was decided and what changes. Nothing here is built before the stage's plan is approved. How the stage goes: [stage 2 plan, "What comes next"](stage-2-plan.md#what-comes-next).
 
 Add a point under its heading; this file is enough to read for that.
@@ -61,6 +63,7 @@ From the developer, decided 31 Dec 2026.
    - *Decided, for the phase 3 plan:* settle what happens when linked ledgers disagree. Example: a deposit into an investment bucket is spent on crypto and then reversed. Budget would accept the reversal, but the portfolio's cash would go below zero, and an event handler runs too late to refuse it. No rule for this was found in ARCHITECTURE 2.3, 4.9 and 5. No context uses the outbox yet, so phase 3 is its first real use.
    - *Decided, for the phase 3 plan:* asset quantities get a type of their own. `Money` relies on a fixed list of currencies; coins and shares do not belong there.
    - *Decided:* the largest screens (`AllocatePage`, 999 lines; `AddEntryPage`, 706) are split when they are next changed, not in a step of their own.
+   - *Changed by the developer on 1 Jan 2027:* they are split in a step of their own, step 16 of stage 2c, right before both change in one merge ([E18](stage-2c/decisions.md#e18)).
    - *Decided, for phase 5:* measure replay again, because imports can multiply the number of entries.
    - *Changes:* a step in this stage's plan for the write path, with ARCHITECTURE 2.3, `docs/DECISIONS.md`, `.claude/rules/backend.md` and the `ledger` agent. The rest is input for the later plans.
 2. **Can the app become a professional tool for capital management?** For the owner's own capital, yes, and the order of the phases stays. For other people's capital, not by this plan alone. That would be another product: clients, roles, approvals and an audit log; probably licences (in the EU MiFID II, MiCA and PSD2) and duties under GDPR, to be checked with a lawyer; paid price data; support.
