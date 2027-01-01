@@ -392,3 +392,16 @@ The tests in the first session, then a handover; review, fixes and mutations in 
 | **total** | | 199 | | | 21.5M | 183.5k |
 
 Lesson: about half of the suite's scenario step, 32c (21.5M against 39.0M). The handover kept the main session at 6.6M over two sessions (32c: 16.0M in one); the two slices that wrote the tests were half of the total (10.6M).
+
+### Stage 2c step 1 (R, docs), sessions `f6b60fe0` and `76484282`
+
+The documents in the first session, then review and close in the second.
+
+| Agent | Model | Turns | Context at 1st delegation | Peak context | Cache reads | Output |
+|---|---|---|---|---|---|---|
+| main (first session) | Opus | 16 | - | 203.4k | 2.3M | 32.0k |
+| main (second session) | Opus | 23 | 55.1k | 77.8k | 1.5M | 9.0k |
+| code-reviewer (review) | Opus | 11 | - | 178.3k | 1.3M | 16.6k |
+| **total** | | 50 | | | 5.1M | 57.6k |
+
+Lesson: less than a fifth of the other docs step that recorded decisions, stage 2 step 15 (5.1M against 28.8M). The orchestrator wrote the documents itself in 16 turns, and the design discussion and the planner were not in these sessions.

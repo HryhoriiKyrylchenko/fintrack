@@ -48,3 +48,4 @@ Decisions: all of [decisions.md](decisions.md); mainly [E2](decisions.md#e2), [E
 - **Found in review:** APPROVE in two rounds. The first had three MINOR findings in ARCHITECTURE, all fixed: section 8 still gave phase 5a every own-account transfer; invariant 11 was missing from the planned invariants of section 7; 2.6 and 14.2 said "has money there" where E6 says "a non-zero place". The second had none.
 - **Verified:** `verify.ps1` passed on content `ec1a160012b7`, hygiene and guidance only. Builds, tests and Sonar were left out because no code differs from `main`. `step-context.mjs 2` prints step 2 of stage 2c without `--stage`, and every row of "Contradictions found" has its place.
 - **Not verified:** builds and tests locally (CI runs them); no end-to-end run and no mutations, because there is no code.
+- *Merged as PR #155 (`e737a4f`); CI green on the pull request and on `main` (5421 tests, 21 explicit skipped).*
