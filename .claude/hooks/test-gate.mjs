@@ -1,8 +1,8 @@
 // Self-test of gate.mjs, scripts/dev/hygiene.mjs and scripts/dev/verify.ps1 (needs pwsh), called by test-hooks.mjs;
 // the sections of test-workflow.mjs (the scripts of the orchestrator), test-e2e.mjs (the end-to-end session and its
 // checks), test-mutate.mjs (hand mutations), test-guidance.mjs (the check of the guidance files), test-sonar.mjs
-// (scripts/dev/sonar-check.ps1) and test-weekly.mjs (the issue of the weekly run) run with them. Each section works
-// in a throwaway
+// (scripts/dev/sonar-check.ps1), test-weekly.mjs (the issue of the weekly run) and test-usage.mjs (the cost record) run
+// with them. Each section works in a throwaway
 // git repository of its own in the temp folder, with copies of the hooks, so the sections run at the same time
 // and never touch this repository or its gates.
 //   node .claude/hooks/test-gate.mjs <section>      prints one JSON line per check: [name, passed, detail]
@@ -16,6 +16,7 @@ import { e2eChecks, e2eRefusals, e2eSession } from "./test-e2e.mjs";
 import { guidanceCheck } from "./test-guidance.mjs";
 import { mutateCopy, mutateLeftovers, mutateOutcomes, mutateRecordedCall, mutateRefusals, mutateStarts } from "./test-mutate.mjs";
 import { sonarCheck } from "./test-sonar.mjs";
+import { tokenUsage } from "./test-usage.mjs";
 import { weeklyIssue } from "./test-weekly.mjs";
 import { stepContext, workflowReport } from "./test-workflow.mjs";
 
@@ -34,7 +35,7 @@ const sections = {
     subagentCommands: (repo, check) => commands(repo, check, true),
     mainCommands: (repo, check) => commands(repo, check, false),
     mutateLeftovers, hygiene, e2eChecks, contextSize, sonarCheck, reviews, verifyScript, sonarExit, mutateOutcomes,
-    mutateCopy, mutateStarts, guidanceCheck, mutateRefusals, weeklyIssue, edits, workflowReport,
+    mutateCopy, mutateStarts, guidanceCheck, mutateRefusals, weeklyIssue, edits, workflowReport, tokenUsage,
 };
 export const sectionNames = Object.keys(sections);
 

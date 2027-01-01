@@ -1,6 +1,6 @@
 // What the orchestrator needs to begin or continue a plan step, gathered without a model (skill run-plan-step):
-// the preflight, the step file, the decisions it links, the stage's rules, and the previous step's merge and
-// token data.
+// the preflight, the step file, the decisions it links, the stage's rules, and the previous step's merge
+// note.
 //
 //   node scripts/dev/step-context.mjs <step> [--stage <phase>]     such as 31b; the stage is the one CLAUDE.md names
 //
@@ -120,18 +120,6 @@ function printPrevious() {
     console.log(`## The previous step (${previous.number}), to record in the first commit\n`);
     if (/Merged as PR/.test(read(previous.file))) console.log(`Merge note: ${previous.file} has it.\n`);
     else console.log(`Merge note, missing in ${previous.file}:\n${mergeNote()}\n`);
-
-    const results = join(repoRoot, ".claude", "skills", "token-usage", "results.md");
-    if (existsSync(results) && new RegExp(`^### Step ${previous.number} `, "m").test(readFileSync(results, "utf8"))) {
-        console.log("Token usage: results.md has it.");
-        return;
-    }
-    console.log("Token usage, missing in .claude/skills/token-usage/results.md:");
-    try {
-        console.log(execFileSync(process.execPath, [join(repoRoot, ".claude", "skills", "token-usage", "scripts", "token-usage.mjs"), "--branch", previousBranch], { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim());
-    } catch (error) {
-        console.log(`not measured: ${String(error.stderr || error.message).trim().split("\n")[0]}`);
-    }
 }
 
 function mergeNote() {

@@ -13,12 +13,10 @@ Do not wait for the developer between these phases, unless that list says so. St
 
 ## 0. Preflight
 
-`node scripts/dev/step-context.mjs <step>` prints the preflight, the step file, the decisions it links, the stage's rules, and the previous step's merge note and token block. If it fails, tell the developer what is missing and stop. Settle a check marked "?" by hand, or ask.
+`node scripts/dev/step-context.mjs <step>` prints the preflight, the step file, the decisions it links, the stage's rules, and the previous step's merge note. If it fails, tell the developer what is missing and stop. Settle a check marked "?" by hand, or ask.
 
 - **On the step's own branch** the step has begun. Read the Handover block at the end of the step file and `git diff --stat main`, then go on where it says, which can be in the middle of a phase. If the tree holds more than the block says, the last session stopped early: trust the tree, and check the difference first. Without a Handover block, tell the developer what the branch holds and ask where to go on.
-- **On `main`,** switch to the branch it names. Then record the previous step, if the output says something is missing, as the first commit `docs: record step N's merge and token usage`:
-  - the merge note, at the end of that step's Result note;
-  - the token block, under "Later steps" in `.claude/skills/token-usage/results.md`: fill in the step and its kind, shorten the agent names, leave out a session that worked on something else and only names the branch, merge the sessions of one step into one block, and write one line on what was learned, compared with a step of similar kind. "No ended session" is no reason to stop: say so in the pull request.
+- **On `main`,** switch to the branch it names. Then record the previous step's merge note, if the output says it is missing: at the end of that step's Result note, as the first commit `docs: record step N's merge`. What a step cost needs no work here: the `SessionEnd` hook logs it, and the skill `token-usage` reads it once per stage.
 
 ## Handover, in every phase
 

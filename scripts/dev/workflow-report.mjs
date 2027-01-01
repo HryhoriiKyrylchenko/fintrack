@@ -3,9 +3,9 @@
 //
 //   node scripts/dev/workflow-report.mjs <branch>          such as workflow/02-gates
 //
-// events.jsonl (gate.mjs) names the branch. sessions.jsonl (session-usage.mjs) does not: a session belongs to the
-// branch when an event of the branch falls into it. Its tokens are those of the whole session, also for what it did
-// on another branch, and it is logged only when it ends.
+// events.jsonl (gate.mjs) names the branch. sessions.jsonl (session-usage.mjs) names only one branch per session, the
+// one it worked on most, so here a session belongs to the branch when an event of the branch falls into it. Its tokens
+// are those of the whole session, also for what it did on another branch, and it is logged only when it ends.
 //
 // Exit code: 0, or 1 when the log has nothing on the branch.
 // Test: node .claude/hooks/test-hooks.mjs. No npm package.
