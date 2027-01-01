@@ -54,6 +54,26 @@ h1:focus {
     }
 }
 
+/*
+ * The lists of fields (not menus, pickers or tooltips). MudBlazor opens one upward when it finds too little room below, and where
+ * there is too little room above as well, it moves the list down over the label and the field instead of shortening it: the
+ * field's inline max-height of 300 px switches that off, hence !important. A list of at most half the window less 40 px fits
+ * below its field or above it wherever the field is: above, it needs the field's 56 px and MudBlazor's 24 px to the window's top.
+ * From 680 px of window height this is the 300 px of before. The list inside inherits the height and scrolls. At least 96 px
+ * (two options) stay, so below 272 px of window height a list may cover its field again.
+ */
+.mud-popover:has(> .mud-list:not(.mud-menu-list)) {
+    max-height: max(96px, min(300px, calc(50dvh - 40px))) !important;
+}
+
+/*
+ * A list that opens upward ends where its field begins, and so covers the upper half of the outlined field's label, which sits on
+ * that border. One grid step (DESIGN 8) keeps it clear; of MudBlazor's 24 px to the window's top, 16 px remain.
+ */
+.mud-popover[data-mudpopover-flip^="top"]:has(> .mud-list:not(.mud-menu-list)) {
+    margin-top: -8px;
+}
+
 /* DESIGN 5: figures in tabular digits. */
 .fintrack-figures {
     font-variant-numeric: tabular-nums;

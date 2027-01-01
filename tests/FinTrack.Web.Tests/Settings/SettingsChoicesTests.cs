@@ -20,6 +20,52 @@ public class SettingsChoicesTests
     public void FindLocales_MatchesNameOrEnglishName_InAnyCase(string text, string expected) =>
         SettingsChoices.FindLocales(text).ShouldContain(expected);
 
+    // The label is what the option shows (resource Settings.LocaleOption), and Enter takes the first option.
+    [Fact]
+    public void FindLocales_TheWholeLabelOfAnOption_FindsThatLocaleAlone()
+    {
+        foreach (var choice in SettingsChoices.Locales)
+        {
+            SettingsChoices.FindLocales($"{choice.DisplayName} \u00B7 {choice.Name}").ShouldBe([choice.Name], choice.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData("german de", "de-DE")]
+    [InlineData("germany german", "de-DE")]
+    [InlineData("PL polish", "pl-PL")]
+    [InlineData("pl-PL (Poland)", "pl-PL")]
+    public void FindLocales_MatchesEveryWordByItself_InAnyOrder(string text, string expected) =>
+        SettingsChoices.FindLocales(text).ShouldContain(expected);
+
+    // "german" is also in "Germany", so word by word "Danish (Germany)" would come first.
+    [Theory]
+    [InlineData("German (Germany)")]
+    [InlineData("german (germany")]
+    public void FindLocales_TextThatIsInANameAsItStands_ListsOnlySuchNames(string text) =>
+        SettingsChoices.FindLocales(text).First().ShouldBe("de-DE");
+
+    [Fact]
+    public void FindLocales_KeepsTheOrderOfTheList()
+    {
+        var found = SettingsChoices.FindLocales("germany german").ToList();
+
+        found.Count.ShouldBeGreaterThan(1);
+        found.ShouldBe(SettingsChoices.LocaleNames.Where(found.Contains));
+    }
+
+    [Theory]
+    [InlineData("german xyzzy")]
+    [InlineData("xyzzy")]
+    public void FindLocales_WithAWordThatMatchesNothing_ReturnsNone(string text) =>
+        SettingsChoices.FindLocales(text).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("\u00B7")]
+    [InlineData(" \u00B7 () ")]
+    public void FindLocales_WithSeparatorsOnly_ReturnsAll(string text) =>
+        SettingsChoices.FindLocales(text).Count().ShouldBe(SettingsChoices.Locales.Count);
+
     [Fact]
     public void FindLocales_WithoutText_ReturnsAll() =>
         SettingsChoices.FindLocales(" ").Count().ShouldBe(SettingsChoices.Locales.Count);
