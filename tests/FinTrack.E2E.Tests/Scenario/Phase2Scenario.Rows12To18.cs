@@ -21,6 +21,7 @@ public sealed partial class Phase2Scenario
         var chart = NetWorthChart();
         var points = ChartPoints(chart);
         await Expect(points).ToHaveCountAsync(3);
+        await WaitForMeasuredAxisAsync(chart, points);
         var expected = new[] { $"{ShortName(months.M2)} | 16 300,00 PLN", $"{ShortName(months.M1)} | 15 200,00 PLN", $"Today | {Rates.CurrentNetWorth}" };
         for (var index = 0; index < expected.Length; index++)
         {
@@ -51,6 +52,16 @@ public sealed partial class Phase2Scenario
     // converted total. An SVG shape has no role or name to find it by; the pointer's circle is the one with an opacity, whatever its value
     // (hovering changes it).
     private static ILocator ChartPoints(ILocator chart) => chart.Locator("circle[opacity]");
+
+    // MudBlazor draws an axis chart, measures its Y axis labels and, about 200 ms later, draws it again with room for them, which moves
+    // every point but the last to the right. A point hovered before that leaves the pointer behind and loses its tooltip. So wait until
+    // the first point stands where the labels put it: their width and 10 beside them, and never less than 30.
+    private static async Task WaitForMeasuredAxisAsync(ILocator chart, ILocator points)
+    {
+        var labels = await chart.Locator("g.mud-charts-yaxis").EvaluateAsync<double>("axis => axis.getBBox().width");
+        var left = Math.Max(Math.Ceiling(labels) + 10, 30);
+        await Expect(points.First).ToHaveAttributeAsync("cx", left.ToString(CultureInfo.InvariantCulture));
+    }
 
     // As the chart labels a month: "Oct 26".
     private static string ShortName(ScenarioMonth month) => month.First.ToString("MMM yy", CultureInfo.InvariantCulture);
