@@ -137,3 +137,5 @@ It starts the old and the new build on a copy of your data and compares what bot
 **CI on `f066950`** (the commit of rounds two and three): run 52963328299 green, total 5421. "Scheduled checks", run 52963332688: "End-to-end tests" total 18, passed 18; "Tests on the newest MongoDB" total 5421, failed 0, skipped 21. Its mutation jobs passed too.
 
 **Known and left:** the tooltip at 1280 px and the month labels at 360 px (decision 12). "Resume all" has no focus test. After a refused save the focus can still be on the body.
+
+- *Merged as PR #152 (`93086fc`); CI green on the pull request and on `main` (5421 tests, 21 explicit skipped).*
