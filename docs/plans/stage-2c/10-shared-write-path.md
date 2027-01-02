@@ -73,3 +73,4 @@ Done 2 Jan 2027. The order of a journal write exists once, as `JournalWritePath`
   - `code-reviewer`: APPROVE, no findings. It compared the old writers with the path check by check.
 - **Not verified:** no end-to-end run was made for this step, which asks for none; the browser suite runs on the pull request.
 - **Seen, not changed:** Accounts reads the clock twice, for "today" and for `RecordedAt`, so at midnight the two can fall on different days. That was so before.
+- *Merged as PR #166 (`de80495`); CI green on the pull request and on `main` (5591 tests, 46 explicit skipped).*
