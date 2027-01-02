@@ -53,3 +53,4 @@ A reload of the form keeps `from`; a refused save stays on the form; two quick c
   - Screenshots at 360 and 1280 px, light and dark; no sideways scrolling at 360 px.
 - **Not verified:** the limit raise on *Allocate* and *Record balances* from the dialog of an account's balances (both only read in review); a crafted start on *Allocate* and *Record balances* in the browser; a real phone, and browsers other than Edge.
 - **Seen, not changed:** at 360 px the message covers the page's heading while it shows, and on the Journal also *Add entry*.
+- *Merged as PR #164 (`dd46e5a`); CI green on the pull request and on `main` (5531 tests, 36 explicit skipped).*
