@@ -38,3 +38,4 @@ Decisions: [E21](decisions.md#e21).
   - Screenshots of both open fields at 360 px dark and 1280 px light.
 - **Not verified:** a real phone, and browsers other than Edge. The scenario of phase 2 (`Phase2Scenario`) was not run locally; CI runs it on the pull request.
 - **Seen, not from this step:** typing a whole format label finds nothing, because the search looks at the name and the code separately. `zh-CN` is not among the formats (`zh-Hans-CN` is), so a browser set to it would probably be offered en-US on first run (read in the code, not run).
+- *Merged as PR #162 (`a6a0a8c`); CI green on the pull request and on `main` (5424 tests, 24 explicit skipped).*
