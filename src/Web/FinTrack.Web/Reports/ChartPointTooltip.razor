@@ -1,19 +1,20 @@
 @* The tooltip of a chart point (plan 2 step 24, C8): the default one shows the raw double. MudBlazor has already moved a template to the
    point, so the position is zero. Its text is white, so the background is one dark neutral and not the series' colour (yellow is too light). Labels is null for a donut (see ChartText.TooltipOf).
-   A donut has a second tooltip for screens narrower than 1280 px, which wraps and stays inside the chart (see DonutTooltipPlacement); app.css shows one of the two. *@
+   A donut has the app's own tooltip, which stays inside the chart (see DonutTooltipPlacement): the name on one line, cut with an
+   ellipsis when it does not fit, and below it the figures, never cut (plan 2c E27). The legend and the table have the whole name. *@
 
 @if (Labels is null)
 {
     var placement = DonutTooltipPlacement.At(Path.LabelX);
 
-    <g class="fintrack-donut-tip-wide">
-        @Wide
-    </g>
-    <g class="fintrack-donut-tip-narrow">
+    <g class="fintrack-donut-tip">
         <foreignObject x="@placement.X" y="-208" width="300" height="200">
-            <div class="fintrack-donut-tip">
+            <div class="fintrack-donut-tip__box">
                 <span style="flex-grow:@placement.SpaceBefore"></span>
-                <div class="fintrack-donut-tip__text">@Title</div>
+                <div class="fintrack-donut-tip__text">
+                    <span class="fintrack-donut-tip__name">@Name</span>
+                    <span class="fintrack-donut-tip__figures">@Title</span>
+                </div>
                 <span style="flex-grow:@placement.SpaceAfter"></span>
             </div>
         </foreignObject>
@@ -23,7 +24,7 @@
 }
 else
 {
-    @Wide
+    <MudBlazor.Charts.ChartTooltip Title="@Title" Color="var(--mud-palette-gray-darker)" X="0" Y="0" />
 }
 
 @code {
@@ -39,10 +40,11 @@ else
     [Parameter]
     public IReadOnlyList<string>? Labels { get; set; }
 
+    /// <summary>The names of a donut's slices, shown above their texts.</summary>
+    [Parameter]
+    public IReadOnlyList<string>? Names { get; set; }
+
     private string Title => ChartText.TooltipOf(Titles, Labels, Path.Index, Path.LabelXValue);
 
-    private RenderFragment Wide => __builder =>
-    {
-        <MudBlazor.Charts.ChartTooltip Title="@Title" Color="var(--mud-palette-gray-darker)" X="0" Y="0" />
-    };
+    private string Name => Names is null ? string.Empty : ChartText.TooltipOf([Names], null, Path.Index, null);
 }

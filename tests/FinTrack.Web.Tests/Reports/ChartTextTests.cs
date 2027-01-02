@@ -53,15 +53,25 @@ public class ChartTextTests
 
     [Theory]
     [InlineData(1, true, 1)]
-    [InlineData(6, true, 1)]
-    [InlineData(7, true, 2)]
-    [InlineData(12, true, 2)]
-    [InlineData(24, true, 4)]
-    [InlineData(60, true, 10)]
+    [InlineData(4, true, 1)]
+    [InlineData(5, true, 2)]
+    [InlineData(6, true, 2)]
+    [InlineData(24, true, 6)]
+    [InlineData(60, true, 15)]
     [InlineData(12, false, 1)]
     [InlineData(13, false, 2)]
     [InlineData(60, false, 5)]
     [InlineData(0, false, 1)]
-    public void TheLabelInterval_KeepsSixLabelsOnPhones_AndTwelveOnWideScreens(int points, bool narrow, int interval) =>
+    public void TheLabelInterval_KeepsFourLabelsOnPhones_AndTwelveOnWideScreens(int points, bool narrow, int interval) =>
         ChartText.LabelInterval(points, narrow).ShouldBe(interval);
+
+    // Amounts in the millions widen the Y axis, so a phone has room for four month labels and no more.
+    [Theory]
+    [InlineData(12, 3)]
+    [InlineData(120, 30)]
+    public void OnAPhone_AYearOrTenOfMonths_NamesFourOfThem(int points, int interval)
+    {
+        ChartText.LabelInterval(points, narrow: true).ShouldBe(interval);
+        Enumerable.Range(0, points).Count(index => index % interval == 0).ShouldBe(4);
+    }
 }

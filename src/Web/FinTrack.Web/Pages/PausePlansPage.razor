@@ -101,7 +101,7 @@
                             }
                         </div>
 
-                        <RefusalAlert Refusal="form.Refusal" Rows="@(form.Candidates.Select(candidate => candidate.Row))" />
+                        <RefusalAlert Focus="errorFocus" Refusal="form.Refusal" Rows="@(form.Candidates.Select(candidate => candidate.Row))" />
 
                         <div class="fintrack-form-actions">
                             <MudButton Variant="Variant.Text" Href="plans" Disabled="busy">@L["Common.Cancel"]</MudButton>
@@ -152,7 +152,7 @@
                         </dd>
                     </dl>
 
-                    <RefusalAlert Refusal="form.Refusal" Rows="@(form.Candidates.Select(candidate => candidate.Row))" Class="mt-4" />
+                    <RefusalAlert Focus="errorFocus" Refusal="form.Refusal" Rows="@(form.Candidates.Select(candidate => candidate.Row))" Class="mt-4" />
                 </MudCardContent>
                 <MudCardActions Class="fintrack-review-actions">
                     <MudButton Variant="Variant.Text" OnClick="Back" Disabled="busy">@L["Plans.Dialog.Back"]</MudButton>
@@ -174,6 +174,7 @@
     private bool showErrors;
     private bool busy;
     private int headingFocus;
+    private readonly ErrorFocus errorFocus = new();
     private bool started;
 
     /// <summary>The scope from <c>?bucket=&lt;id&gt;</c>; every plan when absent or not a bucket with plans.</summary>
@@ -298,6 +299,10 @@
         {
             Snackbar.Add(L["Plans.Bulk.Done.Paused"], Severity.Success);
             Navigation.NavigateTo("plans");
+        }
+        else
+        {
+            errorFocus.Ask();
         }
     }
 }

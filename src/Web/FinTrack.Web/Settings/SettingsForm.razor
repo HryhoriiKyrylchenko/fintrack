@@ -57,7 +57,9 @@
     @if (ErrorCode is not null)
     {
         @* Errors stay visible until the next attempt (DESIGN 9). *@
-        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" role="alert">@SharedResource.ErrorText(L, ErrorCode)</MudAlert>
+        <ErrorFocusTarget Focus="Focus">
+            <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" role="alert">@SharedResource.ErrorText(L, ErrorCode)</MudAlert>
+        </ErrorFocusTarget>
     }
 
     <div class="fintrack-form-actions">
@@ -100,6 +102,10 @@
     /// <summary>The code of the last failure, shown as text.</summary>
     [Parameter]
     public string? ErrorCode { get; set; }
+
+    /// <summary>The page's request for the focus, for a refused save.</summary>
+    [Parameter]
+    public ErrorFocus? Focus { get; set; }
 
     /// <summary>Called with the model when the form is valid and submitted.</summary>
     [Parameter, EditorRequired]

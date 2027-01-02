@@ -4,13 +4,15 @@
 
 @if (Refusal is not null)
 {
-    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="@Class" role="alert">
-        @if (Refusal.Heading(Rows, L, CultureInfo.CurrentCulture) is { } heading)
-        {
-            <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-strong">@heading</MudText>
-        }
-        <MudText Typo="Typo.body2" HtmlTag="p">@Refusal.Text(L, CultureInfo.CurrentCulture)</MudText>
-    </MudAlert>
+    <ErrorFocusTarget Focus="Focus" Class="@Class">
+        <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="@(Focus is null ? Class : null)" role="alert">
+            @if (Refusal.Heading(Rows, L, CultureInfo.CurrentCulture) is { } heading)
+            {
+                <MudText Typo="Typo.body2" HtmlTag="p" Class="fintrack-strong">@heading</MudText>
+            }
+            <MudText Typo="Typo.body2" HtmlTag="p">@Refusal.Text(L, CultureInfo.CurrentCulture)</MudText>
+        </MudAlert>
+    </ErrorFocusTarget>
 }
 
 @code {
@@ -25,4 +27,8 @@
     /// <summary>More classes, for example spacing.</summary>
     [Parameter]
     public string? Class { get; set; }
+
+    /// <summary>The page's request for the focus.</summary>
+    [Parameter]
+    public ErrorFocus? Focus { get; set; }
 }

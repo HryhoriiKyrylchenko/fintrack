@@ -112,7 +112,7 @@
 
                 @if (submitError is not null)
                 {
-                    <ErrorAlert Error="submitError" Class="mt-4" />
+                    <ErrorAlert Error="submitError" Focus="errorFocus" Class="mt-4" />
                 }
             </MudCardContent>
             <MudCardActions Class="fintrack-review-actions">
@@ -137,6 +137,7 @@
     private bool showErrors;
     private bool busy;
     private int headingFocus;
+    private readonly ErrorFocus errorFocus = new();
 
     /// <summary>The day to start on, from <c>?date=yyyy-MM-dd</c> (the reconciliation's "Record balances"); today when absent, unreadable or later than today.</summary>
     [SupplyParameterFromQuery(Name = "date")]
@@ -209,6 +210,7 @@
         if (!result.IsSuccess)
         {
             submitError = ErrorInfo.From(result);
+            errorFocus.Ask();
             busy = false;
             return;
         }

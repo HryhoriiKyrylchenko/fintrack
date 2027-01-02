@@ -120,6 +120,7 @@ Buckets (phase 2, plan 2 C11): the first seven colours go to the active user buc
 ## 10. Accessibility
 
 - Full keyboard navigation with a visible focus ring.
+- After a refused save on a page (not in a dialog) the focus goes to the explanation, not to the body; a failed load does not take it.
 - Touch targets at least 44 px.
 - Text contrast WCAG AA.
 - Charts have a text or table alternative for the same numbers.
@@ -142,7 +143,7 @@ What to show is listed in `docs/ARCHITECTURE.md` section 13. How to show it:
 - The Y axis starts at zero for bars. Line charts may zoom, but then the axis range is clearly labelled.
 - Missing data is a visible gap, never a straight line across it.
 - Every chart has a period selector where time is involved, a tooltip with exact figures and currency, and a "show as table" switch.
-- A tooltip stays inside the window (at 1280 px and up, a donut's with an extreme name and amount may not). MudBlazor sees to that for lines and bars, but not for a donut: below 1280 px a donut's tooltip is the app's own, which wraps (`ChartPointTooltip`).
+- A tooltip stays inside the window. MudBlazor sees to that for lines and bars, but not for a donut, whose tooltip is the app's own (`ChartPointTooltip`): a long name is cut with an ellipsis, and the amount never is (the legend and the table have the whole name).
 - On mobile a chart takes the full width and its legend moves below it. Paired bars of more than 12 months are too thin there: a phone shows the table instead and says why.
 - No decorative charts: each chart answers one question, stated in its title ("Net worth over time").
 - Built with MudBlazor's charts (phase 2, plan 2 C8): a missing point is a null with `ConnectNullPoints` off; the palette is section 4's; chart values are for drawing only, and every figure a reader takes (table, tooltip) is formatted from the report's own amounts (the one sum made in the Web app, in decimals, is a grouped slice's; axis ticks are a scale, not figures). A dashed series (net invested, phase 3) is CSS `stroke-dasharray` on that series, with a theme colour.

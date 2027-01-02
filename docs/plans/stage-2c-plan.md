@@ -133,7 +133,7 @@ Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file 
 | | **Small fixes** | | | | |
 | 7 | [Time zone and number format offer every option](stage-2c/07-settings-fields.md) | R | `frontend-implementer` | 5 | done |
 | 8 | [Forms return to where they were opened; messages close](stage-2c/08-form-return.md) | M | `frontend-implementer` | 7 | done |
-| 9 | [Chart labels, donut tooltip and focus](stage-2c/09-charts-and-focus.md) | M | `frontend-implementer` | 8 | todo |
+| 9 | [Chart labels, donut tooltip and focus](stage-2c/09-charts-and-focus.md) | M | `frontend-implementer` | 8 | done |
 | | **Shared write path** | | | | |
 | 10 | [One shared write path for journals](stage-2c/10-shared-write-path.md) | C | `ledger` on Opus | 6 | todo |
 | 10b | [Remove the C23 migration tool](stage-2c/10b-remove-migration-tool.md) | R | `backend-implementer` | 10 | todo |

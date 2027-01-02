@@ -137,11 +137,13 @@
 
                     @if (figuresChanged)
                     {
-                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L["Allocation.Notice.Stale"]</MudAlert>
+                        <ErrorFocusTarget Focus="errorFocus">
+                            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L["Allocation.Notice.Stale"]</MudAlert>
+                        </ErrorFocusTarget>
                     }
                     @if (formError is not null)
                     {
-                        <ErrorAlert Error="formError" />
+                        <ErrorAlert Error="formError" Focus="errorFocus" />
                     }
 
                     <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Allocation.Propose.Help"]</MudText>
@@ -314,7 +316,9 @@
 
                 @if (notice != AllocateNotice.None)
                 {
-                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mt-4" role="alert">@L[NoticeKey]</MudAlert>
+                    <ErrorFocusTarget Focus="errorFocus" Class="mt-4">
+                        <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" role="alert">@L[NoticeKey]</MudAlert>
+                    </ErrorFocusTarget>
                 }
                 @if (CurrentTooManyLines is { } tooMany)
                 {
@@ -322,7 +326,7 @@
                 }
                 @if (previewError is not null)
                 {
-                    <ErrorAlert Error="previewError" Class="mt-4" />
+                    <ErrorAlert Error="previewError" Focus="errorFocus" Class="mt-4" />
                 }
             </MudCardContent>
             <MudCardActions Class="fintrack-review-actions">
@@ -401,7 +405,7 @@
 
                 @if (submitError is not null)
                 {
-                    <ErrorAlert Error="submitError" Class="mt-4" />
+                    <ErrorAlert Error="submitError" Focus="errorFocus" Class="mt-4" />
                 }
                 @if (raiseOffer is { } offer)
                 {
@@ -469,6 +473,7 @@
     // Which of the two buttons was pressed: it holds through "Raise the limit and save".
     private bool addAnother;
     private int headingFocus;
+    private readonly ErrorFocus errorFocus = new();
 
     /// <summary>Where the payment comes from, from <c>?source=</c> (the Repay form's link): <c>outside</c> or a bucket's key; ignored unless offered.</summary>
     [SupplyParameterFromQuery(Name = "source")]
@@ -684,7 +689,7 @@
             if (!result.IsSuccess)
             {
                 formError = ErrorInfo.From(result);
-                ShowStage(AllocateStage.Form);
+                ShowStage(AllocateStage.Form, refused: true);
                 if (AllocationRefusal.ReadsPlansAndLoansAgain(formError.Code))
                 {
                     await ReloadPlansAndLoansAsync();
@@ -699,14 +704,14 @@
                 // The answer names something that was not loaded: read everything again; the figures changed, so ask again.
                 await ReloadAllAsync();
                 figuresChanged = true;
-                ShowStage(AllocateStage.Form);
+                ShowStage(AllocateStage.Form, refused: true);
                 return;
             }
 
             if (preview is null)
             {
                 formError = new ErrorInfo(ApiClient.UnexpectedResponse, new Dictionary<string, string>());
-                ShowStage(AllocateStage.Form);
+                ShowStage(AllocateStage.Form, refused: true);
                 return;
             }
 
@@ -721,14 +726,22 @@
     }
 
     // The only way the stage changes, always on the owner's action: the heading takes the focus when another stage or a new proposal is
-    // shown, since the pressed button may be gone then, and not when a refusal or the stale notice leaves the owner where they are
-    // (plan 2 step 33).
-    private void ShowStage(AllocateStage next, bool newProposal = false)
+    // shown, since the pressed button may be gone then (plan 2 step 33). After a refusal the explanation takes it instead, also when
+    // the refusal leads back to the form (plan 2c E27).
+    private void ShowStage(AllocateStage next, bool newProposal = false, bool refused = false)
     {
+        if (refused)
+        {
+            errorFocus.Ask();
+        }
+
         if (next != stage || newProposal)
         {
             stage = next;
-            headingFocus++;
+            if (!refused)
+            {
+                headingFocus++;
+            }
         }
     }
 
@@ -783,6 +796,7 @@
             if (!answer.IsConfirmedBy(result.Value!))
             {
                 notice = AllocateNotice.Stale;
+                errorFocus.Ask();
                 return;
             }
 
@@ -803,13 +817,14 @@
         if (!AllocationRefusal.ReadsPlansAndLoansAgain(refusal.Code))
         {
             previewError = refusal;
+            errorFocus.Ask();
             return;
         }
 
         await ReloadPlansAndLoansAsync();
         ResetConfirmation();
         formError = refusal;
-        ShowStage(AllocateStage.Form);
+        ShowStage(AllocateStage.Form, refused: true);
     }
 
     // Before the summary the exact request is previewed once more: what is shown is what the Api would take.
@@ -857,15 +872,18 @@
             {
                 case FinalCheckOutcome.Stale:
                     notice = AllocateNotice.Stale;
+                    errorFocus.Ask();
                     return;
                 case FinalCheckOutcome.LoanCannotTakeRemainder:
                     notice = AllocateNotice.LoanCannotTakeRemainder;
+                    errorFocus.Ask();
                     return;
                 case FinalCheckOutcome.RaiseLimit:
                     raiseOffer = await ReadRaiseOfferAsync();
                     if (raiseOffer is null)
                     {
                         notice = AllocateNotice.Stale;
+                        errorFocus.Ask();
                         return;
                     }
 
@@ -968,6 +986,7 @@
     private async Task ExplainRefusalAsync(ErrorInfo error)
     {
         submitError = error;
+        errorFocus.Ask();
         var raiseWasSent = raise is not null;
         raise = null;
         raiseOffer = null;

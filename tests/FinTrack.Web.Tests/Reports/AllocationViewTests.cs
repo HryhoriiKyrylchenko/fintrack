@@ -126,8 +126,8 @@ public class AllocationViewTests
     }
 
     [Fact]
-    public void TheTooltip_HasTheNameTheExactAmountAndTheShareInPercent() =>
-        View(Share("Car", 1234.56m, 0.123456m)).Tooltips(L, English).ShouldBe(["Car | PLN\u00a01,234.56 | 12.3%"]);
+    public void TheTooltipsFigures_AreTheExactAmountAndTheShareInPercent() =>
+        View(Share("Car", 1234.56m, 0.123456m)).Tooltips(L, English).ShouldBe(["PLN\u00a01,234.56 | 12.3%"]);
 
     // A share comes from the unrounded value: 1 JPY can be 0.00 PLN by itself and still half of a total of 0.01.
     [Fact]

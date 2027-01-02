@@ -1,0 +1,36 @@
+@* Holds the explanation of a refused save and takes the focus for it when the page asked (plan 2c E27, see ErrorFocus). The element
+   is focused by code only (tabindex -1) and is read with the words inside it. Its focus ring follows the alert's corners (app.css), so a
+   margin goes on this element (Class) and not on the alert inside it. Without a Focus it adds nothing to the page. *@
+
+@if (Focus is null)
+{
+    @ChildContent
+}
+else
+{
+    <div @ref="target" tabindex="-1" class="@($"fintrack-error-focus {Class}")">@ChildContent</div>
+}
+
+@code {
+    private ElementReference target;
+
+    /// <summary>The page's request for the focus, or <c>null</c> for an alert that never takes it.</summary>
+    [Parameter]
+    public ErrorFocus? Focus { get; set; }
+
+    /// <summary>The alert's margin, used only with a <see cref="Focus"/>; without one the alert keeps it.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>The alert.</summary>
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Focus?.Take() == true)
+        {
+            await target.FocusAsync();
+        }
+    }
+}

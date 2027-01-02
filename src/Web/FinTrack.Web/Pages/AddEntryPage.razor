@@ -344,7 +344,7 @@
 
                 @if (submitError is not null)
                 {
-                    <ErrorAlert Error="submitError" Hint="@(draft.LostAnswerHintKey(submitError.Code) is { } hint ? L[hint].Value : null)" Class="mt-4" />
+                    <ErrorAlert Error="submitError" Focus="errorFocus" Hint="@(draft.LostAnswerHintKey(submitError.Code) is { } hint ? L[hint].Value : null)" Class="mt-4" />
                 }
                 @if (raiseOffer is { } offer)
                 {
@@ -416,6 +416,7 @@
     // Which of the two buttons was pressed: it holds through "Raise the limit and save".
     private bool addAnother;
     private int headingFocus;
+    private readonly ErrorFocus errorFocus = new();
 
     /// <summary>The kind to start with, from <c>?kind=</c> (for example <c>transfer</c> or <c>repay</c>); a deposit when absent or unknown.</summary>
     [SupplyParameterFromQuery(Name = "kind")]
@@ -674,6 +675,7 @@
         if (!result.IsSuccess)
         {
             submitError = ErrorInfo.From(result);
+            errorFocus.Ask();
             raiseOffer = null;
             if (submitError.Code == PlanNotFound)
             {

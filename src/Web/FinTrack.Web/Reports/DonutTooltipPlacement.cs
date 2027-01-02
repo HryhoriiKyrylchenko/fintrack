@@ -3,9 +3,9 @@ using System.Globalization;
 namespace FinTrack.Web.Reports;
 
 /// <summary>
-/// Where the wrapping tooltip of a donut slice goes, on a screen narrower than 1280 px (plan 2 step 33). MudBlazor keeps a line or bar tooltip inside its chart, but
-/// centres a donut's on its point, and it writes one line. So the wrapping tooltip is HTML in a box as wide as the chart, and the free space
-/// beside the text is shared as the point sits in that width: the text wraps, stays inside the chart and stays over its point, with no
+/// Where the tooltip of a donut slice goes (plan 2 step 33, plan 2c E27). MudBlazor keeps a line or bar tooltip inside its chart, but
+/// centres a donut's on its point, and it writes one line of any length. So the donut's tooltip is HTML in a box as wide as the chart, and
+/// the free space beside the text is shared as the point sits in that width: the text stays inside the chart and over its point, with no
 /// measuring.
 /// </summary>
 /// <param name="X">The box's left edge, from the point, as an SVG number.</param>

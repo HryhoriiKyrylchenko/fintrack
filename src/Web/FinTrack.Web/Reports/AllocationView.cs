@@ -97,9 +97,9 @@ public sealed class AllocationView
     public IReadOnlyList<double?> DrawnValues(IStringLocalizer<SharedResource> localizer) =>
         [.. Slices(localizer).Select(slice => (double?)slice.Share)];
 
-    /// <summary>The tooltip of each slice: name, exact amount and share.</summary>
+    /// <summary>The figures in each slice's tooltip, below its name: exact amount and share.</summary>
     public IReadOnlyList<string> Tooltips(IStringLocalizer<SharedResource> localizer, CultureInfo culture) =>
-        [.. Slices(localizer).Select(slice => localizer["Reports.Allocation.Tooltip", slice.Name, MoneyFormatter.Format(slice.Amount, culture), Percent(slice.Share, culture)].Value)];
+        [.. Slices(localizer).Select(slice => localizer["Reports.Allocation.Tooltip", MoneyFormatter.Format(slice.Amount, culture), Percent(slice.Share, culture)].Value)];
 
     /// <summary>Every bucket of the answer, each by itself.</summary>
     public IReadOnlyList<AllocationRow> Rows(IStringLocalizer<SharedResource> localizer)
