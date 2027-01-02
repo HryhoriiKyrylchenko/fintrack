@@ -54,3 +54,4 @@ Decisions: [E27](decisions.md#e27).
   - At 1280 px and a period of one year, the last point (*Today*) has no label on any of the three charts. The interval for wide screens did not change in this step; `main` was not checked.
   - At 360 px, Tab after a refusal can put *Back* behind the bottom bar, and after *Review* with no balance entered the message can lie below the window.
   - After a successful save in Settings the focus is on the body. Dialogs do not move the focus to a refusal.
+- *Merged as PR #165 (`2e9e689`); CI green on the pull request and on `main` (5546 tests, 46 explicit skipped).*
