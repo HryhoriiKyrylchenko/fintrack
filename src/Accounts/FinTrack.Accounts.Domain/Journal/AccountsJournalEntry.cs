@@ -7,7 +7,7 @@ namespace FinTrack.Accounts.Domain.Journal;
 /// <summary>
 /// One entry of the Accounts journal (ARCHITECTURE 14.2, plan 2 C22): append-only, never changed or deleted; a mistake is corrected by a
 /// reversal. Each entry type is its own sealed class; all are stored in <c>accounts_journal</c> with a stable <c>type</c> name set in the
-/// mapping (<c>BalanceObserved</c>, <c>Reversal</c>), in the shapes Budget stored them in until the move (C23).
+/// mapping (<c>BalanceObserved</c>, <c>Reversal</c>), in the shapes Budget stored them in before Accounts was split out.
 /// </summary>
 /// <remarks>
 /// <para>

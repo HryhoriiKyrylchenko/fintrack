@@ -84,7 +84,7 @@ public sealed class AccountsJournalStorageTests(AccountsFixture fixture)
             BsonClassMap.LookupClassMap(type).Discriminator.ShouldBe(AccountsMongoMapping.JournalEntryTypes[type]);
         }
 
-        // The names Budget stored them under (plan 2 C23: the migration copies documents unchanged).
+        // The names Budget stored them under (plan 2 C22); stored names are permanent.
         AccountsMongoMapping.JournalEntryTypes.Values.ShouldBe(["BalanceObserved", "Reversal"], ignoreOrder: true);
     }
 

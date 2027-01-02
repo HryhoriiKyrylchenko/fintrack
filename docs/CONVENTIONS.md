@@ -4,7 +4,7 @@ The rules for each area of the code are in `.claude/rules/`, and Claude Code loa
 
 | File | Covers |
 |---|---|
-| `.claude/rules/backend.md` | `src/Shared`, `src/Budget`, `src/Accounts`, `src/Tools`, `src/Api`: commands, storage, FX, the write path, contracts, JSON, errors |
+| `.claude/rules/backend.md` | `src/Shared`, `src/Budget`, `src/Accounts`, `src/Api`: commands, storage, FX, the write path, contracts, JSON, errors |
 | `.claude/rules/web.md` | `src/Web`, `tests/FinTrack.Web.Tests` |
 | `.claude/rules/tests.md` | `tests/`: names, helpers, fixtures, guard tests, pitfalls |
 | `.claude/rules/entry-types.md` | every place that a new journal entry type touches, for Budget and Accounts |
@@ -84,9 +84,9 @@ Only what the folder tree does not show:
   - `Contracts` holds the read queries as mediator messages, their DTOs (V1) and the HTTP request bodies. Its packages are Mediator.Abstractions and FluentResults.
   - Budget: `src/Budget/FinTrack.Budget.*`. Accounts (from plan 2 step 16, ARCHITECTURE 14): `src/Accounts/FinTrack.Accounts.Domain`, `.Application`, `.Contracts`, `.Infrastructure`, with the same rules; each context's Application references only the other's Contracts.
   - Investments is created in phase 3 and Integrations in phase 5, never earlier.
-- `src/Tools/` (from plan 2 step 18): console tools in the guard role `Tool` (ARCHITECTURE 2.2, plan 2 C23). They may reference `MongoDB.Driver`, `FinTrack.Shared.Infrastructure` and each context's Infrastructure; no project references them. `src/Tools/FinTrack.Tools.Migrate` holds the one-time migration `accounts-from-budget`, kept until phase 6.
+- `src/Tools/`: the place for console tools in the guard role `Tool` (ARCHITECTURE 2.2). There is none now: the folder comes back with the next recorded migration, and then also joins the paths of `.claude/rules/backend.md`. They may reference `MongoDB.Driver`, `FinTrack.Shared.Infrastructure` and each context's Infrastructure; no project references them.
 - `src/Api/FinTrack.Api`: the Azure Functions app, with folders per context. `src/Web/FinTrack.Web`: Blazor WASM.
-- Test projects per context mirror Budget's: `tests/FinTrack.Accounts.Domain.Tests`, `tests/FinTrack.Accounts.Application.Tests` (with `AccountsModelTests`) and `tests/FinTrack.Accounts.Infrastructure.IntegrationTests` (from plan 2 step 16); the Accounts Api tests are in `tests/FinTrack.Api.IntegrationTests`, folder `Accounts/` (from step 17). The migration tool's tests are in `tests/FinTrack.Tools.IntegrationTests` (from step 18).
+- Test projects per context mirror Budget's: `tests/FinTrack.Accounts.Domain.Tests`, `tests/FinTrack.Accounts.Application.Tests` (with `AccountsModelTests`) and `tests/FinTrack.Accounts.Infrastructure.IntegrationTests` (from plan 2 step 16); the Accounts Api tests are in `tests/FinTrack.Api.IntegrationTests`, folder `Accounts/` (from step 17).
 - `tests/FinTrack.E2E.Tests` (from plan 2 step 32b): the end-to-end suite and its harness (`Harness/`: the servers, the rate stub, the processes, the database; `Pages/`: helpers that find elements by role and label; `Scenario/`: the rows of plan 2's `scenario.md`; `Behaviour/`: UI behaviour that only a browser shows; `Explore/`: exploratory sessions, ignored by git). It references no project under `src/`, so it sees the app only from outside.
 - `tests/Common/`: test helpers linked into the test projects, except `FinTrack.E2E.Tests` (they need the kernel). It is not a project.
 - The integration test projects run against a real MongoDB. `FinTrack.Web.Tests` holds plain unit tests of the Web app's non-UI code, with no UI test library.

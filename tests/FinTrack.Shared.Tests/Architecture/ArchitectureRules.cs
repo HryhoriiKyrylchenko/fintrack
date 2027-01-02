@@ -51,8 +51,8 @@ internal static class ArchitectureRules
             (ProjectRole.SharedInfrastructure, _) => false,
             (ProjectRole.Infrastructure or ProjectRole.Api or ProjectRole.Tool, ProjectRole.SharedInfrastructure) => true,
 
-            // A tool (the one-time migration, plan 2 C23) works on each context's storage through its Infrastructure; the Infrastructure
-            // brings the context's Application and Domain with it, but the tool declares no reference to them.
+            // A tool (such as a one-time migration, ARCHITECTURE 2.2) works on each context's storage through its Infrastructure; the
+            // Infrastructure brings the context's Application and Domain with it, but the tool declares no reference to them.
             (ProjectRole.Tool, ProjectRole.Infrastructure) => true,
 
             // The Function App composes contexts: Application, Infrastructure and Contracts, never Domain directly.

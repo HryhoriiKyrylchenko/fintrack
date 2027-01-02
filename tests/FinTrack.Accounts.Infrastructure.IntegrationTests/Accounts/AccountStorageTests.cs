@@ -135,6 +135,9 @@ public sealed class AccountStorageTests(AccountsFixture fixture)
         var other = Account.Create(NewId(), owner, "Broker cash", Currency.Usd, AccountKind.Other, [], AccountPurpose.Savings).Value.Archive(null).Value;
         await CommitAsync(owner, bank, cash, other);
 
+        (await RawAsync(owner, cash.Id))["kind"].ShouldBe(new BsonString("Cash"));
+        (await RawAsync(owner, other.Id))["status"].ShouldBe(new BsonString("Archived"));
+
         var read = (await ReadAsync(owner)).ToDictionary(account => account.Id);
 
         read[bank.Id].HasDefinition("Main bank", Currency.Pln, AccountKind.Bank, AccountPurpose.Savings).ShouldBeTrue();

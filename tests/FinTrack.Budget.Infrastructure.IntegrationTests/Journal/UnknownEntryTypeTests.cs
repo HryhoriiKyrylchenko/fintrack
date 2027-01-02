@@ -17,11 +17,10 @@ using MongoDB.Driver;
 namespace FinTrack.Budget.Infrastructure.IntegrationTests.Journal;
 
 /// <summary>
-/// The window between plan 2 steps 17 and 18 (C23): a <c>budget_journal</c> that still holds a <c>BalanceObserved</c> of stage 2a, which
-/// Budget no longer knows, fails to read (strict reading), so every Budget read fails and no command writes anything until the migration
-/// has moved the observation to the Accounts context.
+/// A <c>budget_journal</c> that holds an entry type Budget does not know fails to read (strict reading), so every Budget read fails and no
+/// command writes anything. The example is a <c>BalanceObserved</c> of stage 2a, which belongs to the Accounts context now.
 /// </summary>
-public sealed class MigrationWindowTests(BudgetFixture fixture)
+public sealed class UnknownEntryTypeTests(BudgetFixture fixture)
 {
     // The fixture's clock is FakeClock.DefaultStart: 2026-01-15 in Warsaw.
     private static readonly DateOnly Today = new(2026, 1, 15);
@@ -39,7 +38,7 @@ public sealed class MigrationWindowTests(BudgetFixture fixture)
     }
 
     [Fact]
-    public async Task AnUnmigratedOwner_CanNeitherReadNorWrite_AndNothingIsWritten()
+    public async Task AnOwnerWithAnUnknownEntryType_CanNeitherReadNorWrite_AndNothingIsWritten()
     {
         var owner = BudgetFixture.NewOwner();
         (await SendAsync<SaveOwnerSettingsHandler, SaveOwnerSettings>(owner, new SaveOwnerSettings(Currency.Pln, "Europe/Warsaw", "pl-PL"))).IsSuccess.ShouldBeTrue();
