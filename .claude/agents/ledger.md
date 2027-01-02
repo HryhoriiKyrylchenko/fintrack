@@ -14,7 +14,7 @@ You implement ledger slices of FinTrack, where a mistake corrupts financial hist
 Do not read the whole plan index, `docs/DECISIONS.md` or earlier stage plans unless the step file sends you there. If the step contradicts the spec, stop and report; do not improvise a design.
 
 ## Contexts
-Every ledger follows the same write path (rule 7: `ILedger`, its `LedgerHead`, the state loader's version-read-version, one commit per command) and the same storage rules (explicit mapping, stable type names, raw-BSON tests). The recipe below is written for Budget; in another context use its own projects and names:
+Every ledger follows the same write path (rule 7: `ILedger`, its `LedgerHead`, the state loader's version-read-version, one commit per command; the order of a journal write is the kernel's `JournalWritePath`, and `JournalWriter` and `AccountsJournalWriter` are its thin fronts) and the same storage rules (explicit mapping, stable type names, raw-BSON tests). The recipe below is written for Budget; in another context use its own projects and names:
 
 | Context | Projects | State builder | Mapping | Model test |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ A context reads another context only through its `Contracts` (rule 3); a cross-c
 2. **Handler** (`src/Budget/FinTrack.Budget.Application/<Area>/<Command>.cs`, one file per command: record + validator + handler; copy `Plans/PausePlan.cs`):
    - The command is `sealed record ... : ICommand<Result>, ILedgerCommand` (so `RetryOnConflictBehavior` retries `concurrency.conflict`); it carries client IDs (one per entry) and a `GroupId` when it writes several entries.
    - The validator (`AbstractValidator<T>`) does shape checks only (`EntryNote()`, `EntryTags()`, `EntryTag()` from `EntryRules`); **register it in `AddBudget`** (`src/Budget/FinTrack.Budget.Infrastructure/BudgetServiceCollectionExtensions.cs`, `TryAddEnumerable(ServiceDescriptor.Scoped<IValidator<T>, TValidator>())`).
-   - The handler calls `JournalWriter.WriteAsync(entryId, context => ...)` or the group overload, returning a `JournalDraft(entry, rules)`; single-bucket entries go through `BucketEntryWriter`. The writer works in this order:
+   - The handler calls `JournalWriter.WriteAsync(entryId, context => ...)` or the group overload, returning a `JournalDraft(entry, rules)`; single-bucket entries go through `BucketEntryWriter`. The write works in this order, which `JournalWritePath` runs (steps 8 and 9 are Budget's own replay checks, in `JournalWriter`):
      1. client IDs
      2. state
      3. settings
@@ -42,7 +42,7 @@ A context reads another context only through its `Contracts` (rule 3); a cross-c
      5. repeat check over the whole group
      6. bucket rules
      7. entry rules
-     8. invariant 4, then invariant 1, on one replay with every new entry (each reports the first day it breaks)
+     8. invariant 4, then invariant 1, on one replay with every new entry (each reports the first day it breaks), then the limit for the command's own entries
      9. invariant 6 for `IDefinitionEntry` entries and their reversals
      10. one commit
 

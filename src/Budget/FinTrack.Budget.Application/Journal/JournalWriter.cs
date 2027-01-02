@@ -15,18 +15,19 @@ using FluentResults;
 namespace FinTrack.Budget.Application.Journal;
 
 /// <summary>
-/// The one write path of journal entries, for one entry or several written together (plan 1b B15). In this order:
-/// client IDs (UUIDv7, the group's too); state (one consistent read, version first); settings (for "today"); the
-/// command's draft (targets resolved, the entries built, their rules about the buckets); a repeat (D4, B15),
-/// recognised before any rule because it was valid when written; the bucket rules; the entries' own rules;
-/// invariants 4 and 1, in this order, on one replay that includes every new entry
+/// Writes Budget's journal entries, one or several together (plan 1b B15). The order, and what a repeat is, are those of
+/// <see cref="JournalWritePath{TEntry, TState}"/>; this front adds what is Budget's own: "today" from the owner's settings
+/// (<see cref="BudgetErrorCodes.SettingsNotFound"/> before the first save), any <c>Unallocated</c> bucket the draft created, saved in the
+/// same commit (D5), and the replay checks.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The replay checks, in this order: invariants 4 and 1 on one replay that includes every new entry
 /// (<see cref="BudgetErrorCodes.LoanRepaymentExceedsOutstanding"/>, plan 1b B3; <see cref="BudgetErrorCodes.BucketInsufficientFunds"/>,
 /// D2; each with the first day it breaks); the limit on the same replay (<see cref="BudgetErrorCodes.BucketLimitExceeded"/>, B12, with the
 /// earliest date among the command's own entries that left their bucket above the limit of their date); for a definition entry or its
-/// reversal, invariant 6 (<see cref="BudgetErrorCodes.PlanPastPeriodChanged"/> with the first month whose accrual would change, B8); then
-/// one commit with the entries and any <c>Unallocated</c> bucket the draft created (D5).
-/// </summary>
-/// <remarks>
+/// reversal, invariant 6 (<see cref="BudgetErrorCodes.PlanPastPeriodChanged"/> with the first month whose accrual would change, B8).
+/// </para>
 /// <para>
 /// Only the entries being written are held to the limit, each at its own position in the replay that includes every new entry (a limit
 /// raise written with a deposit too). So lowering a limit below what a bucket holds is allowed, and an exempt entry (an adjustment, a
@@ -46,15 +47,16 @@ namespace FinTrack.Budget.Application.Journal;
 /// that gives no parameters gets the month alone, as before. Such a command's entries' own refusals are listed once each, whichever
 /// line they came from.
 /// </para>
-/// <para>
-/// A repeat: when any of the command's entry IDs exists, or its group ID is already stored, the command writes
-/// nothing if every entry exists with the same content (group included) and the stored group holds exactly these
-/// entries; otherwise it fails with <see cref="BudgetErrorCodes.EntryIdReused"/>. So a changed entry, a part of a
-/// stored group, a group extended by new entries and new entries under a stored group ID are all refused.
-/// </para>
 /// </remarks>
 public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwnerContext owner, IClock clock)
 {
+    private readonly JournalWritePath<JournalEntry, BudgetSnapshot> path = new(
+        ledger,
+        BudgetLedger.Name,
+        BudgetErrorCodes.EntryIdReused,
+        loader.LoadAsync,
+        (state, _) => Task.FromResult(TodayOf(state, clock)));
+
     /// <summary>Writes the one entry that <paramref name="draft"/> makes, after every check.</summary>
     /// <param name="entryId">The command's entry ID.</param>
     /// <param name="draft">Resolves the targets and builds the entry; fails for an unknown bucket.</param>
@@ -68,62 +70,62 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
     /// <param name="draft">Resolves the targets and builds the entries, each with <see cref="JournalWriteContext.GroupId"/>; fails for an unknown bucket.</param>
     /// <param name="cancellationToken">Cancels the read and the commit.</param>
     /// <exception cref="ArgumentException">No entry ID, a repeated entry ID, or several entries without a group (bugs: the validators keep them out).</exception>
-    /// <exception cref="InvalidOperationException">The draft's entries do not have the given IDs, in order, and group (a bug).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The draft's entries do not have the given IDs, in order, and group, or its entry parameters are not one list per entry (bugs).
+    /// </exception>
     public async ValueTask<Result> WriteAsync(
         IReadOnlyList<Guid> entryIds,
         Guid? groupId,
         Func<JournalWriteContext, Result<JournalDraft>> draft,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(entryIds);
         ArgumentNullException.ThrowIfNull(draft);
-        CheckShape(entryIds, groupId);
+        return await path.WriteAsync(entryIds, groupId, input => Draft(input, draft), cancellationToken).ConfigureAwait(false);
+    }
 
-        var ids = entryIds.Select(StronglyTypedId.FromClient<JournalEntryId>).ToList();
-        if (ids.Exists(id => id.IsFailed) || (groupId is { } group && !UuidV7.IsValid(group)))
-        {
-            return Result.Fail(AppError.Validation(ErrorCodes.IdInvalid));
-        }
-
-        var loaded = await loader.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (loaded.IsFailed)
-        {
-            return loaded.ToResult();
-        }
-
-        var state = loaded.Value;
+    // One reading of the clock, after loading: "today" and RecordedAt are the same instant.
+    private static Result<JournalWriteMoment> TodayOf(BudgetSnapshot state, IClock clock)
+    {
         if (state.Settings is not { } settings)
         {
-            return Result.Fail(AppError.NotFound(BudgetErrorCodes.SettingsNotFound));
+            return Result.Fail<JournalWriteMoment>(AppError.NotFound(BudgetErrorCodes.SettingsNotFound));
         }
 
         var now = clock.UtcNow;
-        var context = new JournalWriteContext(state, owner.OwnerId, [.. ids.Select(id => id.Value)], groupId, settings.Today(now), now);
+        return Result.Ok(new JournalWriteMoment(settings.Today(now), now));
+    }
+
+    private Result<JournalWriteDraft<JournalEntry>> Draft(JournalWriteInput<BudgetSnapshot> input, Func<JournalWriteContext, Result<JournalDraft>> draft)
+    {
+        var context = new JournalWriteContext(input.State, owner.OwnerId, input.EntryIds, input.GroupId, input.Today, input.Now);
         var drafted = draft(context);
         if (drafted.IsFailed)
         {
-            return drafted.ToResult();
+            return drafted.ToResult<JournalWriteDraft<JournalEntry>>();
         }
 
-        var entries = drafted.Value.Entries;
-        var rules = drafted.Value.Rules;
-        var entryParameters = drafted.Value.EntryParameters;
-        CheckDraft(entries, entryParameters, entryIds, groupId);
-
-        if (IsRepeatCandidate(state, entryIds, groupId))
+        var (entries, rules, entryParameters) = drafted.Value;
+        if (entryParameters is not null && entryParameters.Count != entries.Count)
         {
-            return IsRepeat(state, entries, entryIds, groupId)
-                ? Result.Ok()
-                : Result.Fail(AppError.Conflict(BudgetErrorCodes.EntryIdReused));
+            throw new InvalidOperationException("The draft's entry parameters must be one list per entry, in order.");
         }
 
-        var checks = rules.Bind(() => OwnRules(entries, distinct: entryParameters is not null));
-        if (checks.IsFailed)
-        {
-            return checks;
-        }
+        // A command that gives its entries parameters (a bulk pause) has lines that share their months and date, so the same refusal would
+        // be listed once per line: the path lists each once.
+        return Result.Ok(new JournalWriteDraft<JournalEntry>(
+            entries,
+            rules,
+            written => CheckReplay(context, written, entryParameters),
+            Saves: context.NewBuckets,
+            ListRefusalsOnce: entryParameters is not null));
+    }
 
-        IReadOnlyList<JournalEntry> written = [.. entries.Select(entry => entry.Value)];
+    private static Result CheckReplay(
+        JournalWriteContext context,
+        IReadOnlyList<JournalEntry> written,
+        IReadOnlyList<IReadOnlyList<(string Name, object Value)>?>? entryParameters)
+    {
+        var state = context.State;
         var replayed = BudgetState.Replay([.. state.Buckets, .. context.NewBuckets], [.. state.Journal, .. written], context.Today);
         if (replayed.FirstOverRepayment is { } overRepayment)
         {
@@ -165,24 +167,8 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
             }
         }
 
-        var commit = new LedgerCommit(BudgetLedger.Name, state.Version, appends: written, saves: [.. context.NewBuckets]);
-        return (await ledger.CommitAsync(commit, cancellationToken).ConfigureAwait(false)).ToResult();
+        return Result.Ok();
     }
-
-    // The entries' own rules, every broken one, the first entry's first. A command that gives its entries parameters (a bulk pause) has
-    // lines that share their months and date, so the same refusal would be listed once per line: each error is listed once.
-    private static Result OwnRules(IReadOnlyList<Result<JournalEntry>> entries, bool distinct)
-    {
-        var merged = Result.Merge([.. entries.Select(entry => entry.ToResult())]);
-        return distinct && merged.IsFailed
-            ? Result.Fail(merged.Errors.DistinctBy(ErrorKey))
-            : merged;
-    }
-
-    private static string ErrorKey(IError error) =>
-        error is AppError appError
-            ? $"{appError.Code}|{appError.Kind}|{string.Join(';', appError.Parameters.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}={pair.Value}"))}"
-            : error.Message;
 
     // Invariant 6 refused a command whose draft gives its entries parameters (a bulk command naming the plan). The definition entries
     // with the same parameters (a plan's lines) are replayed together, the groups in the order of their first entry, each with the
@@ -219,57 +205,11 @@ public sealed class JournalWriter(BudgetStateLoader loader, ILedger ledger, IOwn
     private static AppError PastPeriodChanged(YearMonth month, IReadOnlyList<(string Name, object Value)>? parameters) =>
         AppError.BusinessRule(BudgetErrorCodes.PlanPastPeriodChanged, [("month", month.ToString()), .. parameters ?? []]);
 
-    private static void CheckShape(IReadOnlyList<Guid> entryIds, Guid? groupId)
-    {
-        if (entryIds.Count == 0)
-        {
-            throw new ArgumentException("A command writes at least one entry.", nameof(entryIds));
-        }
-
-        if (entryIds.Distinct().Count() != entryIds.Count)
-        {
-            throw new ArgumentException("Every entry of a command has its own ID; the validators reject a repeated one.", nameof(entryIds));
-        }
-
-        if (entryIds.Count > 1 && groupId is null)
-        {
-            throw new ArgumentException("A command that writes several entries carries a group ID; the validators require one.", nameof(groupId));
-        }
-    }
-
-    // Every built entry has the ID at its position and the command's group: anything else is a bug in the command's draft.
-    private static void CheckDraft(
-        IReadOnlyList<Result<JournalEntry>> entries,
-        IReadOnlyList<IReadOnlyList<(string Name, object Value)>?>? entryParameters,
-        IReadOnlyList<Guid> entryIds,
-        Guid? groupId)
-    {
-        var matches = entries.Count == entryIds.Count
-            && entries.Select((entry, index) => entry.IsFailed || (entry.Value.Id == entryIds[index] && entry.Value.GroupId == groupId)).All(match => match);
-        if (!matches)
-        {
-            throw new InvalidOperationException("The draft's entries must have the command's entry IDs, in order, and its group.");
-        }
-
-        if (entryParameters is not null && entryParameters.Count != entries.Count)
-        {
-            throw new InvalidOperationException("The draft's entry parameters must be one list per entry, in order.");
-        }
-    }
-
     // A definition entry (a plan, a pause, a waiver, a limit, a repayment plan), or a reversal of one. Money entries are not held to
     // invariant 6: a backdated deposit corrects what a bucket held (B8).
     private static bool IsDefinitionChange(JournalEntry entry, BudgetSnapshot state) =>
         entry is IDefinitionEntry
         || (entry is Reversal reversal && state.FindEntry(reversal.ReversedEntryId.Value) is IDefinitionEntry);
-
-    private static bool IsRepeatCandidate(BudgetSnapshot state, IReadOnlyList<Guid> entryIds, Guid? groupId) =>
-        entryIds.Any(id => state.FindEntry(id) is not null) || (groupId is { } group && state.FindGroup(group).Count > 0);
-
-    // The same command again: every entry stored with the same content (its group included), and nothing else in the group.
-    private static bool IsRepeat(BudgetSnapshot state, IReadOnlyList<Result<JournalEntry>> entries, IReadOnlyList<Guid> entryIds, Guid? groupId) =>
-        entries.Select((entry, index) => entry.IsSuccess && state.FindEntry(entryIds[index]) is { } stored && stored.HasSameContent(entry.Value)).All(same => same)
-        && (groupId is not { } group || state.FindGroup(group).Count == entryIds.Count);
 }
 
 /// <summary>What a command's draft gets: the state, the owner, the entries' IDs and group, today, now, and target resolution.</summary>

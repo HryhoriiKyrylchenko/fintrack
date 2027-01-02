@@ -47,7 +47,7 @@ public sealed class AccountsStateLoader(ILedger ledger, IAccountsStore store)
 /// <param name="Version">The ledger version the documents belong to; the expected version of a commit.</param>
 /// <param name="Accounts">All of the owner's accounts, archived ones included.</param>
 /// <param name="Journal">The owner's Accounts journal, in replay order.</param>
-public sealed record AccountsSnapshot(long Version, IReadOnlyList<Account> Accounts, IReadOnlyList<AccountsJournalEntry> Journal)
+public sealed record AccountsSnapshot(long Version, IReadOnlyList<Account> Accounts, IReadOnlyList<AccountsJournalEntry> Journal) : IJournalWriteState<AccountsJournalEntry>
 {
     private AccountsState? state;
 
@@ -62,4 +62,7 @@ public sealed record AccountsSnapshot(long Version, IReadOnlyList<Account> Accou
 
     /// <summary>The owner's entries with <paramref name="groupId"/> (written by one command, plan 1b B15), possibly none.</summary>
     public IReadOnlyList<AccountsJournalEntry> FindGroup(Guid groupId) => [.. Journal.Where(entry => entry.GroupId == groupId)];
+
+    /// <inheritdoc />
+    public int GroupSize(Guid groupId) => FindGroup(groupId).Count;
 }

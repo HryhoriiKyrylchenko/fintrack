@@ -1,5 +1,6 @@
 using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Journal;
+using FinTrack.Shared.Kernel.Ledger;
 
 namespace FinTrack.Accounts.Domain.Journal;
 
@@ -19,7 +20,7 @@ namespace FinTrack.Accounts.Domain.Journal;
 /// bypasses its factory's rules. Comparison for a repeated command is explicit (<see cref="HasSameContent"/>).
 /// </para>
 /// </remarks>
-public abstract class AccountsJournalEntry : IJournalEntry
+public abstract class AccountsJournalEntry : IJournalEntry, IJournalWriteEntry<AccountsJournalEntry>
 {
     private protected AccountsJournalEntry(
         Guid id,

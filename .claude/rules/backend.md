@@ -42,6 +42,7 @@ Binding with `CLAUDE.md` for everything in `src/` outside the Web app (Budget, A
 ## Budget state and the write path
 
 - Read Budget state only through `BudgetStateLoader` (ledger version first, then settings, buckets, journal; a page of the journal with `LoadJournalPageAsync`, which does not read the whole journal); balances only from `BudgetSnapshot.StateAsOf(today)` (`BudgetState.Replay(buckets, journal, today)`, the one state builder; today from the clock and the owner's settings).
+- The order of a journal write exists once, in the kernel's `JournalWritePath` (ARCHITECTURE 2.3): a context's writer is a thin front that gives it loading, today and the draft with its replay checks, and never repeats a check of the path. A new journal gets such a front, not a copy.
 - Every entry command writes through `JournalWriter` (client IDs, consistent state, targets with `Unallocated` on demand, repeat first over the whole group, rules, invariant 1 by one replay with every new entry, one commit); single-bucket commands through its thin `BucketEntryWriter`. The writer's replay checks invariant 4 (`loan.repayment_exceeds_outstanding`) before invariant 1, both with the first day they break.
 - Reversals are resolved inside `BudgetState.Replay` (reversed entries and reversals are left out); `Apply` is for effective entries.
 - A new journal entry type: `.claude/rules/entry-types.md`, the one list of what it touches.
