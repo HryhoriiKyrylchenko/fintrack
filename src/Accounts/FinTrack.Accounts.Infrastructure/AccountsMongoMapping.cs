@@ -9,10 +9,8 @@ using MongoDB.Bson.Serialization.Conventions;
 namespace FinTrack.Accounts.Infrastructure;
 
 /// <summary>
-/// How the Accounts domain types are stored (ARCHITECTURE 2.2, 14.2, plan 2 C22). The shapes are the ones Budget stored accounts and
-/// balances in until the move (<c>budget_accounts</c>, <c>budget_journal</c>), element for element and in the same order, so the one-time
-/// migration (C23) copies documents verbatim; a raw-BSON test pins that a document written by Budget's mapping reads here and writes back
-/// the same bytes.
+/// How the Accounts domain types are stored (ARCHITECTURE 2.2, 14.2, plan 2 C22). The shapes began as the ones Budget stored accounts and
+/// balances in (<c>budget_accounts</c>, <c>budget_journal</c>); raw-BSON tests pin them.
 /// </summary>
 /// <remarks>
 /// <para>The pattern of Budget's mapping:</para>
@@ -85,7 +83,7 @@ public static class AccountsMongoMapping
         Map(map, account => account.Kind, "kind");
         Map(map, account => account.Status, "status");
 
-        // Optional by design (plan 2 C24): written only when Spending, and a missing element (an earlier or migrated account) reads as Savings.
+        // Optional by design (plan 2 C24): written only when Spending, and a missing element (an earlier account) reads as Savings.
         map.MapMember(account => account.Purpose).SetElementName("purpose").SetIsRequired(false)
             .SetDefaultValue(AccountPurpose.Savings).SetIgnoreIfDefault(true);
         map.SetIgnoreExtraElements(false);

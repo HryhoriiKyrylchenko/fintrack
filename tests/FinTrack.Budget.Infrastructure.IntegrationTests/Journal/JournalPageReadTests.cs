@@ -58,7 +58,7 @@ public sealed class JournalPageReadTests(BudgetFixture fixture)
         (await IdsAsync(new JournalFilter(Types: new HashSet<Type>()))).ShouldBeEmpty();
     }
 
-    // A stage 2a observation that the C23 migration has not moved, or an entry of a newer version of the app.
+    // A stage 2a observation left in Budget's journal, or an entry of a newer version of the app.
     [Fact]
     public async Task AStoredTypeThatBudgetDoesNotKnow_FailsTheRead_AlsoThroughTheBucketFilter()
     {

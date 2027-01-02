@@ -73,12 +73,20 @@ public sealed class BalanceObservedStorageTests(AccountsFixture fixture)
     {
         var owner = AccountsFixture.NewOwner();
         var document = ObservationDocument(owner);
+        // Accounts never writes an external ID yet (imports come later), but the element is optional by design.
+        document.InsertAt(document.IndexOfName("source") + 1, new BsonElement("externalId", "statement-7"));
         await fixture.Raw(AccountsCollections.Journal).InsertOneAsync(document, cancellationToken: Cancellation);
 
         var read = (await ReadAsync(owner)).ShouldHaveSingleItem().ShouldBeOfType<BalanceObserved>();
         read.AccountId.Value.ShouldBe(document["accountId"].AsBsonBinaryData.ToGuid(GuidRepresentation.Standard));
         read.Balance.ShouldBe(Money.From(75m, Currency.Pln));
         read.OccurredOn.ShouldBe(Day);
+        read.ExternalId.ShouldBe("statement-7");
+
+        // Written again, the element keeps its name, value and place.
+        var written = read.ToBsonDocument<AccountsJournalEntry>();
+        written["externalId"].ShouldBe(new BsonString("statement-7"));
+        written.IndexOfName("externalId").ShouldBe(written.IndexOfName("source") + 1);
     }
 
     [Theory]

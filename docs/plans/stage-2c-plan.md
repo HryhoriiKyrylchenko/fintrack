@@ -136,7 +136,7 @@ Complexity: **C** complex, **M** moderate, **R** routine. Each step is one file 
 | 9 | [Chart labels, donut tooltip and focus](stage-2c/09-charts-and-focus.md) | M | `frontend-implementer` | 8 | done |
 | | **Shared write path** | | | | |
 | 10 | [One shared write path for journals](stage-2c/10-shared-write-path.md) | C | `ledger` on Opus | 6 | done |
-| 10b | [Remove the C23 migration tool](stage-2c/10b-remove-migration-tool.md) | R | `backend-implementer` | 10 | todo |
+| 10b | [Remove the C23 migration tool](stage-2c/10b-remove-migration-tool.md) | R | `backend-implementer` | 10 | done |
 | | **Redesign 1: accounts on every entry** | | | | |
 | 11 | [Accounts on entries, back end: single entries and transfers](stage-2c/11-accounts-on-entries.md) | C | `ledger` on Opus | 10b | todo |
 | 12 | [Move between accounts; accounts on loans and allocation](stage-2c/12-move-loans-allocation-accounts.md) | C | `ledger` on Opus | 11 | todo |

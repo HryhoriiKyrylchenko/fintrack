@@ -53,7 +53,6 @@ $ignoredRules = @{
     S2365 = @{ Path = ''; Reason = 'properties that compute a list are deliberate' }
     S3267 = @{ Path = ''; Reason = 'a foreach with a condition or a member access is as clear as LINQ' }
     S3358 = @{ Path = ''; Reason = 'nested conditional expressions are used throughout' }
-    S6966 = @{ Path = 'src/Tools/'; Reason = 'console output of a command-line tool' }
 }
 # "pwsh <file> -Rule S1,S2" passes one string.
 $Rule = @($Rule | ForEach-Object { $_ -split ',' } | Where-Object { $_ })

@@ -9,8 +9,8 @@
     BACKUP (default)
     Dumps the database into <Destination>\yyyy-MM-dd_HHmm (local time) with mongodump. The dump is
     written to <name>.partial first, gets a marker file fintrack-backup.json (database, time, tool
-    version, and ledgerHeads: the collection, id and version of every *_ledger_heads document, which
-    the migration tool's --apply compares with the database; never the connection string) and is renamed to <name> only when it is complete, so a
+    version, and ledgerHeads: the collection, id and version of every *_ledger_heads document; never
+    the connection string) and is renamed to <name> only when it is complete, so a
     folder without ".partial" is a finished backup. Afterwards the newest -Keep backups of the same
     database in the destination are kept and older ones are deleted. Only folders that this script
     could have made are ever deleted (name pattern, valid date, marker of the same database);
@@ -251,7 +251,7 @@ function Invoke-MongoshJson([string] $Script) {
 }
 
 # Number of collections of a database, and the ledger heads (collection, id, version): as one text for the
-# consistency check, and as records for the marker's ledgerHeads (plan 2 C23: the migration tool compares them).
+# consistency check, and as records for the marker's ledgerHeads.
 function Get-LedgerState([string] $Name) {
     $js = "const d=db.getSiblingDB('$Name');const names=d.getCollectionNames();const heads=[];const records=[];" +
         "names.filter(function(n){return n.endsWith('_ledger_heads')}).forEach(function(n){" +
@@ -267,7 +267,8 @@ function Get-LedgerState([string] $Name) {
 }
 
 # The marker fintrack-backup.json as text: LF line endings and a final LF. ledgerHeads lists every *_ledger_heads document
-# ({ collection, id, version }) as the consistency check read it; FinTrack.Tools.Migrate --apply requires it (plan 2 C23).
+# ({ collection, id, version }) as the consistency check read it. It is a record of the state in the dump: no script reads it back
+# (the restore check, scripts/dev/test-backup.ps1, compares the databases themselves).
 function New-MarkerText([string] $Database, [string] $Name, [string] $ToolVersion, [object[]] $Heads) {
     $ledgerHeads = [object[]] @($Heads | ForEach-Object {
             [ordered] @{ collection = $_.Collection; id = $_.Id; version = $_.Version }
