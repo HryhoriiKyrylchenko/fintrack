@@ -5,7 +5,6 @@ using FinTrack.Shared.Kernel.Ids;
 using FinTrack.Shared.Kernel.Journal;
 using FinTrack.Shared.Kernel.Ledger;
 using FinTrack.Shared.Kernel.Persistence;
-using FinTrack.Shared.Kernel.Results;
 using FinTrack.Shared.Kernel.Time;
 using FluentResults;
 using Mediator;
@@ -13,25 +12,23 @@ using Mediator;
 namespace FinTrack.Accounts.Application.Journal;
 
 /// <summary>
-/// The one write path of the Accounts journal, for one entry or several written together (plan 1b B15), in the order of Budget's
-/// <c>JournalWriter</c>: client IDs (UUIDv7, the group's too); state (one consistent read, version first); "today" from the owner's
-/// settings (<see cref="OwnerToday"/>, <c>settings.not_found</c>); the command's draft (targets resolved, the entries built, its rules about
-/// the accounts); a repeat (D4, B15), recognised before any rule because it was valid when written; the command's rules; the entries' own
-/// rules; then one commit under the version read.
+/// Writes the entries of the Accounts journal, one or several together (plan 1b B15). The order, and what a repeat is, are those of
+/// <see cref="JournalWritePath{TEntry, TState}"/>; this front adds "today" from the owner's settings (<see cref="OwnerToday"/>,
+/// <c>settings.not_found</c>).
 /// </summary>
 /// <remarks>
-/// <para>
-/// Balances move no money and the Accounts journal has no definition entries, so none of Budget's replay invariants (1, 4, 6) applies; the
-/// one rule an observation's value has (zero or above) is its own (<see cref="BalanceObserved.Create"/>).
-/// </para>
-/// <para>
-/// A repeat: when any of the command's entry IDs exists, or its group ID is already stored, the command writes nothing if every entry
-/// exists with the same content (group included) and the stored group holds exactly these entries; otherwise it fails with
-/// <see cref="AccountsErrorCodes.EntryIdReused"/>.
-/// </para>
+/// Balances move no money and the Accounts journal has no definition entries, so none of Budget's replay invariants (1, 4, 6) applies and
+/// this front has no replay checks; the one rule an observation's value has (zero or above) is its own (<see cref="BalanceObserved.Create"/>).
 /// </remarks>
 public sealed class AccountsJournalWriter(AccountsStateLoader loader, ILedger ledger, IOwnerContext owner, IClock clock, ISender sender)
 {
+    private readonly JournalWritePath<AccountsJournalEntry, AccountsSnapshot> path = new(
+        ledger,
+        AccountsLedger.Name,
+        AccountsErrorCodes.EntryIdReused,
+        loader.LoadAsync,
+        (_, token) => TodayAsync(sender, clock, token));
+
     /// <summary>Writes the one entry that <paramref name="draft"/> makes, after every check.</summary>
     public ValueTask<Result> WriteAsync(Guid entryId, Func<AccountsWriteContext, Result<AccountsDraft>> draft, CancellationToken cancellationToken) =>
         WriteAsync([entryId], groupId: null, draft, cancellationToken);
@@ -49,93 +46,26 @@ public sealed class AccountsJournalWriter(AccountsStateLoader loader, ILedger le
         Func<AccountsWriteContext, Result<AccountsDraft>> draft,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(entryIds);
         ArgumentNullException.ThrowIfNull(draft);
-        CheckShape(entryIds, groupId);
+        return await path.WriteAsync(entryIds, groupId, input => Draft(input, draft), cancellationToken).ConfigureAwait(false);
+    }
 
-        var ids = entryIds.Select(StronglyTypedId.FromClient<JournalEntryId>).ToList();
-        if (ids.Exists(id => id.IsFailed) || (groupId is { } group && !UuidV7.IsValid(group)))
-        {
-            return Result.Fail(AppError.Validation(ErrorCodes.IdInvalid));
-        }
-
-        var loaded = await loader.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (loaded.IsFailed)
-        {
-            return loaded.ToResult();
-        }
-
+    // RecordedAt is read after the answer of GetOwnerSettings, which another context gives.
+    private static async Task<Result<JournalWriteMoment>> TodayAsync(ISender sender, IClock clock, CancellationToken cancellationToken)
+    {
         var today = await OwnerToday.ReadAsync(sender, clock, cancellationToken).ConfigureAwait(false);
-        if (today.IsFailed)
-        {
-            return today.ToResult();
-        }
-
-        var state = loaded.Value;
-        var context = new AccountsWriteContext(state, owner.OwnerId, [.. ids.Select(id => id.Value)], groupId, today.Value, clock.UtcNow);
-        var drafted = draft(context);
-        if (drafted.IsFailed)
-        {
-            return drafted.ToResult();
-        }
-
-        var entries = drafted.Value.Entries;
-        CheckDraft(entries, entryIds, groupId);
-
-        if (IsRepeatCandidate(state, entryIds, groupId))
-        {
-            return IsRepeat(state, entries, entryIds, groupId)
-                ? Result.Ok()
-                : Result.Fail(AppError.Conflict(AccountsErrorCodes.EntryIdReused));
-        }
-
-        var checks = drafted.Value.Rules.Bind(() => Result.Merge([.. entries.Select(entry => entry.ToResult())]));
-        if (checks.IsFailed)
-        {
-            return checks;
-        }
-
-        IReadOnlyList<AccountsJournalEntry> written = [.. entries.Select(entry => entry.Value)];
-        var commit = new LedgerCommit(AccountsLedger.Name, state.Version, appends: written);
-        return (await ledger.CommitAsync(commit, cancellationToken).ConfigureAwait(false)).ToResult();
+        return today.IsFailed
+            ? today.ToResult<JournalWriteMoment>()
+            : Result.Ok(new JournalWriteMoment(today.Value, clock.UtcNow));
     }
 
-    private static void CheckShape(IReadOnlyList<Guid> entryIds, Guid? groupId)
+    private Result<JournalWriteDraft<AccountsJournalEntry>> Draft(JournalWriteInput<AccountsSnapshot> input, Func<AccountsWriteContext, Result<AccountsDraft>> draft)
     {
-        if (entryIds.Count == 0)
-        {
-            throw new ArgumentException("A command writes at least one entry.", nameof(entryIds));
-        }
-
-        if (entryIds.Distinct().Count() != entryIds.Count)
-        {
-            throw new ArgumentException("Every entry of a command has its own ID; the validators reject a repeated one.", nameof(entryIds));
-        }
-
-        if (entryIds.Count > 1 && groupId is null)
-        {
-            throw new ArgumentException("A command that writes several entries carries a group ID; the validators require one.", nameof(groupId));
-        }
+        var drafted = draft(new AccountsWriteContext(input.State, owner.OwnerId, input.EntryIds, input.GroupId, input.Today, input.Now));
+        return drafted.IsFailed
+            ? drafted.ToResult<JournalWriteDraft<AccountsJournalEntry>>()
+            : Result.Ok(new JournalWriteDraft<AccountsJournalEntry>(drafted.Value.Entries, drafted.Value.Rules, CheckReplay: null));
     }
-
-    // Every built entry has the ID at its position and the command's group: anything else is a bug in the command's draft.
-    private static void CheckDraft(IReadOnlyList<Result<AccountsJournalEntry>> entries, IReadOnlyList<Guid> entryIds, Guid? groupId)
-    {
-        var matches = entries.Count == entryIds.Count
-            && entries.Select((entry, index) => entry.IsFailed || (entry.Value.Id == entryIds[index] && entry.Value.GroupId == groupId)).All(match => match);
-        if (!matches)
-        {
-            throw new InvalidOperationException("The draft's entries must have the command's entry IDs, in order, and its group.");
-        }
-    }
-
-    private static bool IsRepeatCandidate(AccountsSnapshot state, IReadOnlyList<Guid> entryIds, Guid? groupId) =>
-        entryIds.Any(id => state.FindEntry(id) is not null) || (groupId is { } group && state.FindGroup(group).Count > 0);
-
-    // The same command again: every entry stored with the same content (its group included), and nothing else in the group.
-    private static bool IsRepeat(AccountsSnapshot state, IReadOnlyList<Result<AccountsJournalEntry>> entries, IReadOnlyList<Guid> entryIds, Guid? groupId) =>
-        entries.Select((entry, index) => entry.IsSuccess && state.FindEntry(entryIds[index]) is { } stored && stored.HasSameContent(entry.Value)).All(same => same)
-        && (groupId is not { } group || state.FindGroup(group).Count == entryIds.Count);
 }
 
 /// <summary>What a command's draft gets: the state, the owner, the entries' IDs and group, today and now.</summary>

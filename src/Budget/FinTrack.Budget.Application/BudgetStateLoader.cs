@@ -152,7 +152,7 @@ public sealed class BudgetStateLoader(ILedger ledger, IBudgetStore store)
 /// <param name="Settings">The owner's settings, or <c>null</c> before the first save.</param>
 /// <param name="Buckets">All of the owner's buckets, archived ones included.</param>
 /// <param name="Journal">The owner's journal, in replay order.</param>
-public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IReadOnlyList<Bucket> Buckets, IReadOnlyList<JournalEntry> Journal)
+public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IReadOnlyList<Bucket> Buckets, IReadOnlyList<JournalEntry> Journal) : IJournalWriteState<JournalEntry>
 {
     private BudgetState? state;
 
@@ -191,4 +191,7 @@ public sealed record BudgetSnapshot(long Version, OwnerSettings? Settings, IRead
 
     /// <summary>The owner's entries with <paramref name="groupId"/> (written by one command, plan 1b B15), possibly none.</summary>
     public IReadOnlyList<JournalEntry> FindGroup(Guid groupId) => [.. Journal.Where(entry => entry.GroupId == groupId)];
+
+    /// <inheritdoc />
+    public int GroupSize(Guid groupId) => FindGroup(groupId).Count;
 }
