@@ -51,6 +51,15 @@ internal sealed class Seed(HttpClient api, DateOnly today)
         bucketId = bucket.Id,
     });
 
+    /// <summary>Borrows from the bucket, dated today, with the money leaving the app.</summary>
+    public Task BorrowAsync(SeededBucket lender, decimal principal) => PostAsync("journal/borrows", new
+    {
+        id = Guid.CreateVersion7(),
+        lenderBucketId = lender.Id,
+        principal = Amount(lender, principal),
+        occurredOn = Day(today),
+    });
+
     /// <summary>Records a limit of the bucket, dated today: an entry that moves no money.</summary>
     public Task LimitAsync(SeededBucket bucket, decimal limit) =>
         PostAsync($"buckets/{bucket.Id}/limit", new { id = Guid.CreateVersion7(), occurredOn = Day(today), limit = Amount(bucket, limit) });

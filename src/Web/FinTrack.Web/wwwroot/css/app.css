@@ -141,6 +141,7 @@ h1:focus {
 
 /* DESIGN 8: the primary action at the bottom right; both actions full width on mobile, primary first. */
 .fintrack-review-actions {
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
 }
@@ -158,6 +159,7 @@ h1:focus {
     .fintrack-review-actions,
     .fintrack-part-actions {
         flex-direction: column-reverse;
+        flex-wrap: nowrap;
         align-items: stretch;
     }
 }

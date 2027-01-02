@@ -27,6 +27,6 @@ internal sealed class LoansPage(IPage page) : Screen(page)
         await Button("Review the summary").ClickAsync();
         await Expect(Heading("Check before saving")).ToBeVisibleAsync();
         await Button("Confirm and save").ClickAsync();
-        await SavedAsync("Payment split and saved");
+        await SavedAsync("Allocation saved:");
     }
 }

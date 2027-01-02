@@ -22,7 +22,7 @@
     @if (loadError is not null)
     {
         <ErrorAlert Error="loadError" Class="mb-4" />
-        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="() => LoadAsync()">@L["Common.Retry"]</MudButton>
+        <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadAsync">@L["Common.Retry"]</MudButton>
     }
     else if (form is null)
     {
@@ -142,13 +142,17 @@
     [SupplyParameterFromQuery(Name = "date")]
     public string? DateQuery { get; set; }
 
+    /// <summary>Where the page was opened from, from <c>?from=</c>; read only through <see cref="ReturnAddress"/>.</summary>
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? FromQuery { get; set; }
+
     private DateTime? DateValue => form?.OccurredOn.ToDateTime(TimeOnly.MinValue);
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
     private string? Message(ErrorInfo? error) => error is null ? null : SharedResource.ErrorText(L, error, CultureInfo.CurrentCulture);
 
-    private async Task LoadAsync(DateOnly? day = null)
+    private async Task LoadAsync()
     {
         loadError = null;
         var result = await Accounts.ListAsync(includeArchived: false, CancellationToken.None);
@@ -161,7 +165,7 @@
         // The layout shows pages only with saved settings.
         var today = OwnerDate.Today(DateTimeOffset.UtcNow, Settings.Settings!.TimeZone);
         DateOnly? fromAddress = DateOnly.TryParseExact(DateQuery, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : null;
-        form = RecordBalancesForm.Create(accounts, today, CultureInfo.CurrentCulture, day ?? fromAddress);
+        form = RecordBalancesForm.Create(accounts, today, CultureInfo.CurrentCulture, fromAddress);
         showErrors = false;
     }
 
@@ -201,7 +205,6 @@
 
         // Set before the first await: a second click finds the button disabled, and it would send the same IDs anyway.
         busy = true;
-        var day = draft.OccurredOn;
         var result = await Accounts.RecordBalancesAsync(draft.ToRequest(), CancellationToken.None);
         if (!result.IsSuccess)
         {
@@ -210,22 +213,9 @@
             return;
         }
 
-        busy = false;
-        Snackbar.Add(L["Balances.Saved"], Severity.Success, config =>
-        {
-            config.Action = L["Balances.ToReconcile"];
-            config.ActionColor = Color.Inherit;
-            config.OnClick = _ =>
-            {
-                Navigation.NavigateTo(ReconcileLinks.Reconcile(day));
-                return Task.CompletedTask;
-            };
-        });
-
-        // The latest balances changed: a new form (new IDs) on the same day.
-        draft = null;
-        reviewing = false;
-        headingFocus++;
-        await LoadAsync(day);
+        // The page is left, so the buttons stay disabled.
+        var next = AfterSave.OfBalances(FromQuery, draft.OccurredOn, L);
+        SavedMessage.Show(Snackbar, Navigation, SavedMessage.OfBalances(draft.Recorded.Count, draft.OccurredOn, L, CultureInfo.CurrentCulture), next.Button);
+        Navigation.NavigateTo(next.GoTo!, replace: true);
     }
 }

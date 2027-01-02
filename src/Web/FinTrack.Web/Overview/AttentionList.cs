@@ -5,6 +5,7 @@ using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Loans;
 using FinTrack.Web.Plans;
 using FinTrack.Web.Resources;
@@ -100,7 +101,7 @@ public sealed class AttentionItem
     public string LinkTextKey => IsLoan ? "Overview.Attention.OpenLoans" : "Overview.Attention.OpenPlan";
 
     /// <summary>The route of the action: contribute to a plan with a shortfall, repay a loan that is behind; <c>null</c> for a goal reached.</summary>
-    public string? ActionHref => Kind switch
+    public FormLink? ActionHref => Kind switch
     {
         AttentionKind.PlanShortfall when item.PlanId is { } planId => PlanRow.ContributeHrefFor(item.BucketId, planId),
         AttentionKind.RepaymentBehind when item.LoanId is { } loanId => LoanRow.RepayHrefFor(loanId),

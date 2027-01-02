@@ -1,5 +1,6 @@
 using System.Globalization;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Forms;
 
 namespace FinTrack.Web.Reconcile;
 
@@ -13,24 +14,24 @@ public static class ReconcileLinks
     public const string ReconcileToday = "reconcile";
 
     /// <summary>The "Record balances" page, without a day (it starts on today).</summary>
-    public const string RecordBalancesToday = "accounts/balances";
+    public static readonly FormLink RecordBalancesToday = new FormLink("accounts/balances");
 
     /// <summary>The reconciliation of <paramref name="asOf"/>.</summary>
     public static string Reconcile(DateOnly asOf) => "reconcile?asOf=" + Day(asOf);
 
     /// <summary>The "Record balances" page, starting on <paramref name="day"/>.</summary>
-    public static string RecordBalances(DateOnly day) => "accounts/balances?date=" + Day(day);
+    public static FormLink RecordBalances(DateOnly day) => new FormLink("accounts/balances?date=" + Day(day));
 
     /// <summary>
     /// The adjustment form that settles the difference of <paramref name="currency"/> on <paramref name="asOf"/>. Only the day and the
     /// currency are in the address; the form asks the Api for the amount and the direction again. A group's form also names the group by
     /// <paramref name="groupBucketId"/>, its first bucket (plan 2 C24); without it the form is the rest's.
     /// </summary>
-    public static string Resolve(DateOnly asOf, Currency currency, Guid? groupBucketId = null)
+    public static FormLink Resolve(DateOnly asOf, Currency currency, Guid? groupBucketId = null)
     {
         ArgumentNullException.ThrowIfNull(currency);
-        var href = $"entries/new?kind=adjust&reconcile={Day(asOf)}&currency={Uri.EscapeDataString(currency.Code)}";
-        return groupBucketId is { } id ? href + "&group=" + id.ToString("D") : href;
+        var href = $"kind=adjust&reconcile={Day(asOf)}&currency={Uri.EscapeDataString(currency.Code)}";
+        return new FormLink("entries/new?" + (groupBucketId is { } id ? href + "&group=" + id.ToString("D") : href));
     }
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

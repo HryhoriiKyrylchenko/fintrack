@@ -2,6 +2,7 @@ using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Entries;
 using FinTrack.Web.Reconcile;
 using static FinTrack.Web.Tests.Plans.PlanTestSupport;
@@ -58,7 +59,7 @@ public class ReconcileGroupAdjustmentTests
 
         ReconcileRequest.FromQuery("adjust", "2026-11-20", "PLN", Today, id.ToString("D"))!.GroupBucketId.ShouldBe(id);
         ReconcileRequest.FromQuery("adjust", "2026-11-20", "PLN", Today, null)!.GroupBucketId.ShouldBeNull();
-        ReconcileLinks.Resolve(Day, Currency.Pln, id).ShouldBe($"entries/new?kind=adjust&reconcile=2026-11-20&currency=PLN&group={id:D}");
+        ReconcileLinks.Resolve(Day, Currency.Pln, id).ShouldBe(new FormLink($"entries/new?kind=adjust&reconcile=2026-11-20&currency=PLN&group={id:D}"));
     }
 
     [Theory]

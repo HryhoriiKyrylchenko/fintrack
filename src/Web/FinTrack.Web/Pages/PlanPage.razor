@@ -7,6 +7,7 @@
 @inject OwnerSettingsState Settings
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* One plan (plan 1b step 14): its figures, actions, amounts, pauses and the month by month table. Every figure is the Api's.
@@ -64,7 +65,7 @@ else
             <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
                 @if (row.CanContribute)
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Savings" Href="@row.ContributeHref">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Savings" Href="@row.ContributeHref.From(FormLink.Here(Navigation))">
                         @L["Plans.Action.Contribute"]
                     </MudButton>
                 }

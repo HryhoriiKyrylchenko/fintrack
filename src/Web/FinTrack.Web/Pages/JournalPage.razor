@@ -22,7 +22,7 @@
 
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-1">
     <MudText Typo="Typo.h5" HtmlTag="h1">@L["Journal.Title"]</MudText>
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@(new FormLink("entries/new").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.Add">
         @L["Overview.AddEntry"]
     </MudButton>
 </MudStack>
@@ -96,7 +96,7 @@ else if (rows.Count == 0 && filter.IsActive)
 else if (rows.Count == 0)
 {
     <EmptyState Icon="@Icons.Material.Outlined.ReceiptLong" Title="@L["Journal.Empty.Title"]" Text="@L["Journal.Empty.Text"]">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@(new FormLink("entries/new").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.Add">
             @L["Overview.AddEntry"]
         </MudButton>
     </EmptyState>

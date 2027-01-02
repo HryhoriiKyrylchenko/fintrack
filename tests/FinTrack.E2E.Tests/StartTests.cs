@@ -49,7 +49,8 @@ public sealed partial class StartTests(AppFixture app) : E2ETest(app)
         var dialog = Page.GetByRole(AriaRole.Dialog);
         await dialog.GetByLabel("Name").FillAsync("Cushion");
         await dialog.GetByRole(AriaRole.Button, new() { Name = "Create", Exact = true }).ClickAsync();
-        await Expect(Page.GetByText("Bucket Cushion created.")).ToBeVisibleAsync();
+        // Closed, so that the next message is the only one.
+        await screen.SavedAsync("Bucket Cushion created.");
 
         await screen.Navigation("Overview").ClickAsync();
         await Page.GetByRole(AriaRole.Link, new() { Name = "Add entry" }).ClickAsync();
@@ -59,7 +60,8 @@ public sealed partial class StartTests(AppFixture app) : E2ETest(app)
         await screen.Button("Review").ClickAsync();
         await Expect(screen.Heading("Check before saving")).ToBeVisibleAsync();
         await screen.Button("Confirm and save").ClickAsync();
-        await Expect(Page.GetByText("Opening balance saved.")).ToBeVisibleAsync();
+        // Closed again, so that its amount is not counted below.
+        await screen.SavedAsync("Opening balance saved: 10 000,00 PLN in Cushion");
 
         await screen.Navigation("Overview").ClickAsync();
         await Expect(screen.Heading("Cushion")).ToBeVisibleAsync();

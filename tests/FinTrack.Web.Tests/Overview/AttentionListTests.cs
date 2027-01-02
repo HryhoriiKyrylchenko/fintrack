@@ -4,6 +4,7 @@ using FinTrack.Budget.Contracts.V1.Overview;
 using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Overview;
 using MudBlazor;
 using static FinTrack.Web.Tests.Plans.PlanTestSupport;
@@ -82,7 +83,7 @@ public sealed class AttentionListTests
         var shortfall = list.Items[0];
         shortfall.LinkHref.ShouldBe($"plans/{plan.Id:D}");
         shortfall.LinkTextKey.ShouldBe("Overview.Attention.OpenPlan");
-        shortfall.ActionHref.ShouldBe($"entries/new?kind=deposit&bucket={Holiday.Id:D}&plan={plan.Id:D}");
+        shortfall.ActionHref.ShouldBe(new FormLink($"entries/new?kind=deposit&bucket={Holiday.Id:D}&plan={plan.Id:D}"));
         shortfall.ActionTextKey.ShouldBe("Plans.Action.Contribute");
         shortfall.ActionHref.ShouldBe(Row(plan).ContributeHref);
 
@@ -100,7 +101,7 @@ public sealed class AttentionListTests
 
         item.LinkHref.ShouldBe("loans");
         item.LinkTextKey.ShouldBe("Overview.Attention.OpenLoans");
-        item.ActionHref.ShouldBe($"entries/new?kind=repay&loan={loan.Id:D}");
+        item.ActionHref.ShouldBe(new FormLink($"entries/new?kind=repay&loan={loan.Id:D}"));
         item.ActionTextKey.ShouldBe("Loans.Repay");
     }
 

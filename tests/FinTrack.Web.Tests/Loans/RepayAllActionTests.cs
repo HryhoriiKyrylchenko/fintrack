@@ -2,6 +2,7 @@ using System.Globalization;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Loans;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Loans;
 using FinTrack.Web.Tests.Plans;
 
@@ -43,7 +44,7 @@ public class RepayAllActionTests
         {
             var action = RepayAllAction.For(Rows(Loan(Cushion, 1000.50m, 0m), Loan(Cushion, 500m, 0m)), Buckets).Single();
 
-            action.Href.ShouldBe($"allocate?lender={Cushion.Id:D}&amount=1500.50&source=outside");
+            action.Href.ShouldBe(new FormLink($"allocate?lender={Cushion.Id:D}&amount=1500.50&source=outside"));
         }
         finally
         {

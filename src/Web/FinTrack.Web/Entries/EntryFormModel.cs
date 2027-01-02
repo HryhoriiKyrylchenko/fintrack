@@ -7,6 +7,7 @@ using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Results;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Resources;
 
 namespace FinTrack.Web.Entries;
@@ -387,13 +388,13 @@ public sealed class EntryFormModel
     /// owes: <c>allocate?source=&lt;key&gt;&amp;amount=&lt;invariant decimal&gt;&amp;loan=&lt;id&gt;&amp;date=&lt;yyyy-MM-dd&gt;</c>. <c>null</c> for another kind
     /// of entry, without a loan, or when the amount's error is any other.
     /// </summary>
-    public string? AllocateHref =>
+    public FormLink? AllocateHref =>
         Kind == EntryKind.Repay && Validate().TryGetValue(EntryField.Amount, out var error) && error.Code == RepaymentExceedsOutstanding
             ? BuildAllocateHref()
             : null;
 
     /// <summary>The same link after the server refused the repayment with <c>loan.repayment_exceeds_outstanding</c> (the loan owes less than the form knew).</summary>
-    public string? AllocateHrefAfterRefusal => Kind == EntryKind.Repay ? BuildAllocateHref() : null;
+    public FormLink? AllocateHrefAfterRefusal => Kind == EntryKind.Repay ? BuildAllocateHref() : null;
 
     /// <summary>Whether both sides of a transfer are chosen and share a currency (what arrives is then computed).</summary>
     public bool IsSameCurrencyTransfer => Kind == EntryKind.Transfer && From is { } from && To is { } to && from.Currency == to.Currency;
@@ -738,7 +739,7 @@ public sealed class EntryFormModel
     }
 
     // The link to the allocation form from a repayment: only what is chosen and valid is carried over (an invalid amount is left out).
-    private string? BuildAllocateHref()
+    private FormLink? BuildAllocateHref()
     {
         if (Loan is not { } loan)
         {
@@ -759,7 +760,7 @@ public sealed class EntryFormModel
 
         query.Add("loan=" + loan.Id.ToString("D"));
         query.Add("date=" + OccurredOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
-        return "allocate?" + string.Join('&', query);
+        return new FormLink("allocate?" + string.Join('&', query));
     }
 
     // The bucket that receives the money of a deposit or a transfer; none for Unallocated and for the other kinds.

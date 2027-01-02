@@ -63,7 +63,7 @@ public sealed partial class BehaviourTests
 
         await form.Button("Confirm and save").DblClickAsync();
 
-        await Expect(Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Deposit saved." }).First).ToBeVisibleAsync();
+        await Expect(Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Deposit saved:" }).First).ToBeVisibleAsync();
         var entry = (await Seed.JournalAsync(bucket)).ShouldHaveSingleItem();
         entry.Type.ShouldBe("Deposit");
         entry.Amount.ShouldBe(123.45m);
@@ -90,7 +90,7 @@ public sealed partial class BehaviourTests
         // The page offers no second "Confirm and save" after a failure: back to the form, which keeps what was typed, and review again.
         await Expect(form.Button("Confirm and save")).ToBeDisabledAsync();
         await form.Button("Back").ClickAsync();
-        await form.SaveAsync("Deposit saved.");
+        await form.SaveAsync("Deposit saved:");
 
         lost.Count.ShouldBe(2);
         (await Seed.JournalAsync(bucket)).ShouldHaveSingleItem().ShouldBe(written);

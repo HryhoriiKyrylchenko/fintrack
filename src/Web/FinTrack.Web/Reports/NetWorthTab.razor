@@ -3,6 +3,7 @@
 @implements IDisposable
 @inject ReportsClient Reports
 @inject OwnerSettingsState Settings
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* Net worth over time (plan 2 step 24): a line in the reporting currency, or the table with each currency's own amounts. Every figure is
@@ -36,7 +37,7 @@ else if (view is null)
 else if (view.IsEmpty)
 {
     <EmptyState Icon="@Icons.Material.Outlined.ShowChart" Title="@L["Reports.NetWorth.Empty.Title"]" Text="@L["Reports.NetWorth.Empty.Text"]">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@(new FormLink("entries/new").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.Add">
             @L["Reports.Monthly.Empty.AddEntry"]
         </MudButton>
     </EmptyState>

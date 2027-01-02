@@ -3,6 +3,7 @@ using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Reconcile;
 using MudBlazor;
 using static FinTrack.Web.Tests.Accounts.AccountTestSupport;
@@ -195,7 +196,7 @@ public class ReconciliationPartsViewTests
         part.HasUnbudgeted.ShouldBeFalse();
         part.ReasonText.ShouldBeNull();
         part.CanRecordBalances.ShouldBeFalse();
-        part.ResolveHref.ShouldBe($"entries/new?kind=adjust&reconcile=2026-11-29&currency=PLN&group={Cushion.Id:D}");
+        part.ResolveHref.ShouldBe(new FormLink($"entries/new?kind=adjust&reconcile=2026-11-29&currency=PLN&group={Cushion.Id:D}"));
         row.CanResolve.ShouldBeFalse();
     }
 
@@ -251,7 +252,7 @@ public class ReconciliationPartsViewTests
         parts.Select(part => part.IsRest).ShouldBe([false, true]);
         parts[1].Name.ShouldBe("no bucket / Spare");
         parts[1].AccountsTotal.ShouldBe(Pln(7m));
-        parts[1].ResolveHref.ShouldBe("entries/new?kind=adjust&reconcile=2026-11-29&currency=PLN");
+        parts[1].ResolveHref.ShouldBe(new FormLink("entries/new?kind=adjust&reconcile=2026-11-29&currency=PLN"));
         row.CanResolve.ShouldBeFalse();
     }
 

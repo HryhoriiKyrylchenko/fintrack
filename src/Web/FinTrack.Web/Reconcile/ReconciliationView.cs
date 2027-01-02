@@ -5,6 +5,7 @@ using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Web.Accounts;
 using FinTrack.Web.Buckets;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
 using MudBlazor;
@@ -64,7 +65,7 @@ public sealed record ReconcilePart(
     Money Unbudgeted,
     string? ReasonText,
     bool CanRecordBalances,
-    string? ResolveHref)
+    FormLink? ResolveHref)
 {
     /// <summary>How the accounts compare with the buckets.</summary>
     public ReconcileDifference Comparison => ReconciliationRow.Compare(Difference);
@@ -155,7 +156,7 @@ public sealed class ReconciliationRow(
     public bool CanResolve => !HasGroups && dto.ProposedAdjustment is not null;
 
     /// <summary>The address of the adjustment form for this row.</summary>
-    public string ResolveHref => ReconcileLinks.Resolve(asOf, dto.Currency);
+    public FormLink ResolveHref => ReconcileLinks.Resolve(asOf, dto.Currency);
 
     /// <summary>The accounts of the row, as the Api listed them, with their names.</summary>
     public IReadOnlyList<ReconcileAccountLine> AccountLines(IStringLocalizer<SharedResource> localizer)
@@ -242,7 +243,7 @@ public sealed class ReconciliationRow(
         Money? difference,
         Money unbudgeted,
         string? reason,
-        string? resolveHref,
+        FormLink? resolveHref,
         IStringLocalizer<SharedResource> localizer,
         CultureInfo culture)
     {

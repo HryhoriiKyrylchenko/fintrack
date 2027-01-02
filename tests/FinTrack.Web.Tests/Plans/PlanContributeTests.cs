@@ -1,3 +1,4 @@
+using FinTrack.Web.Forms;
 using FinTrack.Budget.Contracts.V1.Plans;
 using static FinTrack.Web.Tests.Plans.PlanTestSupport;
 
@@ -11,7 +12,7 @@ public class PlanContributeTests
     {
         var plan = Plan(Holiday);
 
-        Row(plan).ContributeHref.ShouldBe($"entries/new?kind=deposit&bucket={Holiday.Id:D}&plan={plan.Id:D}");
+        Row(plan).ContributeHref.ShouldBe(new FormLink($"entries/new?kind=deposit&bucket={Holiday.Id:D}&plan={plan.Id:D}"));
     }
 
     [Theory]

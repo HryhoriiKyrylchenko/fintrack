@@ -54,7 +54,7 @@
         else if (view.IsEmpty)
         {
             <EmptyState Icon="@Icons.Material.Outlined.Assessment" Title="@view.EmptyTitle(L, Culture)" Text="@L["Reports.Monthly.Empty.Text"]">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@view.EmptyActionHref"
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@view.EmptyActionHref(FormLink.Here(Navigation))"
                            StartIcon="@(view.IsCurrentMonth ? Icons.Material.Outlined.Add : Icons.Material.Outlined.Today)">
                     @view.EmptyActionText(L, Culture)
                 </MudButton>

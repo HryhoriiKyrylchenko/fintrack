@@ -5,6 +5,7 @@ using FinTrack.Budget.Contracts.V1.Loans;
 using FinTrack.Web.Api;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Journal;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
@@ -42,10 +43,10 @@ public sealed class LoanRow(LoanDto loan, IReadOnlyDictionary<Guid, BucketDto> b
     public static string JournalHrefFor(Guid loanId) => (JournalFilter.None with { LoanId = loanId }).Href;
 
     /// <summary>The "Add entry" form for a repayment of this loan.</summary>
-    public string RepayHref => RepayHrefFor(Loan.Id);
+    public FormLink RepayHref => RepayHrefFor(Loan.Id);
 
     /// <summary>The "Add entry" form for a repayment of the loan <paramref name="loanId"/>.</summary>
-    public static string RepayHrefFor(Guid loanId) => $"entries/new?kind=repay&loan={loanId:D}";
+    public static FormLink RepayHrefFor(Guid loanId) => new FormLink($"entries/new?kind=repay&loan={loanId:D}");
 
     /// <summary>The loans in the order the screen shows them: open ones first, then closed ones, each in the Api's order (oldest borrow first).</summary>
     public static IReadOnlyList<LoanRow> Order(IReadOnlyList<LoanDto> loans, IReadOnlyDictionary<Guid, BucketDto> buckets)

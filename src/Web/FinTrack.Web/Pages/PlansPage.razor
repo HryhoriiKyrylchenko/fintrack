@@ -7,6 +7,7 @@
 @inject OwnerSettingsState Settings
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* The owner's contribution plans (plan 1b step 14), by bucket: status, what is due now, any shortfall and what was prepaid.
@@ -115,7 +116,7 @@ else
                                 @if (row.CanContribute)
                                 {
                                     <MudTooltip Text="@L["Plans.Action.Contribute"]">
-                                        <MudIconButton Icon="@Icons.Material.Outlined.Savings" aria-label="@L["Plans.Action.Named", L["Plans.Action.Contribute"], name]" Href="@row.ContributeHref" />
+                                        <MudIconButton Icon="@Icons.Material.Outlined.Savings" aria-label="@L["Plans.Action.Named", L["Plans.Action.Contribute"], name]" Href="@row.ContributeHref.From(FormLink.Here(Navigation))" />
                                     </MudTooltip>
                                 }
                                 @if (row.CanPauseFromList)
@@ -186,7 +187,7 @@ else
                             </MudButton>
                             @if (row.CanContribute)
                             {
-                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Savings" Href="@row.ContributeHref"
+                                <MudButton Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Savings" Href="@row.ContributeHref.From(FormLink.Here(Navigation))"
                                            aria-label="@L["Plans.Action.Named", L["Plans.Action.Contribute"], name]">
                                     @L["Plans.Action.Contribute"]
                                 </MudButton>

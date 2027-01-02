@@ -1,5 +1,6 @@
 @* "Needs attention" (plan 1b step 16, DESIGN 8): one line per item of the Api, each with an icon and words (never colour alone), a link to
    its plan or loans and the one action its kind offers. Hidden when nothing needs attention. *@
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @if (!List.IsEmpty)
@@ -29,7 +30,7 @@
                                     }
                                     @if (item.ActionHref is { } actionHref && item.ActionTextKey is { } actionKey)
                                     {
-                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@actionHref" aria-label="@L["Plans.Action.Named", L[actionKey], text]">
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@actionHref.From(FormLink.Here(Navigation))" aria-label="@L["Plans.Action.Named", L[actionKey], text]">
                                             @L[actionKey]
                                         </MudButton>
                                     }

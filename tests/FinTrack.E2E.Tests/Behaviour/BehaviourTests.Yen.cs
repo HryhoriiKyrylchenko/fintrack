@@ -41,7 +41,7 @@ public sealed partial class BehaviourTests
         await Expect(form.Heading("Check before saving")).ToBeVisibleAsync();
         await Expect(Screen.Term(form.Main, "Amount")).ToHaveTextAsync("12 345 JPY");
         await form.Button("Confirm and save").ClickAsync();
-        await form.SavedAsync("Deposit saved.");
+        await form.SavedAsync($"Deposit saved: 12 345 JPY to {bucket.Name}");
 
         var journal = new JournalPage(Page);
         await journal.OpenJournalAsync();

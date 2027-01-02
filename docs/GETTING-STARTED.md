@@ -47,7 +47,7 @@ Choose a start day, for example the day of your spreadsheet's latest figures. Th
    - **Transfer**: money moved between buckets. Between currencies, type the amount that arrived or the rate; the other is shown before you confirm. A fee is part of the amount sent.
    - **Spend**: money that left for good.
 
-Every entry shows a summary before it is saved; nothing is written until you confirm. Dates can be in the past but never after today. A savings bucket can never go below zero on any day, so enter the money before the spending (an entry that would break this is refused and names the day).
+Every entry shows a summary before it is saved; nothing is written until you confirm. Dates can be in the past but never after today. A savings bucket can never go below zero on any day, so enter the money before the spending (an entry that would break this is refused and names the day). After *Confirm and save* you are back on the screen where you opened the form; *Confirm and add another* keeps the form open for the next entry.
 
 The **Overview** shows each bucket and the totals; the **Journal** lists every entry.
 

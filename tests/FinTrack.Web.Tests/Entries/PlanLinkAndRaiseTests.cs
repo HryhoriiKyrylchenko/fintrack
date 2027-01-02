@@ -260,7 +260,7 @@ public class PlanLinkAndRaiseTests
 
     [Theory]
     [InlineData("Entries.PlansUnavailable", "Plans could not be read, so this entry cannot be linked to a plan now.")]
-    [InlineData("Entries.Saved.WithRaise", "Deposit and new limit saved.")]
+    [InlineData("Saved.Deposit.Raised", "Deposit saved: {0} to {1}. Limit raised to {2}")]
     public void TheNewPageTexts_AreInTheResources(string key, string text) => L[key].Value.ShouldBe(text);
 
     [Fact]
