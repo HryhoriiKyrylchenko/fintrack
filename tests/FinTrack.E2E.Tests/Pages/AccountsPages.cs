@@ -20,7 +20,7 @@ internal sealed class AccountsPages(IPage page) : Screen(page)
         await Button("Review").ClickAsync();
         await Expect(Heading("Check the balances")).ToBeVisibleAsync();
         await Button("Record balances").ClickAsync();
-        await SavedAsync("Balances recorded");
+        await SavedAsync("Balances saved:");
     }
 
     /// <summary>Opens today's reconciliation from the Accounts tab.</summary>

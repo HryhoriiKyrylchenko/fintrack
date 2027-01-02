@@ -4,6 +4,7 @@ using FinTrack.Budget.Contracts.V1.Plans;
 using FinTrack.Shared.Kernel.Time;
 using FinTrack.Web.Buckets;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Journal;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
@@ -47,10 +48,10 @@ public sealed class PlanRow(PlanDto plan, BucketDto? bucket)
     public bool CanContribute => !IsEnded || HasShortfall;
 
     /// <summary>The "Add entry" form for a deposit into the plan's bucket that pays this plan; the amount is left for the owner.</summary>
-    public string ContributeHref => ContributeHrefFor(Plan.BucketId, Plan.Id);
+    public FormLink ContributeHref => ContributeHrefFor(Plan.BucketId, Plan.Id);
 
     /// <summary>The "Add entry" form for a deposit into <paramref name="bucketId"/> that pays the plan <paramref name="planId"/>.</summary>
-    public static string ContributeHrefFor(Guid bucketId, Guid planId) => $"entries/new?kind=deposit&bucket={bucketId:D}&plan={planId:D}";
+    public static FormLink ContributeHrefFor(Guid bucketId, Guid planId) => new FormLink($"entries/new?kind=deposit&bucket={bucketId:D}&plan={planId:D}");
 
     /// <summary>The Journal filtered to this plan.</summary>
     public string JournalHref => (JournalFilter.None with { PlanId = Plan.Id }).Href;

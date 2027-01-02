@@ -6,6 +6,7 @@
 @inject ReportsClient Reports
 @inject BucketsClient Buckets
 @inject OwnerSettingsState Settings
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* One bucket's history (plan 2 step 24): a line of Available ("Invested" for an investment bucket) in the bucket's colour, or the tables with every figure of each month. Every
@@ -59,7 +60,7 @@ else if (view is null || shown is null || choices is null)
 else if (view.IsEmpty)
 {
     <EmptyState Icon="@Icons.Material.Outlined.ShowChart" Title="@L["Reports.Bucket.Empty.Title"]" Text="@L["Reports.Bucket.Empty.Text"]">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@(new FormLink("entries/new").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.Add">
             @L["Reports.Monthly.Empty.AddEntry"]
         </MudButton>
     </EmptyState>

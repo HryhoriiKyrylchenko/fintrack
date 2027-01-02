@@ -844,23 +844,8 @@
   <data name="Entries.Confirm" xml:space="preserve">
     <value>Confirm and save</value>
   </data>
-  <data name="Entries.Saved.OpeningBalance" xml:space="preserve">
-    <value>Opening balance saved.</value>
-  </data>
-  <data name="Entries.Saved.Deposit" xml:space="preserve">
-    <value>Deposit saved.</value>
-  </data>
-  <data name="Entries.Saved.Spend" xml:space="preserve">
-    <value>Spend saved.</value>
-  </data>
-  <data name="Entries.Saved.Transfer" xml:space="preserve">
-    <value>Transfer saved.</value>
-  </data>
   <data name="Entries.MaybeSaved" xml:space="preserve">
     <value>The entry may be saved already. Select "Back", then review and save it again without changes: it is not saved twice.</value>
-  </data>
-  <data name="Entries.ToOverview" xml:space="preserve">
-    <value>Overview</value>
   </data>
   <data name="Error.input.period_invalid" xml:space="preserve">
     <value>The end of the period is before its start.</value>
@@ -1182,15 +1167,6 @@
   </data>
   <data name="Entries.Kind.Adjust.Help" xml:space="preserve">
     <value>A correction when a bucket's balance is not what it should be, up or down, with the reason. Never income.</value>
-  </data>
-  <data name="Entries.Saved.Borrow" xml:space="preserve">
-    <value>Loan saved.</value>
-  </data>
-  <data name="Entries.Saved.Repay" xml:space="preserve">
-    <value>Repayment saved.</value>
-  </data>
-  <data name="Entries.Saved.Adjust" xml:space="preserve">
-    <value>Adjustment saved.</value>
   </data>
   <data name="Entries.Lender" xml:space="preserve">
     <value>Borrow from</value>
@@ -1903,9 +1879,6 @@
   <data name="Entries.PlansUnavailable" xml:space="preserve">
     <value>Plans could not be read, so this entry cannot be linked to a plan now.</value>
   </data>
-  <data name="Entries.Saved.WithRaise" xml:space="preserve">
-    <value>Deposit and new limit saved.</value>
-  </data>
   <data name="Entries.ChangeLimit" xml:space="preserve">
     <value>Change the limit</value>
   </data>
@@ -2308,12 +2281,6 @@
   <data name="Allocation.Raise.Confirm" xml:space="preserve">
     <value>Raise the limit and confirm</value>
   </data>
-  <data name="Allocation.Saved" xml:space="preserve">
-    <value>Payment split and saved</value>
-  </data>
-  <data name="Allocation.ToOverview" xml:space="preserve">
-    <value>To overview</value>
-  </data>
   <data name="Buckets.Tab" xml:space="preserve">
     <value>Buckets</value>
   </data>
@@ -2533,12 +2500,6 @@
   <data name="Balances.NoAccounts.Action" xml:space="preserve">
     <value>Go to accounts</value>
   </data>
-  <data name="Balances.Saved" xml:space="preserve">
-    <value>Balances recorded</value>
-  </data>
-  <data name="Balances.ToReconcile" xml:space="preserve">
-    <value>Reconcile</value>
-  </data>
   <data name="Error.input.balances_empty" xml:space="preserve">
     <value>Enter at least one balance. Leave a line blank only for an account you are not recording.</value>
   </data>
@@ -2622,9 +2583,6 @@
   </data>
   <data name="Reconcile.AdjustNote" xml:space="preserve">
     <value>Reconciliation on {0}</value>
-  </data>
-  <data name="Reconcile.AdjustmentSaved" xml:space="preserve">
-    <value>Adjustment saved</value>
   </data>
   <data name="Reconcile.Adjust.Part" xml:space="preserve">
     <value>Difference of</value>
@@ -3456,5 +3414,50 @@
   </data>
   <data name="Buckets.HistoryNamed" xml:space="preserve">
     <value>History of {0}</value>
+  </data>
+  <data name="Entries.ConfirmAnother" xml:space="preserve">
+    <value>Confirm and add another</value>
+  </data>
+  <data name="Saved.OpeningBalance" xml:space="preserve">
+    <value>Opening balance saved: {0} in {1}</value>
+  </data>
+  <data name="Saved.Deposit" xml:space="preserve">
+    <value>Deposit saved: {0} to {1}</value>
+  </data>
+  <data name="Saved.Deposit.Raised" xml:space="preserve">
+    <value>Deposit saved: {0} to {1}. Limit raised to {2}</value>
+  </data>
+  <data name="Saved.Spend" xml:space="preserve">
+    <value>Spend saved: {0} from {1}</value>
+  </data>
+  <data name="Saved.Transfer" xml:space="preserve">
+    <value>Transfer saved: {0} from {1} to {2}</value>
+  </data>
+  <data name="Saved.Borrow" xml:space="preserve">
+    <value>Loan saved: {0} from {1}</value>
+  </data>
+  <data name="Saved.Repay" xml:space="preserve">
+    <value>Repayment saved: {0} to {1}</value>
+  </data>
+  <data name="Saved.Adjust" xml:space="preserve">
+    <value>Adjustment saved: {0} in {1}</value>
+  </data>
+  <data name="Saved.Allocation" xml:space="preserve">
+    <value>Allocation saved: {0} in {1} lines</value>
+  </data>
+  <data name="Saved.Allocation.One" xml:space="preserve">
+    <value>Allocation saved: {0} in 1 line</value>
+  </data>
+  <data name="Saved.Balances" xml:space="preserve">
+    <value>Balances saved: {0} accounts on {1}</value>
+  </data>
+  <data name="Saved.Balances.One" xml:space="preserve">
+    <value>Balances saved: 1 account on {0}</value>
+  </data>
+  <data name="Saved.Overview" xml:space="preserve">
+    <value>Overview</value>
+  </data>
+  <data name="Saved.Reconcile" xml:space="preserve">
+    <value>Reconcile</value>
   </data>
 </root>

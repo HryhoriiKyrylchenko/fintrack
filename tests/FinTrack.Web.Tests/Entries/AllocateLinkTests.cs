@@ -1,4 +1,5 @@
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Entries;
 using static FinTrack.Web.Tests.Allocations.AllocationTestSupport;
 
@@ -25,20 +26,20 @@ public class AllocateLinkTests
         var form = Repay("1 500,50", Cushion.Id.ToString());
         form.OccurredOn = new DateOnly(2026, 11, 20);
 
-        form.AllocateHref.ShouldBe($"allocate?source={Cushion.Id}&amount=1500.50&loan={CarLoan.Id}&date=2026-11-20");
+        form.AllocateHref.ShouldBe(new FormLink($"allocate?source={Cushion.Id}&amount=1500.50&loan={CarLoan.Id}&date=2026-11-20"));
     }
 
     [Fact]
     public void FromOutside_AndFromUnallocated_TheSourceKeyIsEscaped()
     {
-        Repay("500", EntryFormModel.OutsideKey).AllocateHref.ShouldBe($"allocate?source=outside&amount=500.00&loan={CarLoan.Id}&date=2026-11-29");
-        Repay("500", "unallocated:PLN").AllocateHref.ShouldBe($"allocate?source=unallocated%3APLN&amount=500.00&loan={CarLoan.Id}&date=2026-11-29");
+        Repay("500", EntryFormModel.OutsideKey).AllocateHref.ShouldBe(new FormLink($"allocate?source=outside&amount=500.00&loan={CarLoan.Id}&date=2026-11-29"));
+        Repay("500", "unallocated:PLN").AllocateHref.ShouldBe(new FormLink($"allocate?source=unallocated%3APLN&amount=500.00&loan={CarLoan.Id}&date=2026-11-29"));
     }
 
     [Fact]
     public void WithoutASourceYet_TheLinkLeavesItOut()
     {
-        Repay("500", null).AllocateHref.ShouldBe($"allocate?amount=500.00&loan={CarLoan.Id}&date=2026-11-29");
+        Repay("500", null).AllocateHref.ShouldBe(new FormLink($"allocate?amount=500.00&loan={CarLoan.Id}&date=2026-11-29"));
     }
 
     [Theory]
@@ -65,7 +66,7 @@ public class AllocateLinkTests
         var form = Repay("400", EntryFormModel.OutsideKey);
 
         form.AllocateHref.ShouldBeNull();
-        form.AllocateHrefAfterRefusal.ShouldBe($"allocate?source=outside&amount=400.00&loan={CarLoan.Id}&date=2026-11-29");
+        form.AllocateHrefAfterRefusal.ShouldBe(new FormLink($"allocate?source=outside&amount=400.00&loan={CarLoan.Id}&date=2026-11-29"));
     }
 
     [Fact]
@@ -83,7 +84,7 @@ public class AllocateLinkTests
     {
         var form = Repay("1 500,50", Cushion.Id.ToString());
         form.OccurredOn = new DateOnly(2026, 11, 20);
-        var href = form.AllocateHref!;
+        var href = form.AllocateHref!.Value.From("loans");
         var query = System.Web.HttpUtility.ParseQueryString(href[(href.IndexOf('?') + 1)..]);
 
         var model = Model();

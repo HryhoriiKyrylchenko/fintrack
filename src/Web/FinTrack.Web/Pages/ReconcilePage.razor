@@ -178,14 +178,14 @@ else
                                 <div class="fintrack-part-actions">
                                     @if (part.CanRecordBalances)
                                     {
-                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf)" StartIcon="@Icons.Material.Outlined.EditNote"
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf).From(FormLink.Here(Navigation))" StartIcon="@Icons.Material.Outlined.EditNote"
                                                    aria-label="@L["Reconcile.RecordBalancesNamed", part.Name]" Class="fintrack-touch-target">
                                             @L["Reconcile.RecordBalances"]
                                         </MudButton>
                                     }
                                     @if (part.ResolveHref is { } href)
                                     {
-                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@href" StartIcon="@Icons.Material.Outlined.Tune"
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@href.From(FormLink.Here(Navigation))" StartIcon="@Icons.Material.Outlined.Tune"
                                                    aria-label="@L["Reconcile.ResolveNamed", part.Name]" Class="fintrack-touch-target">
                                             @L["Reconcile.Resolve"]
                                         </MudButton>
@@ -200,13 +200,13 @@ else
                     <MudCardActions Class="fintrack-review-actions">
                         @if (row.CanRecordBalances)
                         {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf)" StartIcon="@Icons.Material.Outlined.EditNote" Class="fintrack-touch-target">
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.RecordBalances(asOf).From(FormLink.Here(Navigation))" StartIcon="@Icons.Material.Outlined.EditNote" Class="fintrack-touch-target">
                                 @L["Reconcile.RecordBalances"]
                             </MudButton>
                         }
                         @if (row.CanResolve)
                         {
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@row.ResolveHref" StartIcon="@Icons.Material.Outlined.Tune"
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@row.ResolveHref.From(FormLink.Here(Navigation))" StartIcon="@Icons.Material.Outlined.Tune"
                                        aria-label="@L["Reconcile.ResolveNamed", code]" Class="fintrack-touch-target">
                                 @L["Reconcile.Resolve"]
                             </MudButton>

@@ -186,7 +186,7 @@
                                         {
                                             <div>
                                                 <MudText Typo="Typo.body2" Color="Color.Secondary" HtmlTag="p">@L["Entries.SplitInstead.Text"]</MudText>
-                                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitHref"
+                                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitHref.From(Start)"
                                                            Class="fintrack-touch-target">@L["Entries.SplitInstead"]</MudButton>
                                             </div>
                                         }
@@ -359,7 +359,7 @@
                 }
                 @if (submitError is { Code: RepaymentExceeds } && model!.AllocateHrefAfterRefusal is { } splitAfterRefusal)
                 {
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitAfterRefusal"
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.CallSplit" Href="@splitAfterRefusal.From(Start)"
                                Class="mt-2 fintrack-touch-target">@L["Entries.SplitInstead"]</MudButton>
                 }
             </MudCardContent>
@@ -373,7 +373,13 @@
                 }
                 else
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ConfirmAsync" Disabled="@(busy || submitError is not null)">
+                    @if (model!.Reconciliation is null)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => ConfirmAsync(another: true)" Disabled="@(busy || submitError is not null)">
+                            @L["Entries.ConfirmAnother"]
+                        </MudButton>
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="() => ConfirmAsync(another: false)" Disabled="@(busy || submitError is not null)">
                         @L["Entries.Confirm"]
                     </MudButton>
                 }
@@ -407,6 +413,8 @@
     private bool reviewing;
     private bool showErrors;
     private bool busy;
+    // Which of the two buttons was pressed: it holds through "Raise the limit and save".
+    private bool addAnother;
     private int headingFocus;
 
     /// <summary>The kind to start with, from <c>?kind=</c> (for example <c>transfer</c> or <c>repay</c>); a deposit when absent or unknown.</summary>
@@ -436,6 +444,12 @@
     /// <summary>A bucket of the group whose difference to settle, from <c>?group=</c>; without it the form settles the rest.</summary>
     [SupplyParameterFromQuery(Name = "group")]
     public string? GroupQuery { get; set; }
+
+    /// <summary>Where the form was opened from, from <c>?from=</c>; read only through <see cref="ReturnAddress"/>.</summary>
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? FromQuery { get; set; }
+
+    private string Start => ReturnAddress.Of(FromQuery);
 
     private DateTime? DateValue => model?.OccurredOn.ToDateTime(TimeOnly.MinValue);
 
@@ -599,6 +613,7 @@
         // A raise belongs to one attempt: a changed form starts without one.
         model!.DeclineRaise();
         raiseOffer = null;
+        addAnother = false;
         draft = model.ToDraft();
         if (draft is not null)
         {
@@ -618,7 +633,17 @@
         model!.DeclineRaise();
     }
 
-    private Task ConfirmAsync() => SubmitAsync();
+    private Task ConfirmAsync(bool another)
+    {
+        // A second click, on either button, changes nothing about the write that runs.
+        if (busy)
+        {
+            return Task.CompletedTask;
+        }
+
+        addAnother = another;
+        return SubmitAsync();
+    }
 
     // "Raise the limit and save": the same deposit again, now with the raise and its two IDs (made once per form).
     private async Task RaiseAndSaveAsync()
@@ -664,16 +689,25 @@
             return;
         }
 
-        // A settled reconciliation goes back to where it came from.
+        var message = SavedMessage.Of(draft, bucketsById, L, CultureInfo.CurrentCulture);
+
+        // A settled reconciliation goes back to where it came from. The page is left, so the buttons stay disabled.
         if (model!.Reconciliation is { } reconciliation)
         {
-            busy = false;
-            Snackbar.Add(L["Reconcile.AdjustmentSaved"], Severity.Success);
-            Navigation.NavigateTo(reconciliation.BackHref);
+            SavedMessage.Show(Snackbar, Navigation, message, null);
+            Navigation.NavigateTo(reconciliation.BackHref, replace: true);
             return;
         }
 
-        // A borrow opens a loan and a repayment may close one: the Repay list follows the Api.
+        var next = AfterSave.Of(FromQuery, addAnother, L);
+        if (next.GoTo is { } goTo)
+        {
+            SavedMessage.Show(Snackbar, Navigation, message, next.Button);
+            Navigation.NavigateTo(goTo, replace: true);
+            return;
+        }
+
+        // The form stays for the next entry. A borrow opens a loan and a repayment may close one: the Repay list follows the Api.
         if (draft.Kind is EntryKind.Borrow or EntryKind.Repay && (await Loans.ListAsync(includeClosed: false, CancellationToken.None)).Value is { } loans)
         {
             model!.ReplaceLoans(loans);
@@ -686,16 +720,7 @@
         }
 
         busy = false;
-        Snackbar.Add(draft.Raise is not null ? L["Entries.Saved.WithRaise"] : L["Entries.Saved." + draft.Kind], Severity.Success, config =>
-        {
-            config.Action = L["Entries.ToOverview"];
-            config.ActionColor = Color.Inherit;
-            config.OnClick = _ =>
-            {
-                Navigation.NavigateTo(string.Empty);
-                return Task.CompletedTask;
-            };
-        });
+        SavedMessage.Show(Snackbar, Navigation, message, next.Button);
 
         model!.StartAnother();
         draft = null;

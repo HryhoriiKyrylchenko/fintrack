@@ -3,6 +3,7 @@ using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Budget.Contracts.V1.Journal;
 using FinTrack.Budget.Contracts.V1.Reconciliation;
 using FinTrack.Shared.Kernel.Monetary;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Reconcile;
 using MudBlazor;
 using static FinTrack.Web.Tests.Accounts.AccountTestSupport;
@@ -202,18 +203,18 @@ public class ReconciliationViewTests
     {
         var proposal = new ProposedAdjustmentDto(Currency.Pln, Pln(100m), AdjustmentDirection.Increase);
 
-        Row(Dto(proposal: proposal)).ResolveHref.ShouldBe("entries/new?kind=adjust&reconcile=2026-11-29&currency=PLN");
-        ReconcileLinks.Resolve(new DateOnly(2026, 1, 5), Currency.Eur).ShouldBe("entries/new?kind=adjust&reconcile=2026-01-05&currency=EUR");
+        Row(Dto(proposal: proposal)).ResolveHref.ShouldBe(new FormLink("entries/new?kind=adjust&reconcile=2026-11-29&currency=PLN"));
+        ReconcileLinks.Resolve(new DateOnly(2026, 1, 5), Currency.Eur).ShouldBe(new FormLink("entries/new?kind=adjust&reconcile=2026-01-05&currency=EUR"));
     }
 
     [Fact]
     public void TheOtherLinks_NameTheirDay_InTheSameSpellingWhateverTheCulture()
     {
         ReconcileLinks.Reconcile(new DateOnly(2026, 11, 9)).ShouldBe("reconcile?asOf=2026-11-09");
-        ReconcileLinks.RecordBalances(new DateOnly(2026, 11, 9)).ShouldBe("accounts/balances?date=2026-11-09");
+        ReconcileLinks.RecordBalances(new DateOnly(2026, 11, 9)).ShouldBe(new FormLink("accounts/balances?date=2026-11-09"));
         ReconcileLinks.AccountsTab.ShouldBe("buckets?tab=accounts");
         ReconcileLinks.ReconcileToday.ShouldBe("reconcile");
-        ReconcileLinks.RecordBalancesToday.ShouldBe("accounts/balances");
+        ReconcileLinks.RecordBalancesToday.ShouldBe(new FormLink("accounts/balances"));
     }
 
     public static TheoryData<string> Keys =>
@@ -221,7 +222,7 @@ public class ReconciliationViewTests
         "Reconcile.PageTitle", "Reconcile.Title", "Reconcile.Description", "Reconcile.Day", "Reconcile.Day.Help", "Reconcile.InvestmentCaption", "Reconcile.InBuckets",
         "Reconcile.InAccounts", "Reconcile.Difference", "Reconcile.Difference.Unavailable", "Reconcile.NoBalance", "Reconcile.OnDate", "Reconcile.RecordBalances",
         "Reconcile.Resolve", "Reconcile.ResolveNamed", "Reconcile.Empty.Title", "Reconcile.Empty.Text", "Reconcile.Empty.Action", "Reconcile.AdjustNote",
-        "Reconcile.AdjustmentSaved", "Reconcile.Adjust.Title", "Reconcile.Adjust.Description", "Reconcile.Adjust.Fixed", "Reconcile.Adjust.Part", "Reconcile.Adjust.Gone.Title",
+        "Saved.Adjust", "Reconcile.Adjust.Title", "Reconcile.Adjust.Description", "Reconcile.Adjust.Fixed", "Reconcile.Adjust.Part", "Reconcile.Adjust.Gone.Title",
         "Reconcile.Adjust.Gone.Text", "Reconcile.Adjust.Back", "Reconcile.ChooseBucket", "Reconcile.ChooseBucket.Increase",
         "Reconcile.HomeAccountsCaption", "Reconcile.Unbudgeted", "Reconcile.Unbudgeted.Partial", "Reconcile.Note.Unlinked", "Reconcile.Note.NoHomeAccounts",
         "Reconcile.Part.Name", "Reconcile.Part.NoBucket", "Reconcile.Part.NoAccount", "Reconcile.Part.UnknownBucket", "Reconcile.Rest.Title",
@@ -235,7 +236,7 @@ public class ReconciliationViewTests
         "Balances.Date", "Balances.Date.Help", "Balances.LineLabel", "Balances.LastHint", "Balances.NoneYet", "Accounts.ArchiveText.NoBalance", "Accounts.UnarchiveText.NoBalance", "Balances.Note", "Balances.Note.Help", "Balances.Review", "Balances.Back",
         "Balances.Confirm", "Balances.SummaryTitle", "Balances.Summary.Day", "Balances.Summary.Balances", "Balances.Summary.Line", "Balances.Summary.Note",
         "Balances.Summary.NotRecorded", "Balances.Summary.NotRecorded.Help", "Balances.NoAccounts.Title", "Balances.NoAccounts.Text", "Balances.NoAccounts.Action",
-        "Balances.Saved", "Balances.ToReconcile", "Journal.ReverseBalanceTitle", "Journal.ReverseBalanceText",
+        "Saved.Balances", "Saved.Balances.One", "Saved.Reconcile", "Journal.ReverseBalanceTitle", "Journal.ReverseBalanceText",
     ];
 
     [Theory]

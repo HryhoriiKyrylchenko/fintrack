@@ -1,6 +1,7 @@
 @using FinTrack.Web.Formatting
 @implements IDisposable
 @inject ReportsClient Reports
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* Allocation between buckets today (plan 2 step 24): a donut of the shares of the amounts above zero, or the table of every
@@ -33,7 +34,7 @@ else if (view is null)
 else if (view.IsEmpty)
 {
     <EmptyState Icon="@Icons.Material.Outlined.DonutLarge" Title="@L["Reports.Allocation.Empty.Title"]" Text="@L["Reports.Allocation.Empty.Text"]">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@(new FormLink("entries/new").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.Add">
             @L["Reports.Monthly.Empty.AddEntry"]
         </MudButton>
     </EmptyState>

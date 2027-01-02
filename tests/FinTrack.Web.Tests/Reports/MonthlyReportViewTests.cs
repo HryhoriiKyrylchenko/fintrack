@@ -159,7 +159,7 @@ public class MonthlyReportViewTests
         view.IsEmpty.ShouldBeTrue();
         view.EmptyTitle(L, English).ShouldBe("Nothing to report for October 2026");
         view.EmptyActionText(L, English).ShouldBe("Show November 2026");
-        view.EmptyActionHref.ShouldBe("reports?month=2026-11");
+        view.EmptyActionHref("reports?month=2026-10").ShouldBe("reports?month=2026-11");
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class MonthlyReportViewTests
 
         view.IsEmpty.ShouldBeTrue();
         view.EmptyActionText(L, English).ShouldBe("Add an entry");
-        view.EmptyActionHref.ShouldBe("entries/new");
+        view.EmptyActionHref("reports?month=2026-11").ShouldBe("entries/new?from=reports%3Fmonth%3D2026-11");
     }
 
     [Fact]

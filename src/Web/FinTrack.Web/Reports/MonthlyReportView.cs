@@ -5,6 +5,7 @@ using FinTrack.Budget.Contracts.V1.Reports;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Shared.Kernel.Time;
 using FinTrack.Web.Formatting;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
 using MudBlazor;
@@ -120,7 +121,7 @@ public sealed class MonthlyReportView(MonthlyReportDto report)
     }
 
     /// <summary>Where the empty state's action leads: the current month's report, or the entry form for the current month.</summary>
-    public string EmptyActionHref => IsCurrentMonth ? "entries/new" : ReportsLinks.Monthly(CurrentMonth);
+    public string EmptyActionHref(string start) => IsCurrentMonth ? new FormLink("entries/new").From(start) : ReportsLinks.Monthly(CurrentMonth);
 
     /// <summary>The accessible name of "Export CSV": "Export CSV for &lt;month&gt;", starting with the visible label.</summary>
     public string ExportName(IStringLocalizer<SharedResource> localizer, CultureInfo culture)

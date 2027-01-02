@@ -52,7 +52,7 @@ public sealed partial class Phase2Scenario
             await entry.ChooseAsync("Bucket", $"{bucket} · {currency}");
             await entry.AmountAsync($"Amount in {currency}", amount);
             await entry.PickDateAsync("Date", months.M2.First);
-            await entry.SaveAsync("Opening balance saved.");
+            await entry.SaveAsync("Opening balance saved:");
         }
 
         var overview = new OverviewPage(Page);
@@ -69,14 +69,14 @@ public sealed partial class Phase2Scenario
         await entry.ChooseAsync("Bucket", "Cushion · PLN");
         await entry.AmountAsync("Amount in PLN", "3000,00");
         await entry.PickDateAsync("Date", months.M2.Day(10));
-        await entry.SaveAsync("Deposit saved.");
+        await entry.SaveAsync("Deposit saved:");
 
         await entry.OpenFromOverviewAsync();
         await entry.KindAsync("Spend");
         await entry.ChooseAsync("Bucket", "Cushion · PLN");
         await entry.AmountAsync("Amount in PLN", "1200,00");
         await entry.PickDateAsync("Date", months.M2.Day(20));
-        await entry.SaveAsync("Spend saved.");
+        await entry.SaveAsync("Spend saved:");
 
         var plans = new PlansPages(Page);
         await plans.OpenPlansAsync();
@@ -101,7 +101,7 @@ public sealed partial class Phase2Scenario
         await entry.ChooseAsync("Plan", $"Car: 500,00 PLN a month from {months.M2.Name}");
         await entry.AmountAsync("Amount in PLN", amount);
         await entry.PickDateAsync("Date", date);
-        await entry.SaveAsync("Deposit saved.");
+        await entry.SaveAsync("Deposit saved:");
     }
 
     private async Task Row4Async()
@@ -154,7 +154,7 @@ public sealed partial class Phase2Scenario
             await entry.PickDateAsync("Date", day);
         }
 
-        await entry.SaveAsync("Loan saved.");
+        await entry.SaveAsync("Loan saved:");
     }
 
     private async Task Row6Async()
@@ -284,7 +284,7 @@ public sealed partial class Phase2Scenario
         await accounts.Resolve("PLN").ClickAsync();
         await Expect(entry.TextBox("Reason")).ToHaveValueAsync(note);
         await entry.ChooseAsync("Bucket", "Cushion · PLN");
-        await entry.SaveAsync("Adjustment saved");
+        await entry.SaveAsync("Adjustment saved:");
 
         await accounts.OpenReconcileAsync();
         await accounts.Resolve("EUR").ClickAsync();
@@ -293,7 +293,7 @@ public sealed partial class Phase2Scenario
         await Expect(Screen.Term(form, "Amount")).ToHaveTextAsync("5,00 EUR");
         await Expect(entry.Select("Bucket")).ToHaveValueAsync("Unallocated (EUR)");
         await Expect(entry.TextBox("Reason")).ToHaveValueAsync(note);
-        await entry.SaveAsync("Adjustment saved");
+        await entry.SaveAsync("Adjustment saved:");
 
         await accounts.OpenReconcileAsync();
         await Expect(accounts.Total("PLN", "Difference")).ToHaveTextAsync("0,00 PLN");

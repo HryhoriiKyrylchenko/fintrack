@@ -2,6 +2,7 @@ using System.Globalization;
 using FinTrack.Budget.Contracts.V1.Buckets;
 using FinTrack.Shared.Kernel.Monetary;
 using FinTrack.Web.Buckets;
+using FinTrack.Web.Forms;
 using FinTrack.Web.Resources;
 using Microsoft.Extensions.Localization;
 
@@ -17,8 +18,8 @@ namespace FinTrack.Web.Loans;
 public sealed record RepayAllAction(BucketDto Lender, Money Total)
 {
     /// <summary>The allocation form with the lender's line: <c>allocate?lender=&lt;id&gt;&amp;amount=&lt;invariant decimal&gt;&amp;source=outside</c>.</summary>
-    public string Href =>
-        $"allocate?lender={Lender.Id:D}&amount={Total.Amount.ToString(CultureInfo.InvariantCulture)}&source=outside";
+    public FormLink Href =>
+        new FormLink($"allocate?lender={Lender.Id:D}&amount={Total.Amount.ToString(CultureInfo.InvariantCulture)}&source=outside");
 
     /// <summary>The button's text: "Repay all loans of Cushion".</summary>
     public string Text(IStringLocalizer<SharedResource> localizer) => localizer["Loans.RepayAll", BucketNames.Display(Lender, localizer)];

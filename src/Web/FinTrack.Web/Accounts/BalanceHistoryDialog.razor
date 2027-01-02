@@ -23,7 +23,7 @@
         else if (view.IsEmpty)
         {
             <EmptyState Icon="@Icons.Material.Outlined.EditNote" Title="@L["Accounts.History.Empty.Title"]" Text="@L["Accounts.History.Empty.Text"]">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@ReconcileLinks.RecordBalancesToday" StartIcon="@Icons.Material.Outlined.EditNote" OnClick="Close">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@ReconcileLinks.RecordBalancesToday.From(ReconcileLinks.AccountsTab)" StartIcon="@Icons.Material.Outlined.EditNote" OnClick="Close">
                     @L["Accounts.RecordBalances"]
                 </MudButton>
             </EmptyState>

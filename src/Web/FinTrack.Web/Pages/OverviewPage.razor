@@ -3,6 +3,7 @@
 @inject PlansClient Plans
 @inject LoansClient Loans
 @inject BucketsClient Buckets
+@inject NavigationManager Navigation
 @inject IStringLocalizer<SharedResource> L
 
 @* The start page (DESIGN 8, plan 1a step 15): where the owner's money stands. Every figure is the Api's
@@ -13,13 +14,13 @@
 <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
     <MudText Typo="Typo.h5" HtmlTag="h1">@L["Overview.Title"]</MudText>
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
-        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="allocate" StartIcon="@Icons.Material.Outlined.CallSplit">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@(new FormLink("allocate").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.CallSplit">
             @L["Overview.Allocate"]
         </MudButton>
         <MudButton Variant="Variant.Outlined" Color="Color.Primary" Href="@ReconcileLinks.ReconcileToday" StartIcon="@Icons.Material.Outlined.Balance">
             @L["Overview.Reconcile"]
         </MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="entries/new" StartIcon="@Icons.Material.Outlined.Add">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Href="@(new FormLink("entries/new").From(FormLink.Here(Navigation)))" StartIcon="@Icons.Material.Outlined.Add">
             @L["Overview.AddEntry"]
         </MudButton>
     </MudStack>

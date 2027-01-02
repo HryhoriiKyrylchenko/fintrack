@@ -224,10 +224,15 @@
     [SupplyParameterFromQuery(Name = "tab")]
     public string? TabQuery { get; set; }
 
-    protected override void OnParametersSet() =>
-        activeTab = string.Equals(TabQuery, "accounts", StringComparison.OrdinalIgnoreCase) ? AccountsTabIndex : BucketsTab;
+    // Also before the first load: the first render happens during it, and OnParametersSet only runs after it has ended.
+    protected override void OnInitialized() => ShowTabOfAddress();
+
+    protected override void OnParametersSet() => ShowTabOfAddress();
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private void ShowTabOfAddress() =>
+        activeTab = string.Equals(TabQuery, "accounts", StringComparison.OrdinalIgnoreCase) ? AccountsTabIndex : BucketsTab;
 
     // The address follows the tab (replacing the history entry, so Back leaves the page).
     private Task TabChangedAsync(int index)

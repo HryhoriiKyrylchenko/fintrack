@@ -47,10 +47,13 @@ public sealed partial class BehaviourTests
         await Page.Keyboard.PressAsync("Tab");
         await Expect(form.Button("Back")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Tab");
+        await Expect(form.Button("Confirm and add another")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
         await Expect(form.Button("Confirm and save")).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Shift+Tab");
         await Page.Keyboard.PressAsync("Enter");
-        await Expect(Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Deposit saved." })).ToBeVisibleAsync();
-        // The same after a save: the form starts again under its heading, from where Tab goes to the form's first field.
+        await Expect(Page.GetByRole(AriaRole.Status).Filter(new() { HasText = "Deposit saved:" })).ToBeVisibleAsync();
+        // The same after a save that keeps the form: the form starts again under its heading, from where Tab goes to the form's first field.
         await Expect(form.Heading("Add entry")).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Tab");
         await Expect(form.Select("What happened")).ToBeFocusedAsync();

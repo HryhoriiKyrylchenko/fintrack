@@ -423,7 +423,8 @@
                 }
                 else
                 {
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="ConfirmAsync" Disabled="@(busy || submitError is not null)">@L["Entries.Confirm"]</MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="() => ConfirmAsync(another: true)" Disabled="@(busy || submitError is not null)">@L["Entries.ConfirmAnother"]</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="() => ConfirmAsync(another: false)" Disabled="@(busy || submitError is not null)">@L["Entries.Confirm"]</MudButton>
                 }
             </MudCardActions>
         </MudCard>
@@ -465,6 +466,8 @@
     private bool showRemainderError;
     private bool figuresChanged;
     private bool busy;
+    // Which of the two buttons was pressed: it holds through "Raise the limit and save".
+    private bool addAnother;
     private int headingFocus;
 
     /// <summary>Where the payment comes from, from <c>?source=</c> (the Repay form's link): <c>outside</c> or a bucket's key; ignored unless offered.</summary>
@@ -486,6 +489,10 @@
     /// <summary>The lender whose loans the first line repays, from <c>?lender=</c> (the Loans screen's action); ignored unless it is an active bucket with an open loan.</summary>
     [SupplyParameterFromQuery(Name = "lender")]
     public string? LenderQuery { get; set; }
+
+    /// <summary>Where the form was opened from, from <c>?from=</c>; read only through <see cref="ReturnAddress"/>.</summary>
+    [SupplyParameterFromQuery(Name = "from")]
+    public string? FromQuery { get; set; }
 
     // From what is chosen now, so a change of the remainder's choice (for example "Leave it in the source") lifts it.
     private ErrorInfo? CurrentTooManyLines => preview is null || model is null || draft is null || order is not null
@@ -895,10 +902,22 @@
         raiseOffer = null;
         submitError = null;
         summary = AllocationSummary.From(final, check, raise);
-        await ConfirmAsync();
+        await SubmitAsync();
     }
 
-    private async Task ConfirmAsync()
+    private Task ConfirmAsync(bool another)
+    {
+        // A second click, on either button, changes nothing about the write that runs.
+        if (busy)
+        {
+            return Task.CompletedTask;
+        }
+
+        addAnother = another;
+        return SubmitAsync();
+    }
+
+    private async Task SubmitAsync()
     {
         if (busy || final is null || check is null)
         {
@@ -907,6 +926,7 @@
 
         // Set before the first await: a second click finds the button disabled, and it would send the same IDs anyway.
         busy = true;
+        var leaving = false;
         try
         {
             submitError = null;
@@ -917,17 +937,19 @@
                 return;
             }
 
-            await ReloadAfterSaveAsync();
-            Snackbar.Add(L["Allocation.Saved"], Severity.Success, config =>
+            var message = SavedMessage.OfAllocation(summary!.AmountTaken, final.Lines.Count, L, CultureInfo.CurrentCulture);
+            var next = AfterSave.Of(FromQuery, addAnother, L);
+            if (next.GoTo is { } goTo)
             {
-                config.Action = L["Allocation.ToOverview"];
-                config.ActionColor = Color.Inherit;
-                config.OnClick = _ =>
-                {
-                    Navigation.NavigateTo(string.Empty);
-                    return Task.CompletedTask;
-                };
-            });
+                // The page is left, so the buttons stay disabled.
+                leaving = true;
+                SavedMessage.Show(Snackbar, Navigation, message, next.Button);
+                Navigation.NavigateTo(goTo, replace: true);
+                return;
+            }
+
+            await ReloadAfterSaveAsync();
+            SavedMessage.Show(Snackbar, Navigation, message, next.Button);
 
             model!.StartAnother();
             ResetConfirmation();
@@ -937,7 +959,7 @@
         }
         finally
         {
-            busy = false;
+            busy = leaving;
         }
     }
 
@@ -977,6 +999,7 @@
         summary = null;
         raise = null;
         raiseOffer = null;
+        addAnother = false;
         submitError = null;
         ShowStage(AllocateStage.Preview);
     }
@@ -991,6 +1014,7 @@
         raise = null;
         raiseOffer = null;
         submitError = null;
+        addAnother = false;
         previewError = null;
         notice = AllocateNotice.None;
         showRemainderError = false;

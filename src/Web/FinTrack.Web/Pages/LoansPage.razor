@@ -19,7 +19,7 @@
     <MudText Typo="Typo.h5" HtmlTag="h1">@L["Loans.Title"]</MudText>
     @if (rows is { Count: > 0 })
     {
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" Href="entries/new?kind=borrow">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" Href="@(new FormLink("entries/new?kind=borrow").From(FormLink.Here(Navigation)))">
             @L["Loans.Borrow"]
         </MudButton>
     }
@@ -40,7 +40,7 @@ else if (rows is null)
 else if (rows.Count == 0)
 {
     <EmptyState Icon="@Icons.Material.Outlined.Handshake" Title="@L[showClosed ? "Loans.Empty.Title" : "Loans.EmptyOpen.Title"]" Text="@L["Loans.Empty.Text"]">
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" Href="entries/new?kind=borrow">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" StartIcon="@Icons.Material.Outlined.Add" Href="@(new FormLink("entries/new?kind=borrow").From(FormLink.Here(Navigation)))">
             @L["Loans.Borrow"]
         </MudButton>
     </EmptyState>
@@ -52,7 +52,7 @@ else
         <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mb-4">
             @foreach (var action in repayAll)
             {
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Payments" Href="@action.Href"
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Payments" Href="@action.Href.From(FormLink.Here(Navigation))"
                            aria-label="@action.NamedText(L, CultureInfo.CurrentCulture)" Class="fintrack-touch-target">@action.Text(L)</MudButton>
             }
         </MudStack>
@@ -205,7 +205,7 @@ else
         ? L["Loans.BorrowedAndClosed", row.Loan.BorrowedOn.ToString("d", CultureInfo.CurrentCulture), closedOn.ToString("d", CultureInfo.CurrentCulture)]
         : L["Loans.Borrowed", row.Loan.BorrowedOn.ToString("d", CultureInfo.CurrentCulture)];
 
-    private static string RepayHref(LoanRow row) => row.RepayHref;
+    private string RepayHref(LoanRow row) => row.RepayHref.From(FormLink.Here(Navigation));
 
     private static string Money(Money money) => MoneyFormatter.Format(money, CultureInfo.CurrentCulture);
 
