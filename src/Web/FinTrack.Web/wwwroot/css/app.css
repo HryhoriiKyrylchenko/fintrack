@@ -29,6 +29,12 @@ h1:focus {
     outline: none;
 }
 
+/* The focus ring of a refused save's explanation (ErrorFocusTarget) is the browser's own, around the alert's rounded border. */
+.fintrack-error-focus {
+    border-radius: var(--mud-default-borderradius);
+    outline-offset: 2px;
+}
+
 /* Forms and settings stay readable on wide screens (DESIGN 8: one column). */
 .fintrack-narrow {
     max-width: 640px;
@@ -635,25 +641,13 @@ h1:focus {
     border-radius: 50%;
 }
 
-/* A donut's tooltip (ChartPointTooltip): a wrapping one inside the chart, and MudBlazor's own one-line one from 1280 px (lg) on, where a
-   long bucket name has room beside the donut. */
-.fintrack-donut-tip-narrow {
-    display: none;
+/* A donut's tooltip (ChartPointTooltip). */
+.fintrack-donut-tip {
     pointer-events: none;
 }
 
-@media (max-width: 1279.98px) {
-    .fintrack-donut-tip-wide {
-        display: none;
-    }
-
-    .fintrack-donut-tip-narrow {
-        display: inline;
-    }
-}
-
 /* The box is taller than any text, which sits at its bottom, just above the point. */
-.fintrack-donut-tip {
+.fintrack-donut-tip__box {
     display: flex;
     align-items: flex-end;
     height: 100%;
@@ -669,7 +663,19 @@ h1:focus {
     font-size: 12px;
     line-height: 16px;
     text-align: center;
-    overflow-wrap: anywhere;
+}
+
+/* A long name is cut; the amount below it never is. */
+.fintrack-donut-tip__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.fintrack-donut-tip__figures {
+    display: block;
+    white-space: nowrap;
 }
 
 .fintrack-donut-tip__edge {

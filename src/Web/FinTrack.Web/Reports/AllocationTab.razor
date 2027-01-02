@@ -79,11 +79,13 @@ else
         var options = new DonutChartOptions { ChartPalette = [.. slices.Select(slice => slice.Colour)] };
         IReadOnlyList<IReadOnlyList<string>> titles = [view.Tooltips(L, Culture)];
 
+        var names = slices.Select(slice => slice.Name).ToArray();
+
         <div class="mt-4">
-            <MudChart T="double" ChartType="ChartType.Donut" ChartSeries="series" ChartLabels="@(slices.Select(slice => slice.Name).ToArray())" ChartOptions="options"
+            <MudChart T="double" ChartType="ChartType.Donut" ChartSeries="series" ChartLabels="names" ChartOptions="options"
                       Width="100%" Height="300px" MatchBoundsToSize="true" role="img" aria-label="@L["Reports.Allocation.Description", currency]">
                 <TooltipTemplate Context="point">
-                    <ChartPointTooltip Path="point.Item1" Titles="titles" />
+                    <ChartPointTooltip Path="point.Item1" Titles="titles" Names="names" />
                 </TooltipTemplate>
             </MudChart>
         </div>

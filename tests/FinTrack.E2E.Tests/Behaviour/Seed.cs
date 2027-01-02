@@ -26,9 +26,9 @@ internal sealed class Seed(HttpClient api, DateOnly today)
     }
 
     /// <summary>Creates a savings bucket whose name starts with <paramref name="prefix"/> and is like no other.</summary>
-    public async Task<SeededBucket> BucketAsync(string prefix, string currency = "PLN")
+    public async Task<SeededBucket> BucketAsync(string prefix, string currency = "PLN", bool exact = false)
     {
-        var bucket = new SeededBucket(Guid.CreateVersion7(), UniqueName(prefix), currency);
+        var bucket = new SeededBucket(Guid.CreateVersion7(), exact ? prefix : UniqueName(prefix), currency);
         await PostAsync("buckets", new { id = bucket.Id, name = bucket.Name, currency, kind = "Savings" });
         return bucket;
     }
@@ -65,18 +65,27 @@ internal sealed class Seed(HttpClient api, DateOnly today)
         PostAsync($"buckets/{bucket.Id}/limit", new { id = Guid.CreateVersion7(), occurredOn = Day(today), limit = Amount(bucket, limit) });
 
     /// <summary>Creates a monthly plan of the bucket from this month, dated today: an entry that moves no money.</summary>
-    public Task PlanAsync(SeededBucket bucket, decimal amount) => PostAsync("plans", new
+    public async Task<Guid> PlanAsync(SeededBucket bucket, decimal amount)
     {
-        id = Guid.CreateVersion7(),
-        bucketId = bucket.Id,
-        amount = Amount(bucket, amount),
-        validFrom = today.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-        occurredOn = Day(today),
-    });
+        var id = Guid.CreateVersion7();
+        await PostAsync("plans", new { id, bucketId = bucket.Id, amount = Amount(bucket, amount), validFrom = Month(today), occurredOn = Day(today) });
+        return id;
+    }
+
+    /// <summary>Pauses the plan from this month, until changed.</summary>
+    public Task PauseAsync(Guid planId) =>
+        PostAsync($"plans/{planId}/pauses", new { id = Guid.CreateVersion7(), from = Month(today), mode = "Shift", occurredOn = Day(today) });
 
     /// <summary>Creates a PLN bank account.</summary>
-    public Task AccountAsync(string name) =>
-        PostAsync("accounts", new { id = Guid.CreateVersion7(), name, currency = "PLN", kind = "Bank" });
+    public async Task<Guid> AccountAsync(string name)
+    {
+        var id = Guid.CreateVersion7();
+        await PostAsync("accounts", new { id, name, currency = "PLN", kind = "Bank" });
+        return id;
+    }
+
+    /// <summary>Archives an account that holds nothing.</summary>
+    public Task ArchiveAccountAsync(Guid accountId) => PostAsync($"accounts/{accountId}/archive", new { });
 
     /// <summary>Sets the bucket's priority for the allocation preview, or takes it away with <c>null</c>.</summary>
     public Task PriorityAsync(SeededBucket bucket, int? priority) => PostAsync($"buckets/{bucket.Id}/priority", new { priority });
@@ -103,6 +112,8 @@ internal sealed class Seed(HttpClient api, DateOnly today)
         new { amount = amount.ToString("0.00", CultureInfo.InvariantCulture), currency = bucket.Currency };
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static string Month(DateOnly day) => day.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     private async Task PostAsync(string path, object body)
     {

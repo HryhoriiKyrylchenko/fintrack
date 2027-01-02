@@ -3308,7 +3308,7 @@
     <value>Other</value>
   </data>
   <data name="Reports.Allocation.Tooltip" xml:space="preserve">
-    <value>{0} | {1} | {2}</value>
+    <value>{0} | {1}</value>
   </data>
   <data name="Reports.Allocation.Empty.Title" xml:space="preserve">
     <value>Nothing to allocate yet</value>

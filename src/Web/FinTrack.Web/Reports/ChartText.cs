@@ -64,11 +64,12 @@ public static class ChartText
     }
 
     /// <summary>
-    /// Every how many points the X axis names one, so the month labels do not overlap: at most 6 labels on a phone, 12 on a wide screen.
+    /// Every how many points the X axis names one, so the month labels do not overlap: at most 4 labels on a phone, where amounts in the
+    /// millions widen the Y axis (plan 2c E27), and 12 on a wide screen.
     /// </summary>
     public static int LabelInterval(int points, bool narrow)
     {
-        var labels = narrow ? 6 : 12;
+        var labels = narrow ? 4 : 12;
         return Math.Max(1, (points + labels - 1) / labels);
     }
 }
