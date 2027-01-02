@@ -1,6 +1,7 @@
 @* The settings form (DESIGN 8: one column, label above, message under the field, action bottom right, full width on mobile). *@
 @using FinTrack.Budget.Contracts.V1.Settings
 @using FinTrack.Web.Formatting
+@using MudBlazor.Extensions
 @inject IStringLocalizer<SharedResource> L
 
 <MudForm @ref="form" Spacing="4">
@@ -12,15 +13,25 @@
         }
     </MudSelect>
 
-    <MudAutocomplete T="string" Label="@L["Settings.TimeZone"]" HelperText="@L["Settings.TimeZone.Help"]"
+    <MudAutocomplete @ref="timeZoneField" OpenChanged="timeZoneList.Changed" T="string" Label="@L["Settings.TimeZone"]" HelperText="@L["Settings.TimeZone.Help"]"
                      @bind-Value="Model.TimeZone" SearchFunc="SearchTimeZones" MaxItems="null"
                      Required="true" RequiredError="@L["Settings.TimeZone.Required"]"
-                     ResetValueOnEmptyText="true" Strict="false" Variant="Variant.Outlined" Disabled="Busy" />
+                     ResetValueOnEmptyText="true" Strict="false" Variant="Variant.Outlined" Disabled="Busy">
+        <ItemSelectedTemplate Context="zone">
+            @zone
+            <OptionDrawn Drawn="() => ShowValueAsync(timeZoneField, timeZoneList, SettingsChoices.TimeZones, zone)" />
+        </ItemSelectedTemplate>
+    </MudAutocomplete>
 
-    <MudAutocomplete T="string" Label="@L["Settings.Locale"]" HelperText="@L["Settings.Locale.Help"]"
+    <MudAutocomplete @ref="localeField" OpenChanged="localeList.Changed" T="string" Label="@L["Settings.Locale"]" HelperText="@L["Settings.Locale.Help"]"
                      @bind-Value="Model.Locale" SearchFunc="SearchLocales" ToStringFunc="LocaleLabel" MaxItems="null"
                      Required="true" RequiredError="@L["Settings.Locale.Required"]"
-                     ResetValueOnEmptyText="true" Strict="false" Variant="Variant.Outlined" Disabled="Busy" />
+                     ResetValueOnEmptyText="true" Strict="false" Variant="Variant.Outlined" Disabled="Busy">
+        <ItemSelectedTemplate Context="locale">
+            @LocaleLabel(locale)
+            <OptionDrawn Drawn="() => ShowValueAsync(localeField, localeList, SettingsChoices.LocaleNames, locale)" />
+        </ItemSelectedTemplate>
+    </MudAutocomplete>
 
     @if (ShowRemainderPolicy)
     {
@@ -58,6 +69,10 @@
 
 @code {
     private MudForm? form;
+    private MudAutocomplete<string>? timeZoneField;
+    private MudAutocomplete<string>? localeField;
+    private readonly ListOpening timeZoneList = new();
+    private readonly ListOpening localeList = new();
 
     /// <summary>The values being edited.</summary>
     [Parameter, EditorRequired]
@@ -100,11 +115,39 @@
     private string LocaleLabel(string? name) =>
         SettingsChoices.FindLocale(name) is { } choice ? L["Settings.LocaleOption", choice.DisplayName, choice.Name] : name ?? string.Empty;
 
-    private static Task<IEnumerable<string>> SearchTimeZones(string text, CancellationToken cancellationToken) =>
-        Task.FromResult(SettingsChoices.FindTimeZones(text));
+    private Task<IEnumerable<string>> SearchTimeZones(string text, CancellationToken cancellationToken) =>
+        FromTheTopAsync(timeZoneField, SettingsChoices.FindTimeZones(text));
 
-    private static Task<IEnumerable<string>> SearchLocales(string text, CancellationToken cancellationToken) =>
-        Task.FromResult(SettingsChoices.FindLocales(text));
+    private Task<IEnumerable<string>> SearchLocales(string text, CancellationToken cancellationToken) =>
+        FromTheTopAsync(localeField, SettingsChoices.FindLocales(text));
+
+    // A new result is read from its first option, which Enter takes: an open list keeps its scroll position, and MudBlazor
+    // scrolls only to a selected option further down. A list that is not open yet has no option, and nothing happens.
+    private static async Task<IEnumerable<string>> FromTheTopAsync(MudAutocomplete<string>? field, IEnumerable<string> result)
+    {
+        if (field is not null)
+        {
+            await field.ScrollToListItemAsync(0);
+        }
+
+        return result;
+    }
+
+    // An opened list stands at its current value, not at the top.
+    private static async Task ShowValueAsync(MudAutocomplete<string>? field, ListOpening list, IEnumerable<string> items, string option)
+    {
+        if (field is null)
+        {
+            return;
+        }
+
+        var value = field.GetState(x => x.Value);
+        var label = field.ToStringFunc?.Invoke(value) ?? value;
+        if (list.IndexToShow(items, option, value, field.GetState(x => x.Text), label) is { } index)
+        {
+            await field.ScrollToListItemAsync(index);
+        }
+    }
 
     private async Task SubmitAsync()
     {

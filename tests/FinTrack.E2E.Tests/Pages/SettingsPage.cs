@@ -20,6 +20,9 @@ internal sealed class SettingsPage(IPage page) : Screen(page)
 
     public ILocator Option(string name) => Page.GetByRole(AriaRole.Option, new() { Name = name, Exact = true });
 
+    /// <summary>That the option can be seen as a whole, also by what the scrolling list cuts off.</summary>
+    public Task ExpectInViewAsync(string option) => Expect(Option(option)).ToBeInViewportAsync(new() { Ratio = 0.99f });
+
     /// <summary>
     /// That the open list is the whole one, of some hundreds: more than a hundred options, these far apart ones among them. What the
     /// browser knows is not what this runtime knows, so no exact count.

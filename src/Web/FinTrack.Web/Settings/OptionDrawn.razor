@@ -1,0 +1,9 @@
+@* Put inside a list option: tells when that option is in the page. A popover draws its content after the field has rendered. *@
+
+@code {
+    /// <summary>Called after the first render.</summary>
+    [Parameter, EditorRequired]
+    public Func<Task> Drawn { get; set; } = default!;
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => firstRender ? Drawn() : Task.CompletedTask;
+}
